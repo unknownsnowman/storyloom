@@ -479,6 +479,59 @@ print(sorted(HANDLERS), JobKind.extract_assets in HANDLERS)
     suite.add("W3-03 定稿抽取任务有 handler（按修订幂等登记）", ok, proc.stdout.strip()[:140])
 
 
+# ---------------------------------------------------------------- W4
+
+
+def w4_schema(suite: Suite) -> None:
+    """资料域表与 pgvector 扩展就位。"""
+    code = """
+import psycopg
+from wenmo.core.config import settings
+url = settings.database_url.replace("postgresql+psycopg://", "postgresql://")
+with psycopg.connect(url) as conn:
+    tables = {row[0] for row in conn.execute("select tablename from pg_tables where schemaname='public'")}
+    exts = {row[0] for row in conn.execute("select extname from pg_extension")}
+    col = conn.execute(
+        "select format_type(atttypid, atttypmod) from pg_attribute "
+        "where attrelid='chunks'::regclass and attname='embedding'"
+    ).fetchone()
+print(sorted(tables & {"libraries","documents","library_documents","chunks","citations"}),
+      "vector" in exts, col[0] if col else "")
+"""
+    proc = run_py(code)
+    out = proc.stdout.strip()
+    ok = proc.returncode == 0 and "vector" in out and "vector(512)" in out
+    suite.add("W4-00 资料域表 + pgvector(512) 就位", ok, out[-160:] or "缺表")
+
+
+def w4_handlers(suite: Suite) -> None:
+    code = """
+from wenmo.jobs.handlers import HANDLERS
+from wenmo.storage.models.jobs import JobKind
+print(JobKind.ingest_document in HANDLERS, JobKind.cleanup_documents in HANDLERS)
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and proc.stdout.strip() == "True True"
+    suite.add("W4-02b 文档入库与清理任务有 handler", ok, proc.stdout.strip()[:80])
+
+
+def w4_embedding_port(suite: Suite) -> None:
+    """向量化是端口：缺配置/缺依赖时给出可执行提示，而不是静默失败。"""
+    code = """
+from wenmo.references.embedding import EmbeddingUnavailable, embed_query
+msgs = []
+for backend in ("openai", "local"):
+    try:
+        embed_query("雨夜", backend=backend)
+    except EmbeddingUnavailable as exc:
+        msgs.append(str(exc)[:40])
+print(len(msgs), embed_query("雨夜", backend="fake")[:2])
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and proc.stdout.strip().startswith("2 ")
+    suite.add("W4-02 向量化端口（不可用时说清原因）", ok, proc.stdout.strip()[:140])
+
+
 # ---------------------------------------------------------------- 阶段定义
 
 
@@ -513,6 +566,18 @@ W2_CHECKS = [
     pytest_gate("W2-01~05 幂等/停止/隐私/重启核对/引用预算", ["tests/integration/test_runtime_reliability.py"]),
 ]
 
+W4_CHECKS = [
+    w4_schema,
+    w4_handlers,
+    w4_embedding_port,
+    pytest_gate("W4-02 解析 / 分块 / 向量端口（纯逻辑）", ["tests/unit/test_reference_units.py"]),
+    pytest_gate(
+        "W4-01~07 去重 / 越权 / 检索 / 引用 / 共享 / 软删除",
+        ["tests/integration/test_w4_references.py"],
+    ),
+    pytest_gate("W4-04b 资料库界面与阅读浮窗（Qt）", ["tests/desktop/test_qt_reader.py"], env={"RUN_QT_TESTS": "1"}),
+]
+
 W3_CHECKS = [
     w3_anchor_location,
     w3_routes,
@@ -528,7 +593,7 @@ W3_CHECKS = [
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
-    parser.add_argument("--phase", choices=["w0", "w1", "w2", "w3", "all"], default="all")
+    parser.add_argument("--phase", choices=["w0", "w1", "w2", "w3", "w4", "all"], default="all")
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
     args = parser.parse_args(argv)
     phase = "all" if args.all else args.phase
@@ -542,6 +607,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("W2 · 对话与可靠运行", W2_CHECKS))
     if phase in {"w3", "all"}:
         phases.append(("W3 · 跨对话与作品记忆", W3_CHECKS))
+    if phase in {"w4", "all"}:
+        phases.append(("W4 · 资料库", W4_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

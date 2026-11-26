@@ -37,6 +37,17 @@ class Settings(BaseSettings):
     # （同一任务被跑两遍既浪费模型调用，也让断言随机失败）
     jobs_autostart: bool = True
 
+    # --- 向量化（W4 资料库）---
+    # openai = 任意 OpenAI 兼容 /embeddings 端点；local = sentence-transformers；fake = 仅测试
+    embedding_backend: str = "openai"
+    embedding_model: str = "bge-small-zh-v1.5"
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_model_dir: str = ""
+
+    # 上传文件的落盘目录（后台任务重试时要能重新解析原始字节）
+    uploads_dir: str = "scratch/uploads"
+
     database_url: str = Field(..., min_length=1)
     secret_encryption_key: str = Field(..., min_length=1)
 

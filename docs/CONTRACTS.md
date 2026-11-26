@@ -124,7 +124,27 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 - 证据区间一律 UTF-16；`excerpt` 是服务端按该证据的 `revision` 切出来的原文
 - 交接快照**不携带写入授权**：新会话里要改正文，仍需在那句话里明确说出来
 
-## 9. 桌面端与服务的边界
+## 9. 资料域接口（W4）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/projects/{id}/documents?filename=` | **原始字节**上传（`application/octet-stream`，不是 multipart）；返回 `deduped` / `job_id` |
+| GET | `/api/projects/{id}/documents` | 库内文档列表（含 `status` / `stage_note` / `chunk_count`） |
+| GET | `/api/documents/{id}` | 文档详情（含 `error`，失败时给人话） |
+| DELETE | `/api/projects/{id}/documents/{id}` | 软删除（30 天可恢复），返回删除回执 |
+| POST | `/api/projects/{id}/documents/{id}/restore` | 恢复（过期 → `409 DOCUMENT_PURGED`） |
+| DELETE | `/api/projects/{id}/documents/{id}/link` | **只解除本作品关联**，其它共享作品仍可读 |
+| GET | `/api/projects/{id}/library` | 用量与配额（300 篇 / 20 万块 / 5 GB） |
+| GET | `/api/projects/{id}/search?q=&top_k=` | 检索：`mode ∈ vector_lexical / lexical_only / empty`，带 `degraded_reason` |
+| GET | `/api/projects/{id}/documents/{id}/read?start=&end=&size=` | 窗口化阅读：`text` + `highlight` + `prev_start` / `next_start` + `chunk_bounds` |
+| POST | `/api/citations` | 建引用（四元组）；跨作品 → `403 DOCUMENT_NOT_IN_LIBRARY` |
+| GET | `/api/citations/{id}/verify` | 核对引用：`ok` / `reason ∈ ok / source_withdrawn / excerpt_changed / document_missing` |
+| GET | `/api/projects/{id}/citations` | 该作品的引用清单 |
+
+上传为什么不是 multipart：本机离线装不了 `python-multipart`；原始 body 一样能流式读
+（`request.stream()` 分块读、超 50 MB 立刻 413），桌面端也更好发。
+
+## 10. 桌面端与服务的边界
 
 - 桌面端所有写操作都走 HTTP；不允许同进程直调服务层（避免两套实现漂移）
 - 桌面端展示状态由 `desktop/presentation.py` 的纯函数计算（四态、文案、候选可应用性），

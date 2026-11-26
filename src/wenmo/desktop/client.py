@@ -312,6 +312,72 @@ class ApiClient:
     def attach_handoff(self, session_id: str, handoff_id: str) -> dict[str, Any]:
         return self._request("POST", f"/agent/sessions/{session_id}/handoff", json={"handoff_id": handoff_id})
 
+    # ------------------------------------------------------------ 资料库（W4）
+
+    def library(self, project_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/projects/{project_id}/library")
+
+    def documents(self, project_id: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/projects/{project_id}/documents")
+
+    def upload_document(self, project_id: str, filename: str, data: bytes) -> dict[str, Any]:
+        response = self._http.post(
+            f"/projects/{project_id}/documents",
+            params={"filename": filename},
+            content=data,
+            headers={"Content-Type": "application/octet-stream", **self._headers()},
+            timeout=120.0,
+        )
+        return _decode(response)
+
+    def delete_document(self, project_id: str, document_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/projects/{project_id}/documents/{document_id}")
+
+    def restore_document(self, project_id: str, document_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/projects/{project_id}/documents/{document_id}/restore")
+
+    def unlink_document(self, project_id: str, document_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/projects/{project_id}/documents/{document_id}/link")
+
+    def search_references(self, project_id: str, query: str, *, top_k: int = 8) -> dict[str, Any]:
+        return self._request("GET", f"/projects/{project_id}/search", params={"q": query, "top_k": top_k})
+
+    def read_reference(
+        self, project_id: str, document_id: str, *, start: int = 0, end: int | None = None
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {"start": start}
+        if end is not None:
+            params["end"] = end
+        return self._request("GET", f"/projects/{project_id}/documents/{document_id}/read", params=params)
+
+    def create_citation(
+        self,
+        *,
+        chapter_id: str,
+        document_id: str,
+        chunk_id: str | None = None,
+        start: int | None = None,
+        end: int | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "chapter_id": chapter_id,
+            "document_id": document_id,
+            "note": note,
+        }
+        if chunk_id:
+            payload["chunk_id"] = chunk_id
+        if start is not None and end is not None:
+            payload["start"] = start
+            payload["end"] = end
+        return self._request("POST", "/citations", json=payload)
+
+    def verify_citation(self, citation_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/citations/{citation_id}/verify")
+
+    def citations(self, project_id: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/projects/{project_id}/citations")
+
     # ------------------------------------------------------------ 任务
 
     def jobs(self, project_id: str | None = None) -> list[dict[str, Any]]:

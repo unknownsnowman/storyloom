@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from wenmo.memory.extract import handle_extract_job
+from wenmo.references.documents import handle_cleanup_job, handle_ingest_job
 from wenmo.storage.models.jobs import Job, JobKind
 
 
@@ -33,6 +34,9 @@ HANDLERS: dict[str, Any] = {
     "echo": echo_handler,
     # W3：定稿 → 抽取资产候选（按 (chapter, revision) 幂等登记）
     JobKind.extract_assets: handle_extract_job,
+    # W4：文档入库（解析 → 分块 → 向量化）与到期清理
+    JobKind.ingest_document: handle_ingest_job,
+    JobKind.cleanup_documents: handle_cleanup_job,
 }
 
 

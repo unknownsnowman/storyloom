@@ -19,6 +19,8 @@ import pytest
 os.environ.setdefault("APP_ENV", "test")
 # 集成用例自己决定什么时候跑任务（后台 worker 会抢任务、跑两遍）
 os.environ.setdefault("JOBS_AUTOSTART", "0")
+# 向量化在测试里用确定性替身（不需要模型/网络；生产默认是 openai 端点）
+os.environ.setdefault("EMBEDDING_BACKEND", "fake")
 
 RUN_QT = os.environ.get("RUN_QT_TESTS") == "1"
 

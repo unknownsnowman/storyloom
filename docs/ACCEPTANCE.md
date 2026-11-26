@@ -1,6 +1,6 @@
 # 阶段验收记录
 
-> 当前：**W0 17/17 · W1 5/5 · W2 全通过 · W3 6/6**
+> 当前：**W0 17/17 · W1 5/5 · W2 全通过 · W3 6/6 · W4 6/6**
 > 复跑：`.venv\Scripts\python.exe scripts\acceptance.py --all`
 > 功能行为由 pytest 覆盖，工程门禁与真实进程由 acceptance 脚本覆盖；两者都过才算通过。
 
@@ -66,6 +66,22 @@
 | W3-05b | 冲突裁决 | 已确认资产被抽到不同说法 → 进 `conflict` 队列、`note` 写清差异；`resolve-conflict keep_version=1` → 回到 confirmed 且 `current_version=1` |
 | W3-05c | 审核三栏与交接对话框（Qt） | 队列分组、版本字段、证据有效/失效标记、双击证据带出 UTF-16 区间、交接摘要编辑后原样返回 |
 
+## W4 · 资料库（6 / 6）
+
+| 项 | 内容 | 证据 |
+|---|---|---|
+| W4-00 | 资料域表 + pgvector(512) 就位 | `['chunks','citations','documents','libraries','library_documents']`、扩展 `vector`、列类型 `vector(512)` |
+| W4-02 | 向量化端口（不可用时说清原因） | `openai` 缺端点 / `local` 缺依赖各给出可执行提示；`fake` 后端供测试 |
+| W4-02b | 入库与清理任务有 handler | `ingest_document` / `cleanup_documents` 均在 `HANDLERS` |
+| W4-02c | 解析 / 分块 / 向量端口（纯逻辑） | 14 项：TXT/GBK/MD/DOCX 解析、坏 zip 拒绝、PDF 缺依赖提示、分块区间 UTF-16 可逆与覆盖全文、段落边界优先、fake 向量有真语义 |
+| W4-01 | **重复上传只向量化一次** | 同一份 `.md` 二次上传 → `deduped=true`、`job_id=null`、embedding 调用计数不变、库里仍 1 篇 |
+| W4-03 | 检索：过滤 → 向量 + 词法 → RRF → 同文档限流 | 命中首条是相关文档、同文档 ≤2 条、无关查询返回空 |
+| W4-04 | 引用区间可回跳 | 引用落 `(document, chunk, revision, start, end, excerpt_hash)`；`verify` 返回 `ok` 且摘录含关键词；窗口化阅读返回 `highlight` 与 `chunk_bounds` |
+| W4-05 | **跨作品越权拒绝** | B 作品搜不到 A 的文档、读文档 → `403 DOCUMENT_NOT_IN_LIBRARY`、引用 → 同码 |
+| W4-06 | **删除一个共享关联后其他作品仍可读** | 同一文档共享给 A/B；从 A 解除关联后 A 列表为空、B 仍能搜到与读到、文档本身仍 `ready` |
+| W4-07 | 软删除 / 恢复 / 清理回执 | 删除后 `restore_until` 有值、期间读取 404；`restore` 回到 `ready`；到期后 `purge_expired` 产出回执并物理删除 |
+| W4-04b | 资料库界面与阅读浮窗（Qt） | 文档列表/状态、命中卡带区间、空状态提示、浮窗高亮与翻页按钮 |
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |
@@ -73,16 +89,17 @@
 | 真实厂商连通性 | 本机离线，自动化全程用本地假模型 | 需人工在设置里点一次「测试连接」 |
 | 桌面端 DOM/像素级视觉验收 | 无浏览器/截图工具链；当前用 offscreen Qt 用例 + 真机走查 | W5 |
 | 多显示器拔插的真机验证 | 需要物理多屏 | W5（代码已做屏幕夹紧，用例只覆盖单屏夹紧） |
-| 资料库 | 尚未实现 | W4 |
+| PDF 真实解析 | 需要可选依赖 `pypdf`（本机离线装不上）；缺失时任务明确失败并给提示 | 装依赖后即可 |
 | 真流式模型输出 | 当前一次 `text.delta`；契约已按多次设计 | 后续 |
 
 ## 复跑记录（本机实测）
 
 | 命令 | 结果 |
 |---|---|
-| `pytest -q` | 169 passed, 2 skipped（Qt 默认跳过） |
-| `RUN_QT_TESTS=1 pytest tests\desktop -q` | 12 passed |
+| `pytest -q` | 190 passed, 3 skipped（Qt 默认跳过） |
+| `RUN_QT_TESTS=1 pytest tests\desktop -q` | 16 passed |
 | `scripts\acceptance.py --phase w0` | 17/17 |
 | `scripts\acceptance.py --phase w1` | 5/5 |
 | `scripts\acceptance.py --phase w2` | 1 组全通过 |
 | `scripts\acceptance.py --phase w3` | 6/6 |
+| `scripts\acceptance.py --phase w4` | 6/6 |

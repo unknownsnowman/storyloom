@@ -21,6 +21,15 @@ from wenmo.storage.models.memory import (
     Handoff,
 )
 from wenmo.storage.models.model_config import UserCredential, UserModel
+from wenmo.storage.models.references import (
+    Chunk,
+    Citation,
+    Document,
+    DocumentStatus,
+    Library,
+    LibraryDocument,
+    LibraryStats,
+)
 from wenmo.storage.models.runtime import RunEvent
 from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
 
@@ -39,10 +48,17 @@ __all__ = [
     "Chapter",
     "ChapterCandidate",
     "ChapterRevision",
+    "Chunk",
+    "Citation",
+    "Document",
+    "DocumentStatus",
     "Handoff",
     "Job",
     "JobKind",
     "JobStatus",
+    "Library",
+    "LibraryDocument",
+    "LibraryStats",
     "Project",
     "RunEvent",
     "ToolCall",

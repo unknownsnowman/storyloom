@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import html as html_lib
 from typing import Any, ClassVar
 
 from PySide6.QtCore import Qt, Signal
@@ -862,8 +863,94 @@ class HandoffDialog(QDialog):
         self.status_label.setText(message)
 
 
+class ReaderWindow(QDialog):
+    """资料阅读浮窗：窗口化原文 + 命中高亮 + 上下窗口翻页。
+
+    为什么单独开窗而不是挤在面板里：作者查资料时正文要留着，
+    阅读器压住正文是最常见的抱怨；浮窗可以拖到另一块屏幕（W5 真机走查项）。
+    """
+
+    window_requested = Signal(int)  # 目标窗口起点
+    citation_requested = Signal()
+    closed = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("资料阅览")
+        self.resize(760, 620)
+        layout = QVBoxLayout(self)
+
+        self.title_label = QLabel("")
+        self.title_label.setObjectName("metaText")
+        self.title_label.setWordWrap(True)
+        layout.addWidget(self.title_label)
+
+        self.body = QTextEdit()
+        self.body.setReadOnly(True)
+        layout.addWidget(self.body, 1)
+
+        row = QHBoxLayout()
+        self.prev_button = QPushButton("上一段")
+        self.prev_button.clicked.connect(lambda: self.window_requested.emit(self._prev_start or 0))
+        self.next_button = QPushButton("下一段")
+        self.next_button.clicked.connect(lambda: self.window_requested.emit(self._next_start or 0))
+        self.cite_button = QPushButton("引用到当前章节")
+        self.cite_button.setObjectName("primaryAction")
+        self.cite_button.clicked.connect(self.citation_requested.emit)
+        close_button = QPushButton("关闭")
+        close_button.clicked.connect(self.close)
+        row.addWidget(self.prev_button)
+        row.addWidget(self.next_button)
+        row.addStretch(1)
+        row.addWidget(self.cite_button)
+        row.addWidget(close_button)
+        layout.addLayout(row)
+
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("metaText")
+        layout.addWidget(self.status_label)
+        self._prev_start: int | None = None
+        self._next_start: int | None = None
+
+    def show_window(self, window: dict[str, Any], *, filename: str) -> None:
+        self._prev_start = window.get("prev_start")
+        self._next_start = window.get("next_start")
+        self.prev_button.setEnabled(self._prev_start is not None)
+        self.next_button.setEnabled(self._next_start is not None)
+        self.title_label.setText(
+            f"{filename} · 位置 {window.get('window_start')}–{window.get('window_end')}"
+            f" / 共 {window.get('total_length')} 字"
+        )
+        text = str(window.get("text") or "")
+        highlight = window.get("highlight")
+        html = html_lib.escape(text).replace("\n", "<br/>")
+        if isinstance(highlight, list) and len(highlight) == 2:
+            start_off = int(highlight[0]) - int(window.get("window_start") or 0)
+            end_off = int(highlight[1]) - int(window.get("window_start") or 0)
+            if 0 <= start_off < end_off <= len(text):
+                before = html_lib.escape(text[:start_off]).replace("\n", "<br/>")
+                marked = html_lib.escape(text[start_off:end_off]).replace("\n", "<br/>")
+                after = html_lib.escape(text[end_off:]).replace("\n", "<br/>")
+                html = f"{before}<span style='background:{PALETTE.diff_added_bg};'>{marked}</span>{after}"
+        self.body.setHtml(f"<div style='line-height:150%'>{html}</div>")
+        self.status_label.setText(
+            "引用会记录来源文档、分块与 UTF-16 区间，之后可以回跳核对" if highlight else "拖动窗口可以放到另一块屏幕"
+        )
+
+    def closeEvent(self, event: Any) -> None:
+        self.closed.emit()
+        super().closeEvent(event)
+
+
 class ReaderPanel(QWidget):
-    """资料阅读器（W4 接入）。现在先把面板位置、停靠与空状态立起来。"""
+    """资料库（W4）：上传 / 列表 / 检索 / 命中卡 → 阅读浮窗 → 插入引用。"""
+
+    upload_requested = Signal(str)  # 本地文件路径
+    search_requested = Signal(str)
+    document_open_requested = Signal(str, int, int)  # document_id, start, end
+    document_delete_requested = Signal(str)
+    citation_requested = Signal(str, str, int, int)  # document_id, chunk_id, start, end
+    refresh_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -871,14 +958,127 @@ class ReaderPanel(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(root)
-        layout.addWidget(_hint("资料库在 W4 接入：上传 → 解析 → 向量化 → 命中卡 → 可定位阅读。"))
-        self.list_widget = QListWidget()
-        self.list_widget.addItem("（还没有资料）")
-        layout.addWidget(self.list_widget, 1)
-        self.find_bar = QTextEdit()
-        self.find_bar.setFixedHeight(36)
-        self.find_bar.setPlaceholderText("在原文里查找…")
-        layout.addWidget(self.find_bar)
+
+        header = QHBoxLayout()
+        self.quota_label = QLabel("资料库未加载")
+        self.quota_label.setObjectName("metaText")
+        self.upload_button = QPushButton("上传资料")
+        self.upload_button.clicked.connect(self._pick_file)
+        refresh_button = QPushButton("刷新")
+        refresh_button.clicked.connect(self.refresh_requested.emit)
+        header.addWidget(self.quota_label, 1)
+        header.addWidget(self.upload_button)
+        header.addWidget(refresh_button)
+        layout.addLayout(header)
+
+        search_row = QHBoxLayout()
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText("在资料里检索，例如：断剑 北境")
+        self.search_edit.returnPressed.connect(self._emit_search)
+        search_button = QPushButton("检索")
+        search_button.clicked.connect(self._emit_search)
+        search_row.addWidget(self.search_edit, 1)
+        search_row.addWidget(search_button)
+        layout.addLayout(search_row)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.documents = QListWidget()
+        self.documents.itemDoubleClicked.connect(self._open_document)
+        splitter.addWidget(self.documents)
+
+        self.hits = QListWidget()
+        self.hits.itemDoubleClicked.connect(self._open_hit)
+        splitter.addWidget(self.hits)
+        splitter.setSizes([340, 420])
+        layout.addWidget(splitter, 1)
+
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("metaText")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+
+        self._hits_payload: list[dict[str, Any]] = []
+        self._documents_payload: list[dict[str, Any]] = []
+
+    # ------------------------------------------------------------ 数据
+
+    def set_library(self, stats: dict[str, Any]) -> None:
+        quota = stats.get("quota") or {}
+        self.quota_label.setText(
+            f"{stats.get('documents', 0)} 篇 · {stats.get('chunks', 0)} 块 · "
+            f"上限 {quota.get('max_documents', '?')} 篇 / {int(quota.get('max_bytes', 0)) // (1024**3)} GB"
+        )
+
+    def set_documents(self, documents: list[dict[str, Any]]) -> None:
+        self._documents_payload = list(documents)
+        self.documents.clear()
+        if not documents:
+            self.documents.addItem("（还没有资料，点「上传资料」）")
+            return
+        for document in documents:
+            status = str(document.get("status") or "")
+            note = str(document.get("stage_note") or "")
+            label = f"{document.get('filename')} · {status}{('（' + note + '）') if note and status != 'ready' else ''}"
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, document)
+            self.documents.addItem(item)
+
+    def set_hits(self, result: dict[str, Any]) -> None:
+        self._hits_payload = list(result.get("hits") or [])
+        self.hits.clear()
+        mode = str(result.get("mode") or "")
+        if not self._hits_payload:
+            self.hits.addItem("（没有命中：换些关键词，或等索引就绪）")
+            self.status_label.setText(
+                f"检索模式：{mode}" + (f"（{result.get('degraded_reason')}）" if result.get("degraded_reason") else "")
+            )
+            return
+        for hit in self._hits_payload:
+            text = str(hit.get("text") or "").replace("\n", " ")
+            preview = text[:60] + ("…" if len(text) > 60 else "")
+            item = QListWidgetItem(f"{hit.get('filename')} · {hit.get('start')}–{hit.get('end')}\n{preview}")
+            item.setData(Qt.ItemDataRole.UserRole, hit)
+            self.hits.addItem(item)
+        degraded = result.get("degraded_reason")
+        self.status_label.setText(
+            f"命中 {len(self._hits_payload)} 条（模式 {mode}）" + (f"；语义检索降级：{degraded}" if degraded else "")
+        )
+
+    def show_error(self, message: str) -> None:
+        self.status_label.setText(message)
+
+    # ------------------------------------------------------------ 交互
+
+    def _pick_file(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        path, _ = QFileDialog.getOpenFileName(self, "选择资料文件", "", "资料文件 (*.txt *.md *.markdown *.docx *.pdf)")
+        if path:
+            self.upload_requested.emit(path)
+
+    def _emit_search(self) -> None:
+        text = self.search_edit.text().strip()
+        if text:
+            self.search_requested.emit(text)
+
+    def _open_hit(self, item: QListWidgetItem) -> None:
+        hit = item.data(Qt.ItemDataRole.UserRole)
+        if isinstance(hit, dict):
+            self.document_open_requested.emit(
+                str(hit.get("document_id")), int(hit.get("start") or 0), int(hit.get("end") or 0)
+            )
+
+    def _open_document(self, item: QListWidgetItem) -> None:
+        document = item.data(Qt.ItemDataRole.UserRole)
+        if isinstance(document, dict):
+            self.document_open_requested.emit(str(document.get("id")), 0, 0)
+
+    def current_hit(self) -> dict[str, Any] | None:
+        item = self.hits.currentItem()
+        if item is None:
+            return None
+        payload = item.data(Qt.ItemDataRole.UserRole)
+        return payload if isinstance(payload, dict) else None
 
 
 class ReviewPanel(QWidget):
@@ -1108,6 +1308,7 @@ __all__ = [
     "HandoffDialog",
     "JobsPanel",
     "ReaderPanel",
+    "ReaderWindow",
     "ReviewPanel",
     "RevisionDialog",
 ]

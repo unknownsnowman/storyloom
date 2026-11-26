@@ -134,8 +134,40 @@ jobs                    （后台任务：抽取 / 文档入库 / 清理）
 召回顺序（`memory/recall.py`）：精确名/别名 → 证据落在目标章节 → `pg_trgm` 相似度补。
 第三步在 W4 会换成向量检索，`recall()` 的签名不变。
 
-## 8. 未来阶段的落点
+## 8. 资料域（W4）
 
-- W4 资料库：`wenmo/references/`（文档、分块、检索、引用）+ `jobs` 里注册 `ingest_document` /
-  `cleanup_documents` handler
-- 只需**注册 handler** 与新增域模块，现有表结构（`jobs` 已带 `idempotency_key`）与运行链路不用改
+```
+上传字节（原始 body 流式读）── sha256 ──┬─ 已有同哈希文档 ──▶ 只建库关联（不再解析/向量化）
+                                        └─ 新文档 ──▶ 落盘 + 登记 ingest 任务（幂等键 = doc:<id>）
+                                                          │ worker
+                                                          ▼
+                          解析（txt/md/docx 原生，pdf 需 pypdf）
+                            → 规范化 → 分块（UTF-16 区间）→ 向量化（512 维）→ ready
+```
+
+| 表 | 作用 |
+|---|---|
+| `libraries` | 作品 1:1 资料库 |
+| `documents` | 文档（用户内 `content_hash` 唯一 → 去重）、规范化原文、状态机、软删除期 |
+| `library_documents` | 作品 ↔ 文档关联（跨作品共享；移除只影响关联） |
+| `chunks` | 分块：`[start, end)` UTF-16 + `text_hash` + `embedding vector(512)` |
+| `citations` | 引用四元组：文档 / 分块 / 章修订 / UTF-16 区间 + 摘录哈希 |
+
+检索（`references/search.py`）：
+
+```
+过滤（本作品的库、关联未移除、文档未删、ready）
+  ├─ 向量路：order by embedding <=> q，余弦相似度 < 0.12 的丢弃
+  └─ 词法路：similarity(chunk.text, q)，< 0.05 的丢弃
+融合：RRF（k=60）；同文档最多 2 条；空结果就是空
+```
+
+向量后端是**端口**（`references/embedding.py`）：`openai`（默认，任意 OpenAI 兼容
+`/embeddings`）/ `local`（sentence-transformers + bge-small-zh，缺依赖时给安装提示）/
+`fake`（仅测试：字符 bigram 哈希，确定性且有词法语义）。不可用时检索降级到纯词法，
+响应里的 `mode` 会如实写 `lexical_only`——界面据此提示"语义检索未启用"。
+
+## 9. 未来阶段的落点
+
+- W5 发布验收：端到端走查、真机键盘/多屏验证、安装与备份说明、学习路径
+- 技术债见 `docs/ROADMAP-W3-W5.md` 的「W4 遗留」与「顺手要补的技术债」

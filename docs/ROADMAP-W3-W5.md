@@ -17,19 +17,19 @@ W0–W2 已交付（见 `docs/ACCEPTANCE.md`）。下面是按工作清单往下
 | ✅ W3-6 | 精确匹配优先（实体名、别名、章节）再用语义召回 | `memory/recall.py` | 召回结果里精确命中排在语义命中之前，且带来源 |
 | ✅ W3-7 | 失去全部有效证据的资产 → `needs_review` | 重定稿钩子里做重验 | 改掉引用段落 → 资产进入待复核并给出原因 |
 
-## W4 · 资料库
+## W4 · 资料库（✅ 已完成，见 `wenmo/references/` + `0010_references`）
 
 **目标**：资料可查、可读、可核验引用；共享与删除都安全。
 
 | # | 任务 | 落点 | 验收方式 |
 |---|---|---|---|
-| W4-1 | 作品 1:1 资料库、同用户文档按内容哈希去重、跨作品共享关联 | 新表 `libraries / documents / library_documents`；`references/` 域 | 重复上传只向量化一次；两个作品共享同一文档 |
-| W4-2 | TXT/MD/DOCX/PDF 流式上传、进度、配额、失败重试 | `jobs/handlers.py::ingest_document` + `references/parsers/` | 上传 → 阶段（解析/分块/向量化）→ 失败可重试 |
-| W4-3 | 规范化原文、分块版本、UTF-16 区间 | `documents.normalized_text`、`chunks(version, start, end, text, hash)` | 分块区间拼回原文一致 |
-| W4-4 | 本地向量化（`bge-small-zh-v1.5`，512 维） | `references/embedding.py`（复用 `novel-agent-infra/models/`） | 单库 3 万 chunk 精确检索 p95 ≈ 95 ms（Spike S2 结论） |
-| W4-5 | pgvector + pg_trgm：先过滤再检索、RRF 融合、同文档限流、空结果 | `references/search.py`（SQL 走原生 vector/trgm） | 10 万 chunk 起评估 HNSW，20 万为硬上限 |
-| W4-6 | 可定位阅读、窗口化续读、摘录高亮、引用四元组校验 | `api/routes/references.py` + `desktop/qt/panels.py::ReaderPanel` | 引用能回跳原文并高亮；来源撤回显示可辨识状态 |
-| W4-7 | 软删除 30 天、共享安全清理、删除回执 | `jobs/handlers.py::cleanup_documents` | 删一个共享关联后其它作品仍可读；30 天后 GC |
+| ✅ W4-1 | 作品 1:1 资料库、同用户文档按内容哈希去重、跨作品共享关联 | 新表 `libraries / documents / library_documents`；`references/` 域 | 重复上传只向量化一次；两个作品共享同一文档 |
+| ✅ W4-2 | TXT/MD/DOCX 流式上传（PDF 需可选依赖 pypdf）、进度、配额、失败重试 | `jobs/handlers.py::ingest_document` + `references/parsers/` | 上传 → 阶段（解析/分块/向量化）→ 失败可重试 |
+| ✅ W4-3 | 规范化原文、分块版本、UTF-16 区间 | `documents.normalized_text`、`chunks(version, start, end, text, hash)` | 分块区间拼回原文一致 |
+| ✅ W4-4 | 向量化端口（openai 端点 / local bge / fake 测试替身）（`bge-small-zh-v1.5`，512 维） | `references/embedding.py`（复用 `novel-agent-infra/models/`） | 单库 3 万 chunk 精确检索 p95 ≈ 95 ms（Spike S2 结论） |
+| ✅ W4-5 | pgvector + pg_trgm：先过滤再检索、RRF 融合、同文档限流、空结果 | `references/search.py`（SQL 走原生 vector/trgm） | 10 万 chunk 起评估 HNSW，20 万为硬上限 |
+| ✅ W4-6 | 可定位阅读、窗口化续读、摘录高亮、引用四元组校验 | `api/routes/references.py` + `desktop/qt/panels.py::ReaderPanel` | 引用能回跳原文并高亮；来源撤回显示可辨识状态 |
+| ✅ W4-7 | 软删除 30 天、共享安全清理、删除回执 | `jobs/handlers.py::cleanup_documents` | 删一个共享关联后其它作品仍可读；30 天后 GC |
 
 ## W5 · 发布与学习材料
 
@@ -40,6 +40,15 @@ W0–W2 已交付（见 `docs/ACCEPTANCE.md`）。下面是按工作清单往下
 | W5-3 | 安装说明、数据库与主密钥备份、模型配置、验收报告 | `docs/SETUP.md` 补备份章节 + `docs/RELEASE.md` |
 | W5-4 | 学习路径：按「任务创建 → 上下文 → 工具循环 → 确认 → 数据库提交 → SSE」追踪一次改稿 | `docs/WALKTHROUGH.md`（带真实代码位置） |
 | W5-5 | 登记后续工作包：全双工、按任务自动分配模型、资料重排、资产跨作品导出 | 本文件追加"后续工作包"小节 |
+
+## W4 遗留
+
+| 项 | 说明 |
+|---|---|
+| PDF 解析 | 需要 `pypdf`（离线环境装不上）；当前明确失败 + 提示。装依赖后无需改代码 |
+| 本地 bge 向量化 | 需要 `sentence-transformers` + torch；当前用 OpenAI 兼容端点或测试替身 |
+| HNSW 索引 | 规格是"10 万 chunk 起评估"，现在精确排序；需要用真实数据量做一次评估再决定 |
+| 流式上传的进度 | 服务端边读边算哈希，但界面还是"上传中 → 列表刷新"；细粒度百分比未做 |
 
 ## 顺手要补的技术债
 

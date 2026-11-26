@@ -44,6 +44,7 @@ from wenmo.desktop.qt.panels import (
     HandoffDialog,
     JobsPanel,
     ReaderPanel,
+    ReaderWindow,
     ReviewPanel,
     RevisionDialog,
 )
@@ -137,6 +138,7 @@ class MainWindow(QMainWindow):
         self._wire_agent()
         self._wire_jobs()
         self._wire_review()
+        self._wire_reader()
 
     def _make_dock(self, name: str, widget: QWidget) -> QDockWidget:
         dock = QDockWidget(DOCK_TITLES[name], self)
@@ -501,6 +503,7 @@ class MainWindow(QMainWindow):
         self._refresh_tree()
         self._reload_sessions()
         self._reload_review_queue()
+        self._reload_library()
 
     def _refresh_tree(self) -> None:
         if not self._project:
@@ -1008,6 +1011,121 @@ class MainWindow(QMainWindow):
         """双击证据 → 回到原文章节，并在状态栏标出区间位置。"""
         self._open_chapter(chapter_id)
         self.statusBar().showMessage(f"证据区间：UTF-16 {start}–{end}（在正文里搜索这段原文）", 6000)
+
+    def _wire_reader(self) -> None:
+        self.reader_panel.refresh_requested.connect(self._reload_library)
+        self.reader_panel.search_requested.connect(self._search_references)
+        self.reader_panel.upload_requested.connect(self._upload_document)
+        self.reader_panel.document_open_requested.connect(self._open_reference_window)
+        self._reader_window: ReaderWindow | None = None
+        self._current_read: dict[str, Any] | None = None
+        self._reader_window_filename = ""
+
+    def _reload_library(self) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        self._call(lambda: self._client.library(project_id), on_ok=self.reader_panel.set_library)
+        self._call(lambda: self._client.documents(project_id), on_ok=self.reader_panel.set_documents)
+
+    def _upload_document(self, path: str) -> None:
+        if not self._project:
+            QMessageBox.information(self, "还没有作品", "先打开一个作品再上传资料。")
+            return
+        project_id = str(self._project["id"])
+        from pathlib import Path as _Path
+
+        file_path = _Path(path)
+        try:
+            data = file_path.read_bytes()
+        except OSError as exc:
+            QMessageBox.warning(self, "读取文件失败", str(exc))
+            return
+
+        def _ok(result: dict[str, Any]) -> None:
+            document = result.get("document") or {}
+            note = "已在资料库里（没有重复解析）" if document.get("deduped") else "已登记，等待解析与向量化"
+            self.statusBar().showMessage(f"{document.get('filename')}：{note}", 6000)
+            self._reload_library()
+            self._reload_jobs()
+
+        self._call(
+            lambda: self._client.upload_document(project_id, file_path.name, data),
+            on_ok=_ok,
+            on_error=lambda error: QMessageBox.warning(self, "上传失败", presentation.failure_text(error.code)),
+        )
+
+    def _search_references(self, query: str) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        self._call(
+            lambda: self._client.search_references(project_id, query),
+            on_ok=self.reader_panel.set_hits,
+            on_error=lambda error: self.reader_panel.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _open_reference_window(self, document_id: str, start: int, end: int) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+
+        def _ok(window: dict[str, Any]) -> None:
+            self._current_read = window
+            if self._reader_window is None:
+                self._reader_window = ReaderWindow(self)
+                self._reader_window.window_requested.connect(
+                    lambda offset: self._open_reference_window(document_id, offset, offset)
+                )
+                self._reader_window.citation_requested.connect(self._cite_current_read)
+            hit = self.reader_panel.current_hit() or {}
+            self._reader_window_filename = str(hit.get("filename") or "")
+            self._reader_window.show_window(window, filename=self._reader_window_filename or "资料")
+            self._reader_window.show()
+            self._reader_window.raise_()
+
+        self._call(
+            lambda: self._client.read_reference(project_id, document_id, start=start, end=end or None), on_ok=_ok
+        )
+
+    def _cite_current_read(self) -> None:
+        """把当前窗口的命中区间登记成引用，并把摘录插到正文光标处。"""
+        window = self._current_read
+        chapter = self._chapter
+        if not window or not chapter:
+            QMessageBox.information(self, "无法引用", "先打开一章正文，再引用资料。")
+            return
+        highlight = window.get("highlight") or [window.get("window_start"), window.get("window_end")]
+        if not isinstance(highlight, list) or len(highlight) != 2:
+            return
+        start, end = int(highlight[0]), int(highlight[1])
+        offset = start - int(window.get("window_start") or 0)
+        excerpt = str(window.get("text") or "")[offset : offset + (end - start)]
+        project_id = str(self._project["id"]) if self._project else ""
+        hit = self.reader_panel.current_hit() or {}
+        document_id = str(hit.get("document_id") or window.get("document_id"))
+        chunk_id = str(hit.get("chunk_id")) if hit.get("chunk_id") else None
+
+        def _ok(citation: dict[str, Any]) -> None:
+            cursor = self.editor_panel.body.textCursor()
+            block = f"\n【引文】{excerpt}（来源：{citation.get('filename') or self._reader_window_filename}）\n"
+            cursor.insertText(block)
+            self.editor_panel.body.setTextCursor(cursor)
+            self.statusBar().showMessage(f"已插入引用（引用 id {citation.get('id')}），可随时回跳核对", 6000)
+
+        self._call(
+            lambda: self._client.create_citation(
+                chapter_id=str(chapter["id"]),
+                document_id=document_id,
+                chunk_id=chunk_id,
+                start=start,
+                end=end,
+                note="来自资料检索",
+            ),
+            on_ok=_ok,
+            on_error=lambda error: QMessageBox.warning(self, "引用失败", presentation.failure_text(error.code)),
+        )
+        _ = project_id
 
     def _wire_jobs(self) -> None:
         self.jobs_panel.refresh_requested.connect(self._reload_jobs)
