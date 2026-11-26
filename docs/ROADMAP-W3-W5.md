@@ -31,15 +31,15 @@ W0–W2 已交付（见 `docs/ACCEPTANCE.md`）。下面是按工作清单往下
 | ✅ W4-6 | 可定位阅读、窗口化续读、摘录高亮、引用四元组校验 | `api/routes/references.py` + `desktop/qt/panels.py::ReaderPanel` | 引用能回跳原文并高亮；来源撤回显示可辨识状态 |
 | ✅ W4-7 | 软删除 30 天、共享安全清理、删除回执 | `jobs/handlers.py::cleanup_documents` | 删一个共享关联后其它作品仍可读；30 天后 GC |
 
-## W5 · 发布与学习材料
+## W5 · 发布与学习材料（✅ 已完成：`docs/RELEASE.md` / `WALKTHROUGH.md` / `E2E-REPORT.md` / `screenshots/`）
 
 | # | 任务 | 产出 |
 |---|---|---|
-| W5-1 | 端到端走查：新建作品 → 写作 → 修订 → 资料引用 → 资产审核 | 一份截图 + 数据状态记录（`docs/ACCEPTANCE.md` 增加一节） |
-| W5-2 | 真机验证：桌面拖放、多屏浮窗恢复、键盘访问、错误反馈、1440×900 与窄窗口、高 DPI、长文本流式渲染 | 实测清单（代码已有屏幕夹紧与窄窗折叠，缺真机验证） |
-| W5-3 | 安装说明、数据库与主密钥备份、模型配置、验收报告 | `docs/SETUP.md` 补备份章节 + `docs/RELEASE.md` |
-| W5-4 | 学习路径：按「任务创建 → 上下文 → 工具循环 → 确认 → 数据库提交 → SSE」追踪一次改稿 | `docs/WALKTHROUGH.md`（带真实代码位置） |
-| W5-5 | 登记后续工作包：全双工、按任务自动分配模型、资料重排、资产跨作品导出 | 本文件追加"后续工作包"小节 |
+| ✅ W5-1 | 端到端走查：新建作品 → 写作 → 修订 → 资料引用 → 资产审核 | 一份截图 + 数据状态记录（`docs/ACCEPTANCE.md` 增加一节） |
+| ✅ W5-2 | 真机验证（自动部分：截图 + Qt 用例；人工部分见 RELEASE §5）：桌面拖放、多屏浮窗恢复、键盘访问、错误反馈、1440×900 与窄窗口、高 DPI、长文本流式渲染 | 实测清单（代码已有屏幕夹紧与窄窗折叠，缺真机验证） |
+| ✅ W5-3 | 安装说明、数据库与主密钥备份、模型配置、验收报告 | `docs/SETUP.md` 补备份章节 + `docs/RELEASE.md` |
+| ✅ W5-4 | 学习路径：按「任务创建 → 上下文 → 工具循环 → 确认 → 数据库提交 → SSE」追踪一次改稿 | `docs/WALKTHROUGH.md`（带真实代码位置） |
+| ✅ W5-5 | 登记后续工作包（见下）：全双工、按任务自动分配模型、资料重排、资产跨作品导出 | 本文件追加"后续工作包"小节 |
 
 ## W4 遗留
 
@@ -59,3 +59,15 @@ W0–W2 已交付（见 `docs/ACCEPTANCE.md`）。下面是按工作清单往下
 | `run_events` 归档 | 长期运行会堆积；加一个按 run 终态 7 天后归档的任务 |
 | 前端 DOM 自动化 | W5 走查可先用 `QT_QPA_PLATFORM=offscreen` + `grab()` 截图对比 |
 | 依赖离线化 | 本机 `uv` 缓存缺 PySide6 等 wheel；换机器时用 `uv sync` 或复制 `.venv` |
+
+## 后续工作包（W5-5 登记，各自独立可验收）
+
+| # | 工作包 | 为什么独立 | 起点 |
+|---|---|---|---|
+| P1 | **全双工对话**：运行中可插话 / 追加指令 | 需要重新设计 run 的生命周期与事件语义，不是加个接口 | `agent/loop.py` 的每轮状态检查 + `run_events` 增加 `instruction` 事件 |
+| P2 | **按任务自动分配模型** | 现在 `resolve_model(task)` 已有签名但 V1 恒返回默认；需要真实评测与回退策略 | `models/credentials.py::resolve_model` 的 `TaskKind` 分支 |
+| P3 | **资料重排（rerank）** | 需要在 RRF 之后再加一层模型重排，成本与延迟要单独评估 | `references/search.py` 的融合之后 |
+| P4 | **资产跨作品导出** | 涉及设定集格式、冲突合并与许可，属于产品设计题 | `memory/assets.py::detail` + 新导出器 |
+| P5 | 真流式输出 + 取消在途请求 | 契约已按多次 `text.delta` 设计，前端不用改 | `models/client.py` 改流式解析 |
+| P6 | PDF 解析与本地 bge 向量化 | 只差依赖（`pypdf` / `sentence-transformers`），代码路径已留好 | `references/parsers.py::_parse_pdf`、`references/embedding.py::_local_vectors` |
+| P7 | HNSW 索引评估 | 规格要求"10 万 chunk 起评估"，需要真实数据量 | `migrations/` 新迁移 + `references/search.py` |

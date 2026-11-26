@@ -532,8 +532,65 @@ print(len(msgs), embed_query("雨夜", backend="fake")[:2])
     suite.add("W4-02 向量化端口（不可用时说清原因）", ok, proc.stdout.strip()[:140])
 
 
+# ---------------------------------------------------------------- W5
+
+
+def w5_end_to_end(suite: Suite) -> None:
+    """端到端走查：新建作品 → 写作 → 修订 → 资料引用 → 资产审核，跑通并出报告。"""
+    proc = run([str(PYTHON), "scripts/end_to_end.py"], timeout=600)
+    out = proc.stdout
+    steps = out.count("  ✓ ")
+    report = ROOT / "docs" / "E2E-REPORT.md"
+    ok = proc.returncode == 0 and steps >= 20 and report.exists()
+    suite.add("W5-01 端到端走查（22 步 + 报告）", ok, f"{steps} 步，报告 {report.name}" if ok else out[-180:])
+
+
+def w5_screenshots(suite: Suite) -> None:
+    """界面截图：宽 / 窄 / 底部面板 / 阅读浮窗，四张都要在。"""
+    env = {"QT_QPA_PLATFORM": "offscreen"}
+    if sys.platform.startswith("win"):
+        env["QT_QPA_FONTDIR"] = str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts")
+    proc = run([str(PYTHON), "scripts/screenshots.py"], timeout=300, env=env)
+    expected = [
+        "docs/screenshots/01-wide-1440.png",
+        "docs/screenshots/02-narrow-900.png",
+        "docs/screenshots/03-bottom-panels.png",
+        "docs/screenshots/04-floating-reader.png",
+    ]
+    missing = [name for name in expected if not (ROOT / name).exists()]
+    ok = proc.returncode == 0 and not missing
+    suite.add("W5-02 界面截图证据（宽 / 窄 / 面板 / 浮窗）", ok, "4 张齐" if ok else f"缺 {missing}")
+
+
+def w5_docs(suite: Suite) -> None:
+    required = {
+        "docs/RELEASE.md": ["备份", "真机清单", "模型配置"],
+        "docs/WALKTHROUGH.md": ["任务创建", "上下文", "工具循环", "确认", "数据库提交", "SSE"],
+        "docs/E2E-REPORT.md": ["链路", "结束时的数据状态"],
+        "docs/ACCEPTANCE.md": ["W5"],
+        "docs/ROADMAP-W3-W5.md": ["后续工作包"],
+    }
+    problems: list[str] = []
+    for name, needles in required.items():
+        path = ROOT / name
+        if not path.exists():
+            problems.append(f"{name} 缺失")
+            continue
+        text = path.read_text(encoding="utf-8")
+        for needle in needles:
+            if needle not in text:
+                problems.append(f"{name} 缺「{needle}」")
+    suite.add("W5-03/04 发布文档与学习路径齐备", not problems, "齐备" if not problems else "；".join(problems)[:180])
+
+
 # ---------------------------------------------------------------- 阶段定义
 
+
+W5_CHECKS = [
+    w5_end_to_end,
+    w5_screenshots,
+    w5_docs,
+]
 
 W0_CHECKS = [
     w0_startup_fails_without_key,
@@ -593,7 +650,7 @@ W3_CHECKS = [
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
-    parser.add_argument("--phase", choices=["w0", "w1", "w2", "w3", "w4", "all"], default="all")
+    parser.add_argument("--phase", choices=["w0", "w1", "w2", "w3", "w4", "w5", "all"], default="all")
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
     args = parser.parse_args(argv)
     phase = "all" if args.all else args.phase
@@ -609,6 +666,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("W3 · 跨对话与作品记忆", W3_CHECKS))
     if phase in {"w4", "all"}:
         phases.append(("W4 · 资料库", W4_CHECKS))
+    if phase in {"w5", "all"}:
+        phases.append(("W5 · 发布验收", W5_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

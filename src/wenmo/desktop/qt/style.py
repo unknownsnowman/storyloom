@@ -132,8 +132,43 @@ QToolBar {{
 UNSUPPORTED_QSS_PROPERTIES = ("line-height", "text-transform", "box-shadow", "letter-spacing", "font-size")
 
 
+# 中文界面优先用中文字体：Linux/macOS/Windows 各自常见的中文无衬线字体
+CJK_FONT_CANDIDATES = (
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+    "WenQuanYi Zen Hei",
+    "SimHei",
+    "SimSun",
+)
+
+_FONT_FAMILY: str | None = None
+_FONT_PROBED = False
+
+
+def ui_font_family() -> str:
+    """挑一个装了的中文字体；一个都没有就返回空串（用 Qt 默认）。
+
+    为什么要挑：Qt 默认字体在没有 CJK 覆盖时会把中文渲染成方块（豆腐块），
+    在 offscreen 渲染与部分 Windows 精简系统上都会遇到。
+    """
+    global _FONT_FAMILY, _FONT_PROBED
+    if not _FONT_PROBED:
+        _FONT_PROBED = True
+        try:
+            from PySide6.QtGui import QFontDatabase
+
+            families = set(QFontDatabase.families())
+            _FONT_FAMILY = next((name for name in CJK_FONT_CANDIDATES if name in families), None)
+        except Exception:  # pragma: no cover - 没有 QApplication 时
+            _FONT_FAMILY = None
+    return _FONT_FAMILY or ""
+
+
 def ui_font(bold: bool = False) -> QFont:
-    font = QFont()
+    font = QFont(ui_font_family())
     font.setPointSize(UI_FONT_PT)
     font.setBold(bold)
     return font
@@ -141,7 +176,7 @@ def ui_font(bold: bool = False) -> QFont:
 
 def writing_font(point_size: int = WRITING_FONT_PT) -> QFont:
     """写作区字体：中文无衬线；行距在 `text_options` 里给（不写进 QSS）。"""
-    font = QFont()
+    font = QFont(ui_font_family())
     font.setPointSize(point_size)
     return font
 
@@ -170,6 +205,7 @@ def apply_palette(app: object) -> None:
 
 __all__ = [
     "APP_QSS",
+    "CJK_FONT_CANDIDATES",
     "PALETTE",
     "UI_FONT_PT",
     "UNSUPPORTED_QSS_PROPERTIES",
@@ -179,6 +215,7 @@ __all__ = [
     "Palette",
     "apply_palette",
     "ui_font",
+    "ui_font_family",
     "writing_font",
     "writing_line_height",
 ]

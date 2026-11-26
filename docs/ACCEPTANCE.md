@@ -1,6 +1,6 @@
 # 阶段验收记录
 
-> 当前：**W0 17/17 · W1 5/5 · W2 全通过 · W3 6/6 · W4 6/6**
+> 当前：**W0 17/17 · W1 5/5 · W2 全通过 · W3 6/6 · W4 6/6 · W5 3/3（+ 人工清单） = 38/38**
 > 复跑：`.venv\Scripts\python.exe scripts\acceptance.py --all`
 > 功能行为由 pytest 覆盖，工程门禁与真实进程由 acceptance 脚本覆盖；两者都过才算通过。
 
@@ -82,13 +82,22 @@
 | W4-07 | 软删除 / 恢复 / 清理回执 | 删除后 `restore_until` 有值、期间读取 404；`restore` 回到 `ready`；到期后 `purge_expired` 产出回执并物理删除 |
 | W4-04b | 资料库界面与阅读浮窗（Qt） | 文档列表/状态、命中卡带区间、空状态提示、浮窗高亮与翻页按钮 |
 
+## W5 · 发布验收（3 / 3 自动 + 1 份人工清单）
+
+| 项 | 内容 | 证据 |
+|---|---|---|
+| W5-01 | 端到端走查：新建作品 → 写作 → 修订 → 恢复旧稿 → 定稿抽取 → 审核 → 资料引用 → Agent 改稿 → 确认写入 → 交接 | `scripts/end_to_end.py` 22 步全绿，报告见 [`E2E-REPORT.md`](E2E-REPORT.md)（含结束时的数据状态 JSON） |
+| W5-02 | 界面截图证据 | `docs/screenshots/` 四张：1440 三栏、窄窗口（目录自动折叠）、底部面板、阅读浮窗高亮 |
+| W5-03/04 | 发布文档与学习路径 | [`RELEASE.md`](RELEASE.md)（安装 / 备份 / 模型配置 / 验收报告 / 真机清单）、[`WALKTHROUGH.md`](WALKTHROUGH.md)（六段代码追踪）、[`ROADMAP-W3-W5.md`](ROADMAP-W3-W5.md)（后续工作包） |
+| W5-05 | 真机清单（人工） | `RELEASE.md` §5 的 10 条勾选项：多屏浮窗恢复、高 DPI、纯键盘、长文本、真实厂商连通性 |
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |
 |---|---|---|
-| 真实厂商连通性 | 本机离线，自动化全程用本地假模型 | 需人工在设置里点一次「测试连接」 |
-| 桌面端 DOM/像素级视觉验收 | 无浏览器/截图工具链；当前用 offscreen Qt 用例 + 真机走查 | W5 |
-| 多显示器拔插的真机验证 | 需要物理多屏 | W5（代码已做屏幕夹紧，用例只覆盖单屏夹紧） |
+| 真实厂商连通性 | 本机离线，自动化全程用本地假模型 | 已列入 `RELEASE.md` §5 人工清单 |
+| 桌面端像素级视觉验收 | 已有 offscreen 截图（`docs/screenshots/`）与 16 项 Qt 用例；像素级基线未做 | 后续 |
+| 多显示器拔插的真机验证 | 需要物理多屏 | 已列入 `RELEASE.md` §5 人工清单（代码已做屏幕夹紧） |
 | PDF 真实解析 | 需要可选依赖 `pypdf`（本机离线装不上）；缺失时任务明确失败并给提示 | 装依赖后即可 |
 | 真流式模型输出 | 当前一次 `text.delta`；契约已按多次设计 | 后续 |
 
@@ -103,3 +112,5 @@
 | `scripts\acceptance.py --phase w2` | 1 组全通过 |
 | `scripts\acceptance.py --phase w3` | 6/6 |
 | `scripts\acceptance.py --phase w4` | 6/6 |
+| `scripts\acceptance.py --phase w5` | 3/3 |
+| `scripts\end_to_end.py` | 22 步，报告写入 `docs/E2E-REPORT.md` |

@@ -7,7 +7,7 @@
 > W2 对话与可靠运行 → W3 跨对话与作品记忆 → W4 资料库 → W5 发布验收。
 > 当前状态见 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)。
 
-## 现在能做什么（W0–W4 已交付）
+## 现在能做什么（W0–W5 已交付）
 
 - 建作品、卷、章；卷内排序与跨卷拖放（含键盘移动）；改名
 - 写作：正文保存产生**不可变修订**，乐观并发（过期写入被拒，一个字都不写）
@@ -89,7 +89,11 @@ docs/         安装、架构、接口契约、阶段验收、后续路线
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 分层、数据模型、一次改稿的完整链路 |
 | [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | 错误体、事件、幂等、SSE、UTF-16 等接口约定 |
 | [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | W0/W1/W2 验收项与实测证据 |
-| [`docs/ROADMAP-W3-W5.md`](docs/ROADMAP-W3-W5.md) | W3 记忆、W4 资料库、W5 发布的具体任务 |
+| [`docs/ROADMAP-W3-W5.md`](docs/ROADMAP-W3-W5.md) | 各阶段遗留与后续工作包（P1–P7） |
+| [`docs/RELEASE.md`](docs/RELEASE.md) | 安装 / 备份 / 模型配置 / 验收报告 / **真机清单** |
+| [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) | 学习路径：跟着一次改稿读代码（六段） |
+| [`docs/E2E-REPORT.md`](docs/E2E-REPORT.md) | 端到端走查报告（22 步 + 数据状态） |
+| [`docs/screenshots/`](docs/screenshots/) | 界面截图（宽 / 窄 / 面板 / 阅读浮窗） |
 
 ## 许可与来源
 

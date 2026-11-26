@@ -169,5 +169,7 @@ jobs                    （后台任务：抽取 / 文档入库 / 清理）
 
 ## 9. 未来阶段的落点
 
-- W5 发布验收：端到端走查、真机键盘/多屏验证、安装与备份说明、学习路径
-- 技术债见 `docs/ROADMAP-W3-W5.md` 的「W4 遗留」与「顺手要补的技术债」
+W5 已交付：`scripts/end_to_end.py`（端到端走查 + 数据状态报告）、`scripts/screenshots.py`
+（界面截图证据）、`docs/RELEASE.md`（安装 / 备份 / 模型配置 / 真机清单）、
+`docs/WALKTHROUGH.md`（六段代码追踪）。后续工作包（全双工、按任务分配模型、资料重排、
+资产导出等）登记在 `docs/ROADMAP-W3-W5.md`。
