@@ -101,15 +101,77 @@ def build_context(
     references: Iterable[ExplicitReference] = (),
     budget_tokens: int = DEFAULT_BUDGET_TOKENS,
     exclude_run_id: uuid.UUID | None = None,
+    memory_block: str = "",
+    memory_sources: Iterable[ContextSource] = (),
+    handoff_summary: str = "",
+    handoff_id: uuid.UUID | None = None,
 ) -> ContextPlan:
     """组装一次运行的消息序列。
 
-    顺序：system → 显式引用 → 近期完整轮次 → 本次用户输入。
+    顺序：system → 已确认设定（资产）→ 交接摘要 → 显式引用 → 近期完整轮次 → 本次用户输入。
+
+    为什么"设定"排在引用之前：设定是**背景事实**，引用是**这次要看的具体文本**；
+    模型先知道"沈砚是谁"，再读他那段话，比反过来更容易保持一致。
     """
     refs = list(references)
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     sources: list[ContextSource] = []
     used = estimate_tokens(system_prompt)
+
+    # 0) 已确认的作品设定（只有 confirmed + 有效证据的资产才会出现在这里）
+    extra_sources = list(memory_sources)
+    if memory_block:
+        block_tokens = estimate_tokens(memory_block)
+        if used + block_tokens <= budget_tokens:
+            messages.append({"role": "system", "content": memory_block})
+            used += block_tokens
+            for source in extra_sources:
+                sources.append(
+                    ContextSource(
+                        kind=source.kind,
+                        order=len(sources) + 1,
+                        ref_id=source.ref_id,
+                        label=source.label,
+                        revision=source.revision,
+                        chars=source.chars,
+                        tokens=source.tokens,
+                        included=True,
+                        omitted_reason=None,
+                    )
+                )
+        else:
+            # 设定本身超预算：不截断（会误导），明确记成"省略"
+            for source in extra_sources:
+                sources.append(
+                    ContextSource(
+                        kind=source.kind,
+                        order=len(sources) + 1,
+                        ref_id=source.ref_id,
+                        label=source.label,
+                        revision=source.revision,
+                        chars=source.chars,
+                        tokens=source.tokens,
+                        included=False,
+                        omitted_reason="budget_exceeded",
+                    )
+                )
+
+    # 0.5) 交接摘要（作者确认过、可移除的"上次聊到哪儿"）
+    if handoff_summary:
+        handoff_tokens = estimate_tokens(handoff_summary)
+        if used + handoff_tokens <= budget_tokens:
+            messages.append({"role": "system", "content": "[交接摘要]\n" + handoff_summary})
+            used += handoff_tokens
+            sources.append(
+                ContextSource(
+                    kind="handoff",
+                    order=len(sources) + 1,
+                    ref_id=str(handoff_id) if handoff_id else "",
+                    label="交接摘要",
+                    chars=len(handoff_summary),
+                    tokens=handoff_tokens,
+                )
+            )
 
     # 1) 显式引用（作者点名要带上的东西，权重最高）
     for index, ref in enumerate(refs, start=1):

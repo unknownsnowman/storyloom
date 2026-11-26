@@ -52,13 +52,16 @@ def create_session(
     project_id: uuid.UUID | None = None,
     chapter_id: uuid.UUID | None = None,
     title: str | None = None,
+    handoff_id: uuid.UUID | None = None,
 ) -> AgentSession:
     if project_id is not None:
         _require_project(session, project_id)
     if chapter_id is not None:
         _require_chapter(session, chapter_id)
+    if handoff_id is not None:
+        _require_handoff(session, handoff_id, project_id=project_id)
 
-    agent_session = AgentSession(project_id=project_id, chapter_id=chapter_id, title=title)
+    agent_session = AgentSession(project_id=project_id, chapter_id=chapter_id, title=title, handoff_id=handoff_id)
     session.add(agent_session)
     session.commit()
     session.refresh(agent_session)
@@ -311,6 +314,20 @@ def _require_chapter(session: Session, chapter_id: uuid.UUID) -> None:
     exists = session.scalars(select(Chapter.id).where(Chapter.id == chapter_id)).first()
     if exists is None:
         raise not_found("章节", chapter_id)
+
+
+def _require_handoff(session: Session, handoff_id: uuid.UUID, *, project_id: uuid.UUID | None) -> None:
+    from wenmo.memory import handoff as handoff_service
+
+    handoff = handoff_service.get(session, handoff_id)
+    if handoff.removed_at is not None:
+        from wenmo.core.errors import ApiError
+
+        raise ApiError(409, "HANDOFF_REMOVED", "这份交接已被移除，不能再使用")
+    if project_id is not None and handoff.project_id != project_id:
+        from wenmo.core.errors import ApiError
+
+        raise ApiError(409, "HANDOFF_PROJECT_MISMATCH", "交接快照属于另一个作品")
 
 
 __all__ = [

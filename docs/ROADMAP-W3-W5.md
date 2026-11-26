@@ -9,13 +9,13 @@ W0–W2 已交付（见 `docs/ACCEPTANCE.md`）。下面是按工作清单往下
 
 | # | 任务 | 落点 | 验收方式 |
 |---|---|---|---|
-| W3-1 | 「新建对话」按相关性使用**已确认**作品事实 | `agent/context.py` 增加 asset 来源（`kind="asset"`），只取 `status=confirmed` 且有有效证据的 | 新会话问"主角叫什么"，运行详情里 context_sources 出现该资产 |
-| W3-2 | 「从此处继续」保存**可移除**的交接快照，记录旧会话与位置 | 新表 `handoffs(id, project_id, from_session_id, upto_run_id, summary, created_at)`；`agent_sessions.handoff_id` | 建交接 → 新会话首条上下文含摘要；移除后不再出现；**不传递写入授权** |
-| W3-3 | 定稿按修订幂等创建抽取任务 | 已就绪：`writing/finalize.py` + `jobs` 表；只需在 `jobs/handlers.py` 注册 `extract_assets` | 同一版重复定稿只有一条任务（已覆盖），实现后任务变 `ok` |
-| W3-4 | 短锚点协议：模型只给 ≤40 字连续原文，服务端定位并算 UTF-16 区间 + `excerpt_hash` | `core/text.py::utf16_slice/excerpt_hash` 已就绪；新增 `memory/anchors.py` | 抽取结果里每条证据都有 `(revision, start, end, excerpt_hash)`，重定稿后重验 |
-| W3-5 | 实体 / 关系 / 事件 / 规则 / 伏笔 + 候选审核 + 证据回溯 + 冲突裁决 + 版本历史 | 新表 `assets / asset_versions / asset_evidence / asset_conflicts`；`memory/` 域；`desktop/qt/panels.py::ReviewPanel` 接真数据 | 三栏审核：队列分组（冲突/待补证据/待审核）、字段编辑、证据原文高亮 |
-| W3-6 | 精确匹配优先（实体名、别名、章节）再用语义召回 | `memory/recall.py` | 召回结果里精确命中排在语义命中之前，且带来源 |
-| W3-7 | 失去全部有效证据的资产 → `needs_review` | 重定稿钩子里做重验 | 改掉引用段落 → 资产进入待复核并给出原因 |
+| ✅ W3-1 | 「新建对话」按相关性使用**已确认**作品事实 | `agent/context.py` 增加 asset 来源（`kind="asset"`），只取 `status=confirmed` 且有有效证据的 | 新会话问"主角叫什么"，运行详情里 context_sources 出现该资产 |
+| ✅ W3-2 | 「从此处继续」保存**可移除**的交接快照，记录旧会话与位置 | 新表 `handoffs(id, project_id, from_session_id, upto_run_id, summary, created_at)`；`agent_sessions.handoff_id` | 建交接 → 新会话首条上下文含摘要；移除后不再出现；**不传递写入授权** |
+| ✅ W3-3 | 定稿按修订幂等创建抽取任务 | 已就绪：`writing/finalize.py` + `jobs` 表；只需在 `jobs/handlers.py` 注册 `extract_assets` | 同一版重复定稿只有一条任务（已覆盖），实现后任务变 `ok` |
+| ✅ W3-4 | 短锚点协议：模型只给 ≤40 字连续原文，服务端定位并算 UTF-16 区间 + `excerpt_hash` | `core/text.py::utf16_slice/excerpt_hash` 已就绪；新增 `memory/anchors.py` | 抽取结果里每条证据都有 `(revision, start, end, excerpt_hash)`，重定稿后重验 |
+| ✅ W3-5 | 实体 / 关系 / 事件 / 规则 / 伏笔 + 候选审核 + 证据回溯 + 冲突裁决 + 版本历史 | 新表 `assets / asset_versions / asset_evidence / asset_conflicts`；`memory/` 域；`desktop/qt/panels.py::ReviewPanel` 接真数据 | 三栏审核：队列分组（冲突/待补证据/待审核）、字段编辑、证据原文高亮 |
+| ✅ W3-6 | 精确匹配优先（实体名、别名、章节）再用语义召回 | `memory/recall.py` | 召回结果里精确命中排在语义命中之前，且带来源 |
+| ✅ W3-7 | 失去全部有效证据的资产 → `needs_review` | 重定稿钩子里做重验 | 改掉引用段落 → 资产进入待复核并给出原因 |
 
 ## W4 · 资料库
 

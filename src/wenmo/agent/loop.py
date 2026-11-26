@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session
 
 from wenmo.agent import runs as run_service
 from wenmo.agent.authorization import RunAuthorization, allowed_tool_specs, ensure_tool_allowed
-from wenmo.agent.context import ContextPlan, ExplicitReference, build_context
+from wenmo.agent.context import ContextPlan, ContextSource, ExplicitReference, build_context
 from wenmo.agent.events import (
     AgentEvent,
     MessageStartEvent,
@@ -58,10 +58,12 @@ from wenmo.agent.tools.registry import ToolRegistry, assemble_registry
 from wenmo.agent.tools.spec import ToolContext, ToolResult, ToolSpec
 from wenmo.core.enums import LOCAL_USER_ID, RunStatus, ToolCallStatus
 from wenmo.core.errors import ApiError, local_only_policy
+from wenmo.memory import handoff as handoff_service
+from wenmo.memory import recall as recall_service
 from wenmo.models.client import ChatReply, ToolCallRequest, chat_completion
 from wenmo.models.credentials import ResolvedModel, resolve_model
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
-from wenmo.storage.models.writing import Project
+from wenmo.storage.models.writing import Chapter, Project
 from wenmo.storage.session import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -131,6 +133,8 @@ def run_loop(
     tools = allowed_tool_specs(authorization, tool_registry.all())
 
     user_text = _user_text(session, run)
+    memory_block, memory_sources = _memory_context(session, agent_session, run=run, user_text=user_text)
+    handoff_summary = handoff_service.summary_of(session, agent_session.handoff_id)
     plan: ContextPlan = build_context(
         session,
         run_id=run.id,
@@ -140,6 +144,10 @@ def run_loop(
         references=_explicit_references(session, run),
         budget_tokens=settings.context_budget_tokens,
         exclude_run_id=run.id,
+        memory_block=memory_block,
+        memory_sources=memory_sources,
+        handoff_summary=handoff_summary,
+        handoff_id=agent_session.handoff_id,
     )
 
     run.status = RunStatus.running.value
@@ -509,6 +517,48 @@ def _user_text(session: Session, run: AgentRun) -> str:
         if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
             return str(part["text"])
     return ""
+
+
+def _memory_context(
+    session: Session,
+    agent_session: AgentSession,
+    *,
+    run: AgentRun,
+    user_text: str,
+) -> tuple[str, list[ContextSource]]:
+    """召回参与写作的资产（只含已确认 + 有有效证据），拼成背景块与来源清单。"""
+    if agent_session.project_id is None:
+        return "", []
+    match_text = user_text
+    chapter_id = run.target_chapter_id or agent_session.chapter_id
+    if chapter_id is not None:
+        title = session.scalars(select(Chapter.title).where(Chapter.id == chapter_id)).first()
+        if title:
+            match_text = f"{match_text} {title}"
+    recalled = recall_service.recall(
+        session,
+        project_id=agent_session.project_id,
+        text=match_text,
+        chapter_id=chapter_id,
+    )
+    if not recalled:
+        return "", []
+    block = recall_service.render_context_block(recalled)
+    sources = [
+        ContextSource(
+            kind="asset",
+            order=0,
+            ref_id=str(item.asset.id),
+            label=f"{item.asset.kind}/{item.asset.name}",
+            revision=None,
+            chars=len(item.version.summary) if item.version is not None else 0,
+            tokens=0,
+            included=True,
+            omitted_reason=None,
+        )
+        for item in recalled
+    ]
+    return block, sources
 
 
 def _explicit_references(session: Session, run: AgentRun) -> list[ExplicitReference]:

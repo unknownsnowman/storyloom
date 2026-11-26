@@ -257,6 +257,61 @@ class ApiClient:
                     continue
                 yield json.loads(line[len("data: ") :])
 
+    # ------------------------------------------------------------ 记忆（W3）
+
+    def review_queue(self, project_id: str) -> dict[str, list[dict[str, Any]]]:
+        return self._request("GET", f"/projects/{project_id}/assets/queue")
+
+    def assets(self, project_id: str, *, status: str | None = None) -> list[dict[str, Any]]:
+        params = {"status": status} if status else None
+        return self._request("GET", f"/projects/{project_id}/assets", params=params)
+
+    def asset(self, asset_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/assets/{asset_id}")
+
+    def confirm_asset(self, asset_id: str, version: int | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {}
+        if version is not None:
+            payload["version"] = version
+        return self._request("POST", f"/assets/{asset_id}/confirm", json=payload)
+
+    def reject_asset(self, asset_id: str, reason: str = "") -> dict[str, Any]:
+        return self._request("POST", f"/assets/{asset_id}/reject", json={"reason": reason})
+
+    def resolve_asset_conflict(self, asset_id: str, keep_version: int) -> dict[str, Any]:
+        return self._request("POST", f"/assets/{asset_id}/resolve-conflict", json={"keep_version": keep_version})
+
+    def handoffs(self, project_id: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/projects/{project_id}/handoffs")
+
+    def handoff_preview(self, session_id: str) -> dict[str, Any]:
+        return self._request("POST", "/handoffs/preview", json={"session_id": session_id})
+
+    def create_handoff(
+        self,
+        *,
+        project_id: str,
+        from_session_id: str | None = None,
+        summary: str | None = None,
+        title: str = "",
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/handoffs",
+            json={
+                "project_id": project_id,
+                "from_session_id": from_session_id,
+                "summary": summary,
+                "title": title,
+            },
+        )
+
+    def remove_handoff(self, handoff_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/handoffs/{handoff_id}")
+
+    def attach_handoff(self, session_id: str, handoff_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/agent/sessions/{session_id}/handoff", json={"handoff_id": handoff_id})
+
     # ------------------------------------------------------------ 任务
 
     def jobs(self, project_id: str | None = None) -> list[dict[str, Any]]:

@@ -11,19 +11,35 @@
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
 from wenmo.storage.models.candidates import CandidateKind, CandidateStatus, ChapterCandidate
 from wenmo.storage.models.jobs import Job, JobKind, JobStatus
+from wenmo.storage.models.memory import (
+    ASSET_KINDS,
+    Asset,
+    AssetEvidence,
+    AssetKind,
+    AssetStatus,
+    AssetVersion,
+    Handoff,
+)
 from wenmo.storage.models.model_config import UserCredential, UserModel
 from wenmo.storage.models.runtime import RunEvent
 from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
 
 __all__ = [
+    "ASSET_KINDS",
     "AgentMessage",
     "AgentRun",
     "AgentSession",
+    "Asset",
+    "AssetEvidence",
+    "AssetKind",
+    "AssetStatus",
+    "AssetVersion",
     "CandidateKind",
     "CandidateStatus",
     "Chapter",
     "ChapterCandidate",
     "ChapterRevision",
+    "Handoff",
     "Job",
     "JobKind",
     "JobStatus",

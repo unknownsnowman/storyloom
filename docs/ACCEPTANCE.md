@@ -1,5 +1,6 @@
 # 阶段验收记录
 
+> 当前：**W0 17/17 · W1 5/5 · W2 全通过 · W3 6/6**
 > 复跑：`.venv\Scripts\python.exe scripts\acceptance.py --all`
 > 功能行为由 pytest 覆盖，工程门禁与真实进程由 acceptance 脚本覆盖；两者都过才算通过。
 
@@ -48,6 +49,23 @@
 | W2-07 | 上下文来源可审计 | `agent_runs.context_sources` 带顺序/来源/是否省略；显式引用排在历史轮次之前 |
 | W2-08 | 终态重连 | SSE `?after=1` 立刻重放剩余事件并关闭，不会挂住 |
 
+## W3 · 跨对话与作品记忆（6 / 6）
+
+| 项 | 内容 | 证据 |
+|---|---|---|
+| W3-04 | 短锚点协议：≤40 字连续原文 → 服务端定位 UTF-16 区间 + 摘录哈希 | `"他把断剑放在桌上"` → `40 12 20 他把断剑放在桌上`；emoji 切片与 JS 长度一致 |
+| W3-01b | 审核与交接接口就位 | `/projects/{id}/assets/queue`、`/assets/{id}/confirm`、`/handoffs`、`/agent/sessions/{id}/handoff` |
+| W3-03 | 定稿按修订幂等登记抽取任务 | `HANDLERS = ['echo','extract_assets']`，同一版重复定稿只有一条任务 |
+| W3-01/02 | 抽取 → 审核 | 4 条候选落库，锚点不在正文里的那一条被丢弃并记原因；证据 `excerpt` 与原文一致 |
+| W3-02b | 无有效证据不可确认 | `POST /assets/{id}/confirm` → `409 ASSET_NEEDS_EVIDENCE` |
+| W3-05 | 只有已确认资产参与写作 | 未确认 → `context_sources` 无 `asset`；确认后 → `entity/沈砚` 出现在来源清单 |
+| W3-06 | 召回顺序 | 精确命中（`exact_name`）排在相似度补召回之前 |
+| W3-02c | 交接只传上下文不传写授权 | 新会话 `intent=discuss`，给模型的 tools 无 `chapter_propose`，越权调用被 `NOT_AUTHORIZED_FOR_TASK` 拒绝；`context_sources` 含 `handoff` |
+| W3-02d | 交接可移除 | `DELETE /handoffs/{id}` 后 `removed_at` 非空，再用它建会话 → `409 HANDOFF_REMOVED`，列表为空 |
+| W3-07 | 重新定稿后重验 | 正文改写 → `invalidated>=1`、资产 `needs_review`、`valid_evidence_count=0`、`note` 说明失去证据 |
+| W3-05b | 冲突裁决 | 已确认资产被抽到不同说法 → 进 `conflict` 队列、`note` 写清差异；`resolve-conflict keep_version=1` → 回到 confirmed 且 `current_version=1` |
+| W3-05c | 审核三栏与交接对话框（Qt） | 队列分组、版本字段、证据有效/失效标记、双击证据带出 UTF-16 区间、交接摘要编辑后原样返回 |
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |
@@ -55,15 +73,16 @@
 | 真实厂商连通性 | 本机离线，自动化全程用本地假模型 | 需人工在设置里点一次「测试连接」 |
 | 桌面端 DOM/像素级视觉验收 | 无浏览器/截图工具链；当前用 offscreen Qt 用例 + 真机走查 | W5 |
 | 多显示器拔插的真机验证 | 需要物理多屏 | W5（代码已做屏幕夹紧，用例只覆盖单屏夹紧） |
-| 抽取与资料库 | 尚未实现 | W3 / W4 |
+| 资料库 | 尚未实现 | W4 |
 | 真流式模型输出 | 当前一次 `text.delta`；契约已按多次设计 | 后续 |
 
 ## 复跑记录（本机实测）
 
 | 命令 | 结果 |
 |---|---|
-| `pytest -q` | 155 passed, 1 skipped（Qt 默认跳过） |
-| `RUN_QT_TESTS=1 pytest tests\desktop -q` | 8 passed |
+| `pytest -q` | 169 passed, 2 skipped（Qt 默认跳过） |
+| `RUN_QT_TESTS=1 pytest tests\desktop -q` | 12 passed |
 | `scripts\acceptance.py --phase w0` | 17/17 |
 | `scripts\acceptance.py --phase w1` | 5/5 |
 | `scripts\acceptance.py --phase w2` | 1 组全通过 |
+| `scripts\acceptance.py --phase w3` | 6/6 |

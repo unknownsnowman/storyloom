@@ -55,6 +55,10 @@ class AgentSession(Base):
     write_target_chapter_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("chapters.id", ondelete="SET NULL"), nullable=True
     )
+    # 这个会话是从哪个交接快照开始的（只传递上下文，不传递写入授权）
+    handoff_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("handoffs.id", ondelete="SET NULL"), nullable=True
+    )
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

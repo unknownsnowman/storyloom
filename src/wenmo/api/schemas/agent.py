@@ -18,6 +18,7 @@ class SessionCreate(StrictModel):
     project_id: str
     chapter_id: str | None = None
     title: str | None = None
+    handoff_id: str | None = None  # 从某份交接快照开始（只带上下文，不带写入授权）
 
 
 class SessionPatch(StrictModel):
@@ -31,6 +32,7 @@ class SessionOut(BaseModel):
     project_id: str | None
     chapter_id: str | None
     write_target_chapter_id: str | None
+    handoff_id: str | None = None
     title: str | None
     created_at: str
     updated_at: str

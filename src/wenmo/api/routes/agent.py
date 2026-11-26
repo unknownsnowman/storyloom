@@ -66,6 +66,7 @@ def session_out(agent_session: Any) -> SessionOut:
         write_target_chapter_id=(
             str(agent_session.write_target_chapter_id) if agent_session.write_target_chapter_id else None
         ),
+        handoff_id=str(agent_session.handoff_id) if agent_session.handoff_id else None,
         title=agent_session.title,
         created_at=agent_session.created_at.isoformat(),
         updated_at=agent_session.updated_at.isoformat(),
@@ -82,6 +83,7 @@ def create_session(payload: SessionCreate, session: SessionDep) -> SessionOut:
         project_id=_uuid(payload.project_id, kind="作品"),
         chapter_id=_uuid(payload.chapter_id, kind="章节") if payload.chapter_id else None,
         title=payload.title,
+        handoff_id=_uuid(payload.handoff_id, kind="交接") if payload.handoff_id else None,
     )
     return session_out(agent_session)
 

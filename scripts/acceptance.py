@@ -438,6 +438,47 @@ with SessionLocal() as session:
     )
 
 
+# ---------------------------------------------------------------- W3
+
+
+def w3_anchor_location(suite: Suite) -> None:
+    """锚点定位：≤40 字连续原文 → UTF-16 区间 + 摘录哈希。"""
+    code = """
+from wenmo.core.text import utf16_slice
+from wenmo.memory.anchors import ANCHOR_MAX_CHARS, clean_anchor, locate
+text = "雨夜里，沈砚推门进来。\\n他把断剑放在桌上，没说话。"
+hit = locate(text, "他把断剑放在桌上")
+print(ANCHOR_MAX_CHARS, hit.start, hit.end, utf16_slice(text, hit.start, hit.end), len(clean_anchor("很长" * 50)))
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and "他把断剑放在桌上" in proc.stdout and proc.stdout.strip().startswith("40 ")
+    suite.add("W3-04 锚点定位（UTF-16 区间 + 摘录哈希）", ok, proc.stdout.strip()[:140])
+
+
+def w3_routes(suite: Suite) -> None:
+    code = """
+from wenmo.api.app import app
+paths = sorted(app.openapi()["paths"])
+needed = ["/api/projects/{project_id}/assets/queue", "/api/assets/{asset_id}/confirm",
+          "/api/handoffs", "/api/agent/sessions/{session_id}/handoff"]
+print([p for p in needed if p not in paths])
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and proc.stdout.strip() == "[]"
+    suite.add("W3-01b 审核与交接接口就位", ok, proc.stdout.strip()[:140] or "缺失接口")
+
+
+def w3_extract_handler(suite: Suite) -> None:
+    code = """
+from wenmo.jobs.handlers import HANDLERS
+from wenmo.storage.models.jobs import JobKind
+print(sorted(HANDLERS), JobKind.extract_assets in HANDLERS)
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and "True" in proc.stdout
+    suite.add("W3-03 定稿抽取任务有 handler（按修订幂等登记）", ok, proc.stdout.strip()[:140])
+
+
 # ---------------------------------------------------------------- 阶段定义
 
 
@@ -472,10 +513,22 @@ W2_CHECKS = [
     pytest_gate("W2-01~05 幂等/停止/隐私/重启核对/引用预算", ["tests/integration/test_runtime_reliability.py"]),
 ]
 
+W3_CHECKS = [
+    w3_anchor_location,
+    w3_routes,
+    w3_extract_handler,
+    pytest_gate("W3-02 锚点与重验纯逻辑", ["tests/unit/test_memory_anchors.py"]),
+    pytest_gate(
+        "W3-01~06 抽取 → 审核 → 召回 → 交接 → 复核",
+        ["tests/integration/test_w3_memory.py"],
+    ),
+    pytest_gate("W3-05 审核三栏与交接对话框（Qt）", ["tests/desktop/test_qt_review.py"], env={"RUN_QT_TESTS": "1"}),
+]
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
-    parser.add_argument("--phase", choices=["w0", "w1", "w2", "all"], default="all")
+    parser.add_argument("--phase", choices=["w0", "w1", "w2", "w3", "all"], default="all")
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
     args = parser.parse_args(argv)
     phase = "all" if args.all else args.phase
@@ -487,6 +540,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("W1 · 写作闭环", W1_CHECKS))
     if phase in {"w2", "all"}:
         phases.append(("W2 · 对话与可靠运行", W2_CHECKS))
+    if phase in {"w3", "all"}:
+        phases.append(("W3 · 跨对话与作品记忆", W3_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
@@ -399,6 +400,7 @@ class AgentPanel(QWidget):
     confirm_requested = Signal(str)
     candidate_requested = Signal(str)
     new_session_requested = Signal()
+    resume_requested = Signal()  # 从此处继续：把当前会话做成交接快照
     target_update_requested = Signal()
     model_changed = Signal(str, str)  # credential_id, model_name
 
@@ -417,11 +419,21 @@ class AgentPanel(QWidget):
         self.retarget_button.clicked.connect(self.target_update_requested.emit)
         self.new_session_button = QPushButton("新建对话")
         self.new_session_button.clicked.connect(self.new_session_requested.emit)
+        self.resume_button = QPushButton("从此处继续")
+        self.resume_button.setToolTip("把这次会话整理成一份交接摘要，新对话带着它开始")
+        self.resume_button.clicked.connect(self.resume_requested.emit)
         header.addWidget(self.session_label)
         header.addWidget(self.target_label, 1)
         header.addWidget(self.retarget_button)
+        header.addWidget(self.resume_button)
         header.addWidget(self.new_session_button)
         layout.addLayout(header)
+
+        self.handoff_label = QLabel("")
+        self.handoff_label.setObjectName("metaText")
+        self.handoff_label.setWordWrap(True)
+        self.handoff_label.setVisible(False)
+        layout.addWidget(self.handoff_label)
 
         self.auth_label = QLabel("")
         self.auth_label.setObjectName("metaText")
@@ -498,6 +510,10 @@ class AgentPanel(QWidget):
         if isinstance(data, tuple):
             return data[0], data[1]
         return None, None
+
+    def set_handoff_label(self, text: str | None) -> None:
+        self.handoff_label.setText(f"交接：{text}" if text else "")
+        self.handoff_label.setVisible(bool(text))
 
     def set_target(self, chapter_title: str | None) -> None:
         self.target_label.setText(
@@ -793,6 +809,59 @@ class CandidateDialog(QDialog):
 # ---------------------------------------------------------------- 资料库 / 资产审核 / 任务
 
 
+class HandoffDialog(QDialog):
+    """「从此处继续」：让作者先看到并改一遍要交接的内容，再决定新建对话。
+
+    摘要来自上一段对话的自动草稿，但**默认值可编辑**——交接的内容必须由作者确认，
+    否则就是把模型的自述当成了工作记录。
+    """
+
+    def __init__(self, draft: str, *, project_title: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("从此处继续")
+        self.resize(680, 520)
+        layout = QVBoxLayout(self)
+        hint = QLabel(
+            f"把「{project_title}」这次对话交接给新对话。摘要只携带上下文，"
+            "**不携带写入授权**——新对话里要改正文，仍需在那句话里明确说出来。"
+        )
+        hint.setWordWrap(True)
+        hint.setObjectName("hintText")
+        layout.addWidget(hint)
+
+        form = QHBoxLayout()
+        form.addWidget(QLabel("标题"))
+        self.title_edit = QLineEdit()
+        self.title_edit.setPlaceholderText("例如：雨夜这一章的取舍")
+        form.addWidget(self.title_edit, 1)
+        layout.addLayout(form)
+
+        self.summary_edit = QPlainTextEdit(draft)
+        self.summary_edit.setPlaceholderText("交接摘要")
+        layout.addWidget(self.summary_edit, 1)
+
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("metaText")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+
+        buttons = QDialogButtonBox()
+        self.create_button = QPushButton("创建交接并新建对话")
+        self.create_button.setObjectName("primaryAction")
+        self.create_button.clicked.connect(self.accept)
+        buttons.addButton(self.create_button, QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        buttons.rejected.connect(self.reject)
+        self._buttons = buttons
+        layout.addWidget(buttons)
+
+    def payload(self) -> tuple[str, str]:
+        return self.title_edit.text().strip(), self.summary_edit.toPlainText().strip()
+
+    def reject_with(self, message: str) -> None:
+        self.status_label.setText(message)
+
+
 class ReaderPanel(QWidget):
     """资料阅读器（W4 接入）。现在先把面板位置、停靠与空状态立起来。"""
 
@@ -813,7 +882,27 @@ class ReaderPanel(QWidget):
 
 
 class ReviewPanel(QWidget):
-    """资产审核（W3 接入）。面板结构先立起来：队列 / 字段 / 证据三栏。"""
+    """资产审核（W3）：左队列 / 中字段 / 右证据。
+
+    分组口径（`assets.review_queue`）：
+    `conflict`（与已确认说法冲突）/ `missing_evidence`（抽取到但没有可定位证据）/
+    `candidate`（待审核）/ `needs_review`（证据失效待复核）。
+    批量确认只对"证据有效且无冲突"的条目可用。
+    """
+
+    asset_selected = Signal(str)
+    confirm_requested = Signal(str, int)  # asset_id, version
+    reject_requested = Signal(str)
+    resolve_requested = Signal(str, int)  # asset_id, keep_version
+    evidence_open_requested = Signal(str, int, int)  # chapter_id, start, end
+    refresh_requested = Signal()
+
+    GROUP_LABELS: ClassVar[dict[str, str]] = {
+        "conflict": "冲突待裁决",
+        "missing_evidence": "待补证据",
+        "candidate": "待审核",
+        "needs_review": "待复核",
+    }
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -821,21 +910,146 @@ class ReviewPanel(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(root)
-        layout.addWidget(_hint("资产审核在 W3 接入：候选 / 证据歧义 / 与现有资产冲突 / 待复核。"))
+
+        header = QHBoxLayout()
+        self.summary_label = QLabel("尚未加载作品")
+        self.summary_label.setObjectName("metaText")
+        refresh_button = QPushButton("刷新")
+        refresh_button.clicked.connect(self.refresh_requested.emit)
+        header.addWidget(self.summary_label, 1)
+        header.addWidget(refresh_button)
+        layout.addLayout(header)
+
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.queue = QListWidget()
-        self.queue.addItems(["（待审队列为空）"])
+
+        self.queue = QTreeWidget()
+        self.queue.setHeaderHidden(True)
+        self.queue.currentItemChanged.connect(self._on_queue_selected)
+        splitter.addWidget(self.queue)
+
+        middle = QWidget()
+        middle_layout = QVBoxLayout(middle)
+        middle_layout.setContentsMargins(0, 0, 0, 0)
         self.fields = QTextEdit()
         self.fields.setReadOnly(True)
-        self.fields.setPlaceholderText("资产字段")
-        self.evidence = QTextEdit()
-        self.evidence.setReadOnly(True)
-        self.evidence.setPlaceholderText("章节证据")
-        splitter.addWidget(self.queue)
-        splitter.addWidget(self.fields)
+        self.fields.setPlaceholderText("选择左边的条目")
+        middle_layout.addWidget(self.fields, 1)
+        actions = QHBoxLayout()
+        self.confirm_button = QPushButton("确认这一版")
+        self.confirm_button.setObjectName("primaryAction")
+        self.confirm_button.clicked.connect(self._on_confirm)
+        self.reject_button = QPushButton("拒绝")
+        self.reject_button.setObjectName("dangerAction")
+        self.reject_button.clicked.connect(lambda: self.reject_requested.emit(self._current_asset_id or ""))
+        self.resolve_button = QPushButton("裁决保留这一版")
+        self.resolve_button.clicked.connect(self._on_resolve)
+        for button in (self.confirm_button, self.reject_button, self.resolve_button):
+            button.setEnabled(False)
+            actions.addWidget(button)
+        actions.addStretch(1)
+        middle_layout.addLayout(actions)
+        splitter.addWidget(middle)
+
+        self.evidence = QListWidget()
+        self.evidence.itemDoubleClicked.connect(self._on_evidence_activated)
         splitter.addWidget(self.evidence)
-        splitter.setSizes([200, 320, 320])
+        splitter.setSizes([240, 360, 320])
         layout.addWidget(splitter, 1)
+
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("metaText")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+
+        self._current_asset_id: str | None = None
+        self._current_version: int = 0
+        self._current_conflict = False
+        self._evidence_payload: list[dict[str, Any]] = []
+
+    # ------------------------------------------------------------ 数据
+
+    def set_queue(self, groups: dict[str, list[dict[str, Any]]]) -> None:
+        self.queue.clear()
+        total = 0
+        for key, label in self.GROUP_LABELS.items():
+            items = groups.get(key) or []
+            group_item = QTreeWidgetItem([f"{label}（{len(items)}）"])
+            group_item.setData(0, Qt.ItemDataRole.UserRole, None)
+            self.queue.addTopLevelItem(group_item)
+            group_item.setExpanded(True)
+            for item in items:
+                text = f"{item.get('kind_label')}·{item.get('name')}（r{item.get('current_version')}）"
+                child = QTreeWidgetItem([text])
+                child.setData(0, Qt.ItemDataRole.UserRole, (item.get("id"), key))
+                group_item.addChild(child)
+            total += len(items)
+        self.summary_label.setText(f"待处理 {total} 条" if total else "没有待审条目")
+        self.status_label.setText("双击右侧证据可以回到原文章节。")
+
+    def set_asset(self, detail: dict[str, Any], *, conflict: bool) -> None:
+        self._current_asset_id = str(detail.get("id") or "")
+        self._current_version = int(detail.get("current_version") or 0)
+        self._current_conflict = conflict
+        versions = detail.get("versions") or []
+        lines = [
+            f"{detail.get('kind_label')}·{detail.get('name')}  [{detail.get('status')}]",
+            f"别名：{'、'.join(detail.get('aliases') or []) or '无'}",
+            f"参与写作：{'是' if detail.get('participates') else '否'}",
+        ]
+        if detail.get("note"):
+            lines.append(f"说明：{detail['note']}")
+        for version in versions:
+            mark = "（当前）" if version.get("is_current") else ""
+            lines.append("")
+            lines.append(f"— 第 {version.get('version')} 版{mark}（{version.get('created_by')}）")
+            if version.get("summary"):
+                lines.append(f"   {version['summary']}")
+            for key, value in (version.get("fields") or {}).items():
+                lines.append(f"   {key}：{value}")
+        self.fields.setPlainText("\n".join(lines))
+
+        self.evidence.clear()
+        self._evidence_payload = list(detail.get("evidence") or [])
+        for row in self._evidence_payload:
+            state = "有效" if row.get("valid") else f"失效（{row.get('invalid_reason') or '未知'}）"
+            self.evidence.addItem(
+                f"[{state}] r{row.get('revision')} {row.get('start')}–{row.get('end')}\n{row.get('excerpt') or row.get('anchor')}"
+            )
+
+        self.confirm_button.setEnabled(True)
+        self.reject_button.setEnabled(True)
+        self.resolve_button.setEnabled(conflict)
+
+    def show_error(self, text: str) -> None:
+        self.status_label.setText(text)
+
+    # ------------------------------------------------------------ 交互
+
+    def _on_queue_selected(self, current: QTreeWidgetItem | None, previous: QTreeWidgetItem | None) -> None:
+        if current is None:
+            return
+        payload = current.data(0, Qt.ItemDataRole.UserRole)
+        if not isinstance(payload, tuple):
+            return
+        asset_id, group = payload
+        self.asset_selected.emit(str(asset_id))
+        self._current_group = group
+
+    def _on_confirm(self) -> None:
+        if self._current_asset_id:
+            self.confirm_requested.emit(self._current_asset_id, self._current_version)
+
+    def _on_resolve(self) -> None:
+        if self._current_asset_id:
+            self.resolve_requested.emit(self._current_asset_id, self._current_version)
+
+    def _on_evidence_activated(self, item: QListWidgetItem) -> None:
+        index = self.evidence.row(item)
+        if 0 <= index < len(self._evidence_payload):
+            row = self._evidence_payload[index]
+            self.evidence_open_requested.emit(
+                str(row.get("chapter_id")), int(row.get("start") or 0), int(row.get("end") or 0)
+            )
 
 
 class JobsPanel(QWidget):
@@ -891,6 +1105,7 @@ __all__ = [
     "CandidateDialog",
     "CatalogPanel",
     "EditorPanel",
+    "HandoffDialog",
     "JobsPanel",
     "ReaderPanel",
     "ReviewPanel",

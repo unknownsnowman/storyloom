@@ -33,6 +33,9 @@ class Settings(BaseSettings):
 
     app_env: AppEnv = AppEnv.development
     log_level: str = "INFO"
+    # 后台任务 worker 是否随服务启动。测试里关掉：否则它会在用例中途抢走任务
+    # （同一任务被跑两遍既浪费模型调用，也让断言随机失败）
+    jobs_autostart: bool = True
 
     database_url: str = Field(..., min_length=1)
     secret_encryption_key: str = Field(..., min_length=1)

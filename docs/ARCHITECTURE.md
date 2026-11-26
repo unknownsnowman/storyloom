@@ -100,10 +100,42 @@ jobs                    （后台任务：抽取 / 文档入库 / 清理）
   `Ctrl+Shift+S` 保存正文、`Ctrl++/-` 调正文字号
 - 主题色集中在 `desktop/qt/style.py`；QSS 只写 Qt 支持的属性（字体走 `QFont`）
 
-## 7. 未来两阶段的落点
+## 7. 记忆域（W3）
 
-- W3 记忆：`wenmo/memory/`（快照、资产、证据）+ `jobs` 里注册 `extract_assets` handler
-- W4 资料库：`wenmo/references/`（文档、分块、检索、引用）+ `jobs` 里注册文档入库 handler
+```
+章节定稿(finalized_revision) ──登记任务(幂等 key=chapter:revision)──▶ jobs
+                                                                     │ worker 领取
+                                                                     ▼
+                   ① 重验这一章旧证据（正文可能被改过）
+                   ② 模型按 JSON 输出候选（只给 ≤40 字锚点）
+                   ③ 服务端定位锚点 → (revision, start, end, excerpt_hash)
+                   ④ 落成候选 / 新版本（同名同类型只有一个资产）
+                                                                     │
+                              作者审核：确认 / 拒绝 / 冲突裁决 ◀──────┘
+                                                                     │
+                              只有 confirmed + 有效证据 → 参与写作 ◀──┘
+```
 
-两处都只需要**注册 handler** 与新增域模块，现有表结构（`jobs` 已带 `idempotency_key`）与
-运行链路不用改。
+| 表 | 作用 |
+|---|---|
+| `assets` | 作品级资产，`(project_id, kind, name)` 唯一；`status ∈ candidate/confirmed/rejected/needs_review` |
+| `asset_versions` | 资产的每一版说法（`fields` jsonb + `summary`） |
+| `asset_evidence` | 证据：`(chapter_id, revision, start, end, excerpt_hash, anchor, valid)` |
+| `handoffs` | 交接快照（`from_session_id` / `upto_run_id` / `removed_at`） |
+
+三个"必须是这样"的点：
+
+- **锚点协议**：模型只指认"≤40 字连续原文"，区间与哈希由服务端算（让模型数偏移必错）
+- **重验**：重新定稿后逐条比对区间哈希 → 命中则前移版本；不命中但锚点仍能找到则更新区间；
+  都失败则 `valid=false`，资产失去全部有效证据 → `needs_review`
+- **交接不传授权**：`agent_sessions.handoff_id` 只影响上下文；新会话的意图与授权仍由它自己
+  那句话重新解析（`test_handoff_carries_context_not_write_grant` 守住这条）
+
+召回顺序（`memory/recall.py`）：精确名/别名 → 证据落在目标章节 → `pg_trgm` 相似度补。
+第三步在 W4 会换成向量检索，`recall()` 的签名不变。
+
+## 8. 未来阶段的落点
+
+- W4 资料库：`wenmo/references/`（文档、分块、检索、引用）+ `jobs` 里注册 `ingest_document` /
+  `cleanup_documents` handler
+- 只需**注册 handler** 与新增域模块，现有表结构（`jobs` 已带 `idempotency_key`）与运行链路不用改

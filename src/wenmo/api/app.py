@@ -42,7 +42,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         import logging
 
         logging.getLogger(__name__).warning("%d 个未结束的运行已标记为 interrupted", interrupted)
-    job_worker.start()
+    if settings.jobs_autostart:
+        job_worker.start()
     try:
         yield
     finally:

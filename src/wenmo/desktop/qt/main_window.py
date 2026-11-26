@@ -41,6 +41,7 @@ from wenmo.desktop.qt.panels import (
     CandidateDialog,
     CatalogPanel,
     EditorPanel,
+    HandoffDialog,
     JobsPanel,
     ReaderPanel,
     ReviewPanel,
@@ -135,6 +136,7 @@ class MainWindow(QMainWindow):
         self._wire_editor()
         self._wire_agent()
         self._wire_jobs()
+        self._wire_review()
 
     def _make_dock(self, name: str, widget: QWidget) -> QDockWidget:
         dock = QDockWidget(DOCK_TITLES[name], self)
@@ -498,6 +500,7 @@ class MainWindow(QMainWindow):
         self._project = project
         self._refresh_tree()
         self._reload_sessions()
+        self._reload_review_queue()
 
     def _refresh_tree(self) -> None:
         if not self._project:
@@ -721,6 +724,7 @@ class MainWindow(QMainWindow):
         self.agent_panel.model_changed.connect(
             lambda credential_id, model_name: setattr(self, "_selected_model", (credential_id, model_name))
         )
+        self.agent_panel.resume_requested.connect(self._resume_from_here)
 
     def _reload_sessions(self) -> None:
         if not self._project:
@@ -756,6 +760,8 @@ class MainWindow(QMainWindow):
                 lambda: self._client.messages(str(session["id"])),
                 on_ok=self.agent_panel.load_messages,
             )
+        self._show_handoff_label(session)
+
         target_id = session.get("write_target_chapter_id")
         if target_id:
             self._call(
@@ -764,6 +770,77 @@ class MainWindow(QMainWindow):
             )
         elif self._chapter:
             self.agent_panel.set_target(self._chapter.get("title"))
+
+    def _resume_from_here(self) -> None:
+        """把当前会话整理成交接快照，然后开一个新会话带着它继续。"""
+        if not self._session or not self._project:
+            QMessageBox.information(self, "还没有会话", "先打开一个作品，会话会自动建好。")
+            return
+        session_id = str(self._session["id"])
+
+        def _preview(preview: dict[str, Any]) -> None:
+            dialog = HandoffDialog(
+                str(preview.get("summary") or ""),
+                project_title=str(self._project.get("title") or ""),
+                parent=self,
+            )
+            if dialog.exec() != HandoffDialog.DialogCode.Accepted:
+                return
+            title, summary = dialog.payload()
+            if not summary:
+                dialog.reject_with("交接摘要不能为空")
+                return
+            self._create_handoff_and_session(title=title, summary=summary, from_session_id=session_id)
+
+        self._call(lambda: self._client.handoff_preview(session_id), on_ok=_preview)
+
+    def _create_handoff_and_session(self, *, title: str, summary: str, from_session_id: str) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        chapter_id = str(self._chapter["id"]) if self._chapter else None
+
+        def _handoff_created(handoff: dict[str, Any]) -> None:
+            def _session_created(session: dict[str, Any]) -> None:
+                self._set_session(session)
+                self.agent_panel.clear_messages()
+                self.agent_panel.set_handoff_label(str(handoff.get("title") or summary[:24]))
+                self.statusBar().showMessage("已新建对话（带交接摘要；写入授权需要重新说明）", 6000)
+
+            self._call(
+                lambda: self._client.create_session(project_id, chapter_id, title or "交接对话", str(handoff["id"])),
+                on_ok=_session_created,
+                on_error=lambda error: QMessageBox.warning(self, "新建对话失败", presentation.failure_text(error.code)),
+            )
+
+        self._call(
+            lambda: self._client.create_handoff(
+                project_id=project_id,
+                from_session_id=from_session_id,
+                summary=summary,
+                title=title,
+            ),
+            on_ok=_handoff_created,
+            on_error=lambda error: QMessageBox.warning(self, "交接失败", presentation.failure_text(error.code)),
+        )
+
+    def _show_handoff_label(self, session: dict[str, Any]) -> None:
+        """会话是从交接来的：在对话顶部显示"交接：标题"，让作者记得上下文从哪来。"""
+        handoff_id = session.get("handoff_id")
+        if not handoff_id or not self._project:
+            self.agent_panel.set_handoff_label(None)
+            return
+        project_id = str(self._project["id"])
+
+        def _ok(handoffs: list[dict[str, Any]]) -> None:
+            for item in handoffs:
+                if str(item.get("id")) == str(handoff_id):
+                    text = str(item.get("title") or (item.get("summary") or "")[:24])
+                    self.agent_panel.set_handoff_label(text or "已交接")
+                    return
+            self.agent_panel.set_handoff_label("已移除的交接")
+
+        self._call(lambda: self._client.handoffs(project_id), on_ok=_ok)
 
     def _update_target(self) -> None:
         if not self._session or not self._chapter:
@@ -865,6 +942,72 @@ class MainWindow(QMainWindow):
         self._call(lambda: self._client.candidate(candidate_id), on_ok=self._show_candidate_dialog)
 
     # ------------------------------------------------------------ 接线：任务
+
+    def _wire_review(self) -> None:
+        self.review_panel.refresh_requested.connect(self._reload_review_queue)
+        self.review_panel.asset_selected.connect(self._open_asset)
+        self.review_panel.confirm_requested.connect(self._confirm_asset)
+        self.review_panel.reject_requested.connect(self._reject_asset)
+        self.review_panel.resolve_requested.connect(self._resolve_asset)
+        self.review_panel.evidence_open_requested.connect(self._open_evidence)
+
+    def _reload_review_queue(self) -> None:
+        if not self._project:
+            self.review_panel.show_error("先打开一个作品")
+            return
+        project_id = str(self._project["id"])
+        self._call(lambda: self._client.review_queue(project_id), on_ok=self.review_panel.set_queue)
+
+    def _open_asset(self, asset_id: str) -> None:
+        def _ok(detail: dict[str, Any]) -> None:
+            self.review_panel.set_asset(
+                detail, conflict=detail.get("status") == "needs_review" and "不一致" in str(detail.get("note") or "")
+            )
+
+        self._call(lambda: self._client.asset(asset_id), on_ok=_ok)
+
+    def _confirm_asset(self, asset_id: str, version: int) -> None:
+        if not asset_id:
+            return
+
+        def _ok(_: dict[str, Any]) -> None:
+            self._reload_review_queue()
+            self.statusBar().showMessage("已确认该资产，后续写作会带上它", 4000)
+
+        self._call(
+            lambda: self._client.confirm_asset(asset_id, version or None),
+            on_ok=_ok,
+            on_error=lambda error: self.review_panel.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _reject_asset(self, asset_id: str) -> None:
+        if not asset_id:
+            return
+
+        def _ok(_: dict[str, Any]) -> None:
+            self._reload_review_queue()
+            self.statusBar().showMessage("已拒绝（不会参与写作，也不会再自动回候选）", 4000)
+
+        self._call(lambda: self._client.reject_asset(asset_id), on_ok=_ok)
+
+    def _resolve_asset(self, asset_id: str, keep_version: int) -> None:
+        if not asset_id:
+            return
+
+        def _ok(_: dict[str, Any]) -> None:
+            self._reload_review_queue()
+            self._open_asset(asset_id)
+
+        self._call(
+            lambda: self._client.resolve_asset_conflict(asset_id, keep_version),
+            on_ok=_ok,
+            on_error=lambda error: self.review_panel.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _open_evidence(self, chapter_id: str, start: int, end: int) -> None:
+        """双击证据 → 回到原文章节，并在状态栏标出区间位置。"""
+        self._open_chapter(chapter_id)
+        self.statusBar().showMessage(f"证据区间：UTF-16 {start}–{end}（在正文里搜索这段原文）", 6000)
 
     def _wire_jobs(self) -> None:
         self.jobs_panel.refresh_requested.connect(self._reload_jobs)

@@ -102,7 +102,29 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 - 连接测试失败分 7 类：`unauthorized / rate_limited / server_error / http_error / timeout /
   network_error / invalid_response`
 
-## 8. 桌面端与服务的边界
+## 8. 记忆域接口（W3）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/projects/{id}/assets/queue` | 审核队列：`conflict / missing_evidence / candidate / needs_review / confirmed` |
+| GET | `/api/projects/{id}/assets?status=&kind=` | 资产列表（摘要） |
+| GET | `/api/assets/{id}` | 详情：全部版本 + 证据（`excerpt` 按修订切好）+ `participates` |
+| POST | `/api/assets/{id}/confirm` `{version?}` | 确认某一版；**没有有效证据 → 409 `ASSET_NEEDS_EVIDENCE`** |
+| POST | `/api/assets/{id}/reject` `{reason?}` | 拒绝（不再自动回候选队列） |
+| POST | `/api/assets/{id}/resolve-conflict` `{keep_version}` | 冲突裁决；保留版必须自己有有效证据 |
+| POST | `/api/handoffs/preview` `{session_id}` | 自动摘要草稿（给界面预填，不是最终结果） |
+| POST | `/api/handoffs` | 建交接快照（摘要由作者确认后提交） |
+| DELETE | `/api/handoffs/{id}` | 移除（`removed_at`，不物理删） |
+| POST | `/api/agent/sessions/{id}/handoff` | 把快照挂到会话上（只能用未移除的） |
+
+资产语义：
+
+- `status`：`candidate`（待审）/ `confirmed`（已确认）/ `rejected`（已拒绝）/ `needs_review`（待复核）
+- **只有 `confirmed` 且至少一条 `valid` 证据的资产参与写作**（`participates=true`）
+- 证据区间一律 UTF-16；`excerpt` 是服务端按该证据的 `revision` 切出来的原文
+- 交接快照**不携带写入授权**：新会话里要改正文，仍需在那句话里明确说出来
+
+## 9. 桌面端与服务的边界
 
 - 桌面端所有写操作都走 HTTP；不允许同进程直调服务层（避免两套实现漂移）
 - 桌面端展示状态由 `desktop/presentation.py` 的纯函数计算（四态、文案、候选可应用性），

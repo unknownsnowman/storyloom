@@ -17,6 +17,8 @@ import pytest
 
 # 测试进程固定跑 test 环境（.env 里写的是 development，环境变量优先级更高）
 os.environ.setdefault("APP_ENV", "test")
+# 集成用例自己决定什么时候跑任务（后台 worker 会抢任务、跑两遍）
+os.environ.setdefault("JOBS_AUTOSTART", "0")
 
 RUN_QT = os.environ.get("RUN_QT_TESTS") == "1"
 

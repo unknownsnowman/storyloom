@@ -20,7 +20,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from wenmo.storage.models.jobs import Job
+from wenmo.memory.extract import handle_extract_job
+from wenmo.storage.models.jobs import Job, JobKind
 
 
 def echo_handler(session: Session, job: Job) -> Mapping[str, Any]:
@@ -30,6 +31,8 @@ def echo_handler(session: Session, job: Job) -> Mapping[str, Any]:
 
 HANDLERS: dict[str, Any] = {
     "echo": echo_handler,
+    # W3：定稿 → 抽取资产候选（按 (chapter, revision) 幂等登记）
+    JobKind.extract_assets: handle_extract_job,
 }
 
 
