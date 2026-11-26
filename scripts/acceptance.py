@@ -476,14 +476,16 @@ W2_CHECKS = [
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
     parser.add_argument("--phase", choices=["w0", "w1", "w2", "all"], default="all")
+    parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
     args = parser.parse_args(argv)
+    phase = "all" if args.all else args.phase
 
     phases: list[tuple[str, list[Callable[[Suite], None]]]] = []
-    if args.phase in {"w0", "all"}:
+    if phase in {"w0", "all"}:
         phases.append(("W0 · 基础", W0_CHECKS))
-    if args.phase in {"w1", "all"}:
+    if phase in {"w1", "all"}:
         phases.append(("W1 · 写作闭环", W1_CHECKS))
-    if args.phase in {"w2", "all"}:
+    if phase in {"w2", "all"}:
         phases.append(("W2 · 对话与可靠运行", W2_CHECKS))
 
     suites: list[Suite] = []
