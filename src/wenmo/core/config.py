@@ -1,0 +1,63 @@
+"""应用配置。
+
+设计要点（对应验收 V-06）：模块导入时即实例化 `settings`，
+因此缺少 `SECRET_ENCRYPTION_KEY` 或在格式非法时，**进程启动阶段就会失败**，
+不会拖到第一次写凭据才暴露。
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from enum import StrEnum
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class AppEnv(StrEnum):
+    development = "development"
+    test = "test"
+    production = "production"
+
+
+class Settings(BaseSettings):
+    """从环境变量 / .env 读取的运行时配置。"""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_env: AppEnv = AppEnv.development
+    log_level: str = "INFO"
+
+    database_url: str = Field(..., min_length=1)
+    secret_encryption_key: str = Field(..., min_length=1)
+
+    @field_validator("database_url")
+    @classmethod
+    def _check_database_url(cls, value: str) -> str:
+        if not value.startswith(("postgresql+psycopg://", "postgresql://")):
+            raise ValueError("DATABASE_URL 必须以 postgresql+psycopg:// 开头（SQLAlchemy 2 + psycopg3）")
+        return value
+
+    @field_validator("secret_encryption_key")
+    @classmethod
+    def _check_secret_key(cls, value: str) -> str:
+        raw_text = value.strip()
+        try:
+            raw = base64.b64decode(raw_text, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("SECRET_ENCRYPTION_KEY 必须是合法的 base64 字符串") from exc
+        if len(raw) != 32:
+            raise ValueError(f"SECRET_ENCRYPTION_KEY 解码后必须是 32 字节，当前为 {len(raw)} 字节")
+        return raw_text
+
+
+# 模块级单例：导入即校验（V-06）
+settings = Settings()
+
+__all__ = ["AppEnv", "Settings", "settings"]

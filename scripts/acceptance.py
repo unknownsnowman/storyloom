@@ -1,0 +1,515 @@
+"""一键验收：`python scripts/acceptance.py --phase w0|w1|w2|all`
+
+每条验收项都是"做什么 → 看到什么"，输出 PASS/FAIL 与一行证据。
+和 pytest 的分工：pytest 管**功能行为**，这个脚本管**工程门禁 + 真实进程 + 结构项**，
+两者都过才算通过（阶段验收表见 docs/ACCEPTANCE.md）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# 控制台可能是 GBK：把输出固定成 UTF-8，否则 emoji/生僻字会把验收脚本自身打崩
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
+if not PYTHON.exists():  # pragma: no cover - 环境相关
+    PYTHON = Path(sys.executable)
+
+BASE_ENV = {
+    **os.environ,
+    "PYTHONPATH": str(SRC),
+    "PYTHONUTF8": "1",
+    "PYTHONIOENCODING": "utf-8",
+    "APP_ENV": "test",
+    "QT_QPA_PLATFORM": "offscreen",
+}
+
+
+@dataclass
+class Result:
+    item: str
+    ok: bool
+    evidence: str
+
+
+@dataclass
+class Suite:
+    name: str
+    results: list[Result] = field(default_factory=list)
+
+    def add(self, item: str, ok: bool, evidence: str) -> None:
+        self.results.append(Result(item=item, ok=ok, evidence=evidence))
+        status = "PASS" if ok else "FAIL"
+        print(f"  [{status}] {item} — {evidence}", flush=True)
+
+    @property
+    def passed(self) -> int:
+        return sum(1 for result in self.results if result.ok)
+
+    @property
+    def total(self) -> int:
+        return len(self.results)
+
+
+# ---------------------------------------------------------------- 命令封装
+
+
+def run(args: list[str], *, timeout: int = 300, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        args,
+        cwd=ROOT,
+        env={**BASE_ENV, **(env or {})},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
+
+
+def run_py(code: str, *, timeout: int = 120) -> subprocess.CompletedProcess[str]:
+    return run([str(PYTHON), "-c", code], timeout=timeout)
+
+
+def gate(name: str, args: list[str]) -> Callable[[Suite], None]:
+    def _check(suite: Suite) -> None:
+        proc = run(args)
+        tail = (proc.stdout + proc.stderr).strip().splitlines()
+        evidence = tail[-1] if tail else f"exit={proc.returncode}"
+        suite.add(name, proc.returncode == 0, evidence[:160])
+
+    return _check
+
+
+def pytest_gate(name: str, paths: list[str], *, env: dict[str, str] | None = None) -> Callable[[Suite], None]:
+    def _check(suite: Suite) -> None:
+        proc = run(
+            [str(PYTHON), "-m", "pytest", *paths, "-q", "-p", "no:cacheprovider"],
+            env=env,
+            timeout=900,
+        )
+        lines = [line for line in (proc.stdout + proc.stderr).strip().splitlines() if line.strip()]
+        summary = lines[-1] if lines else f"exit={proc.returncode}"
+        suite.add(name, proc.returncode == 0, summary[:160])
+
+    return _check
+
+
+# ---------------------------------------------------------------- W0
+
+
+def w0_migrations(suite: Suite) -> None:
+    """迁移可回滚且幂等（空库 → 全表 → 回滚 → 再来一次）。"""
+    steps = [
+        ["upgrade", "head"],
+        ["downgrade", "base"],
+        ["upgrade", "head"],
+    ]
+    ok = True
+    evidence: list[str] = []
+    for step in steps:
+        proc = run([str(ROOT / ".venv" / "Scripts" / "alembic.exe"), *step])
+        ok = ok and proc.returncode == 0
+        evidence.append(f"{step[0]}{'→base' if step[1] == 'base' else ''}:{proc.returncode}")
+    suite.add("W0-02 迁移幂等（upgrade → downgrade → upgrade）", ok, " ".join(evidence))
+    check = run([str(ROOT / ".venv" / "Scripts" / "alembic.exe"), "check"])
+    ok = check.returncode == 0 and "No new upgrade operations" in (check.stdout + check.stderr)
+    suite.add("W0-02b 模型与迁移无漂移（alembic check）", ok, "No new upgrade operations" if ok else "有漂移")
+
+
+def w0_tables(suite: Suite) -> None:
+    expected = {
+        "projects",
+        "volumes",
+        "chapters",
+        "chapter_revisions",
+        "chapter_candidates",
+        "user_credentials",
+        "user_models",
+        "agent_sessions",
+        "agent_messages",
+        "agent_runs",
+        "tool_calls",
+        "run_events",
+        "jobs",
+    }
+    code = """
+import psycopg
+from wenmo.core.config import settings
+url = settings.database_url.replace("postgresql+psycopg://", "postgresql://")
+with psycopg.connect(url) as conn:
+    rows = conn.execute("select tablename from pg_tables where schemaname='public' order by 1").fetchall()
+print(",".join(row[0] for row in rows))
+"""
+    proc = run_py(code)
+    tables = {name for name in proc.stdout.strip().split(",") if name}
+    missing = expected - tables
+    suite.add(
+        "W0-02c 迁移后表齐全",
+        proc.returncode == 0 and not missing,
+        f"{len(tables)} 张表" + (f"，缺 {sorted(missing)}" if missing else ""),
+    )
+
+
+def w0_startup_fails_without_key(suite: Suite) -> None:
+    proc = run(
+        [str(PYTHON), "-c", "import wenmo.api.app"],
+        env={"SECRET_ENCRYPTION_KEY": "", "DATABASE_URL": "postgresql+psycopg://x@127.0.0.1:1/x"},
+    )
+    combined = (proc.stdout + proc.stderr).lower()
+    ok = proc.returncode != 0 and ("secret_encryption_key" in combined or "validation error" in combined)
+    suite.add("W0-01 缺主密钥时进程拒绝启动", ok, f"exit={proc.returncode}")
+
+
+def w0_service_boots(suite: Suite) -> None:
+    """真实进程：起服务 → /healthz → 关掉。"""
+    import json
+    import urllib.request
+
+    port = 18761
+    proc = subprocess.Popen(
+        [str(PYTHON), "-m", "wenmo.api", "--port", str(port)],
+        cwd=ROOT,
+        env=BASE_ENV,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    ok = False
+    evidence = "服务未就绪"
+    try:
+        for _ in range(60):
+            time.sleep(0.25)
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=2) as response:
+                    body = json.loads(response.read().decode("utf-8"))
+                ok = body.get("status") == "ok"
+                evidence = f"200 {body}"
+                break
+            except Exception:
+                continue
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:  # pragma: no cover
+            proc.kill()
+    suite.add("W0-01b 服务能启动并响应 /healthz", ok, evidence[:160])
+
+
+def w0_error_contract(suite: Suite) -> None:
+    """错误体固定 `{code,message,context}`，未捕获异常也不泄漏 traceback。"""
+    import json
+
+    code = """
+import json
+from fastapi.testclient import TestClient
+from wenmo.api.app import app
+with TestClient(app) as client:
+    missing = client.get("/api/projects/not-a-uuid")
+    unknown = client.get("/api/nope")
+    validation = client.post("/api/projects", json={"nope": 1})
+body = missing.json()
+print(json.dumps({
+  "missing": (missing.status_code, sorted(body)),
+  "unknown": (unknown.status_code, sorted(unknown.json())),
+  "validation": (validation.status_code, sorted(validation.json())),
+}, ensure_ascii=False))
+"""
+    proc = run_py(code, timeout=180)
+    payload: dict[str, object] = {}
+    try:
+        # 只看我们自己 print 的那一行 JSON（日志/告警都可能跑到 stdout）
+        for line in reversed(proc.stdout.strip().splitlines()):
+            if line.startswith("{"):
+                payload = json.loads(line)
+                break
+        ok = bool(payload) and all(kind == ["code", "context", "message"] for _, kind in payload.values())
+        evidence = str(payload)[:160]
+    except Exception:
+        ok = False
+        evidence = (proc.stdout + proc.stderr)[-160:].replace("\n", " ")
+    suite.add("W0-05 错误体统一为 {code,message,context}", ok, evidence)
+
+
+def w0_fake_model(suite: Suite) -> None:
+    code = """
+from wenmo.testing.fake_model import FakeModel
+with FakeModel(script=[{"text": "你好"}, {"tool_calls": [{"name": "chapter_read", "arguments": {}}]}]) as model:
+    import httpx
+    with httpx.Client(trust_env=False) as client:
+        models = client.get(model.base_url + "/models", headers={"Authorization": "Bearer sk-mock-only-1234abcd"})
+        chat = client.post(model.base_url + "/chat/completions", json={"model": "m", "messages": []},
+                           headers={"Authorization": "Bearer sk-mock-only-1234abcd"})
+    print("models", models.status_code, "chat", chat.status_code, "tools", len(model.chat_requests))
+"""
+    proc = run_py(code)
+    suite.add("W0-07 假模型可脚本化（文本 / 工具调用）", proc.returncode == 0, proc.stdout.strip()[-160:])
+
+
+def w0_desktop_boots(suite: Suite) -> None:
+    """真实构造 Qt 窗口（offscreen），然后自己退出。"""
+    code = """
+from PySide6.QtCore import QTimer
+from wenmo.desktop.qt.app import create_application
+from wenmo.desktop.qt.main_window import MainWindow
+app = create_application(["acceptance"])
+window = MainWindow(auto_bootstrap=False)
+window.show()
+QTimer.singleShot(300, app.quit)
+app.exec()
+print("docks", sorted(dock.objectName() for dock in window._docks.values()))
+"""
+    proc = run_py(code, timeout=180)
+    suite.add(
+        "W0-08 桌面壳能起来（6 个稳定面板 id）",
+        proc.returncode == 0 and "dock.catalog" in proc.stdout,
+        proc.stdout.strip().splitlines()[-1][:160] if proc.stdout.strip() else "无输出",
+    )
+
+
+def w0_layout_persistence(suite: Suite) -> None:
+    code = """
+from pathlib import Path
+from PySide6.QtCore import QSettings
+from wenmo.desktop.qt.app import create_application
+from wenmo.desktop.qt.main_window import MainWindow, DOCK_CATALOG, DOCK_JOBS
+app = create_application(["acceptance"])
+base = Path("scratch/acceptance")
+base.mkdir(parents=True, exist_ok=True)
+settings = QSettings(str(base / "layout.ini"), QSettings.Format.IniFormat)
+first = MainWindow(settings=settings, auto_bootstrap=False)
+first.resize(1440, 900); first.show(); app.processEvents()
+first._toggle_dock(DOCK_JOBS, True)
+first._toggle_dock(DOCK_CATALOG, False)
+first.save_layout(); first.close()
+second = MainWindow(settings=settings, auto_bootstrap=False)
+second.resize(1440, 900); second.show(); app.processEvents()
+visible = {name for name, dock in second._docks.items() if dock.isVisible()}
+print("visible", sorted(visible))
+second.close()
+"""
+    proc = run_py(code, timeout=180)
+    out = proc.stdout.strip().splitlines()
+    ok = (
+        proc.returncode == 0
+        and "dock.jobs" in (out[-1] if out else "")
+        and "dock.catalog" not in (out[-1] if out else "")
+    )
+    suite.add("W0-09 布局保存 → 新窗口恢复（可见性一致）", ok, (out[-1] if out else "无输出")[:160])
+
+
+def w0_data_persistence(suite: Suite) -> None:
+    """写进去的东西在两个进程之间都还在。"""
+    code = """
+import uuid
+from wenmo.storage.session import SessionLocal
+from wenmo.writing import chapters as chapter_service
+from wenmo.writing import structure
+with SessionLocal() as session:
+    project = structure.create_project(session, title="验收-持久化")
+    node = structure.create_chapter(session, project_id=project.id, title="第一章")
+    chapter_service.write_content(session, chapter_id=node.chapter.id, content="雨夜。", expected_revision=0)
+    print(project.id, node.chapter.id)
+"""
+    proc = run_py(code, timeout=180)
+    if proc.returncode != 0:
+        suite.add("W0-12 数据跨进程持久化", False, (proc.stdout + proc.stderr)[-160:])
+        return
+    project_id, chapter_id = proc.stdout.strip().splitlines()[-1].split(" ")
+    verify = run_py(
+        f"""
+import uuid
+from wenmo.storage.session import SessionLocal
+from wenmo.writing import chapters as chapter_service
+with SessionLocal() as session:
+    rows = chapter_service.list_revisions(session, chapter_id=uuid.UUID("{chapter_id}"))
+    print(len(rows), rows[0].content)
+    from sqlalchemy import delete
+    from wenmo.storage.models.writing import Project
+    session.execute(delete(Project).where(Project.id == uuid.UUID("{project_id}")))
+    session.commit()
+"""
+    )
+    ok = verify.returncode == 0 and verify.stdout.strip().startswith("1 ")
+    suite.add("W0-12 数据跨进程持久化", ok, verify.stdout.strip()[:120])
+
+
+# ---------------------------------------------------------------- W1
+
+
+def w1_capabilities(suite: Suite) -> None:
+    """五个工具 + 候选语义（读 / 提议 / 应用）都在。"""
+    code = """
+from wenmo.agent.tools.registry import assemble_registry
+registry = assemble_registry()
+print(",".join(registry.names()))
+print("always_confirm", [tool.name for tool in registry.all() if tool.always_confirm])
+"""
+    proc = run_py(code)
+    stdout = proc.stdout.strip().splitlines()
+    ok = proc.returncode == 0 and "chapter_propose" in (stdout[0] if stdout else "")
+    suite.add("W1-06 工具集（读 / 提议 / 应用候选）", ok, (stdout[0] if stdout else "无输出")[:160])
+
+
+def w1_utf16(suite: Suite) -> None:
+    code = """
+from wenmo.core.text import utf16_len, utf16_slice
+text = "雨夜🌧，他推开门。"
+print(utf16_len(text), utf16_slice(text, 0, 4), utf16_slice(text, 2, 6))
+"""
+    proc = run_py(code)
+    # "雨夜🌧，他推开门。" 是 10 个 UTF-16 code unit（emoji 占 2）
+    ok = proc.returncode == 0 and proc.stdout.strip().startswith("10 ")
+    suite.add("W1-08 选区位点统一 UTF-16 口径", ok, proc.stdout.strip()[:120])
+
+
+def w1_desktop_flow_logic(suite: Suite) -> None:
+    code = """
+from wenmo.desktop import presentation
+print(presentation.candidate_actions({"status": "proposed", "stale": False})["apply"],
+      presentation.candidate_actions({"status": "stale", "stale": True})["manual_merge"])
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and proc.stdout.strip() == "True True"
+    suite.add("W1-07 候选卡片的可应用/可合入判断", ok, proc.stdout.strip()[:120])
+
+
+# ---------------------------------------------------------------- W2
+
+
+def w2_event_contract(suite: Suite) -> None:
+    code = """
+from wenmo.agent.events import EventType, validate_event_order
+order = [EventType.message_start, EventType.tool_call, EventType.tool_result,
+         EventType.text_final, EventType.run_finished]
+print(validate_event_order(order), validate_event_order([EventType.text_final]))
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and proc.stdout.strip().startswith("[]")
+    suite.add("W0-06 运行事件顺序契约", ok, proc.stdout.strip()[:120])
+
+
+def w2_reconnect_protocol(suite: Suite) -> None:
+    """事件落库 + 按 seq 续读：断线之后不靠内存里的流。"""
+    code = """
+import uuid
+from wenmo.agent import run_log
+from wenmo.storage.session import SessionLocal
+from wenmo.storage.models.agent import AgentRun
+from wenmo.writing import structure
+from wenmo.core.enums import RunStatus
+with SessionLocal() as session:
+    project = structure.create_project(session, title="验收-事件")
+    node = structure.create_chapter(session, project_id=project.id, title="第一章")
+    from wenmo.agent import runs as run_service
+    agent_session = run_service.create_session(session, project_id=project.id, chapter_id=node.chapter.id)
+    run = AgentRun(session_id=agent_session.id, status=RunStatus.running.value, intent="discuss")
+    session.add(run); session.commit(); session.refresh(run)
+    writer = run_log.RunEventWriter(session, run.id)
+    from wenmo.agent.events import MessageStartEvent, TextFinalEvent
+    writer.record(MessageStartEvent(run_id=str(run.id), session_id=str(agent_session.id), intent="discuss",
+                                   tier="review", confirmed=True, allowed_tools=[]))
+    writer.record(TextFinalEvent(run_id=str(run.id), text="hi"))
+    with SessionLocal() as probe:
+        events = run_log.read_events(probe, run.id, after=1)
+        print("seqs", [event["seq"] for event in events])
+"""
+    proc = run_py(code, timeout=180)
+    ok = proc.returncode == 0 and "seqs [2]" in proc.stdout
+    suite.add(
+        "W0-06b 事件落库 + 按序号续读",
+        ok,
+        proc.stdout.strip().splitlines()[-1][:120] if proc.stdout.strip() else "无输出",
+    )
+
+
+# ---------------------------------------------------------------- 阶段定义
+
+
+W0_CHECKS = [
+    w0_startup_fails_without_key,
+    gate("W0-03 ruff check", [str(ROOT / ".venv" / "Scripts" / "ruff.exe"), "check", ".", "--no-cache"]),
+    gate("W0-03b ruff format --check", [str(ROOT / ".venv" / "Scripts" / "ruff.exe"), "format", "--check", "."]),
+    gate("W0-04 mypy（业务层 strict）", [str(ROOT / ".venv" / "Scripts" / "mypy.exe"), "src/wenmo"]),
+    w0_migrations,
+    w0_tables,
+    w0_service_boots,
+    w0_error_contract,
+    w2_event_contract,
+    w2_reconnect_protocol,
+    w0_fake_model,
+    w0_desktop_boots,
+    w0_layout_persistence,
+    w0_data_persistence,
+    pytest_gate("W0-10 单元 + 集成用例全绿", ["tests/unit", "tests/integration"]),
+    pytest_gate("W0-11 Qt 工作区用例（独立进程）", ["tests/desktop"], env={"RUN_QT_TESTS": "1"}),
+]
+
+W1_CHECKS = [
+    w1_capabilities,
+    w1_utf16,
+    w1_desktop_flow_logic,
+    pytest_gate("W1-01/02 卷章、修订、恢复、定稿", ["tests/integration/test_writing_flow.py"]),
+    pytest_gate("W1-06/07 运行链路（提议 → 确认 → 应用）", ["tests/integration/test_agent_flow.py"]),
+]
+
+W2_CHECKS = [
+    pytest_gate("W2-01~05 幂等/停止/隐私/重启核对/引用预算", ["tests/integration/test_runtime_reliability.py"]),
+]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="文墨阶段验收")
+    parser.add_argument("--phase", choices=["w0", "w1", "w2", "all"], default="all")
+    args = parser.parse_args(argv)
+
+    phases: list[tuple[str, list[Callable[[Suite], None]]]] = []
+    if args.phase in {"w0", "all"}:
+        phases.append(("W0 · 基础", W0_CHECKS))
+    if args.phase in {"w1", "all"}:
+        phases.append(("W1 · 写作闭环", W1_CHECKS))
+    if args.phase in {"w2", "all"}:
+        phases.append(("W2 · 对话与可靠运行", W2_CHECKS))
+
+    suites: list[Suite] = []
+    for name, checks in phases:
+        print(f"\n=== {name} ===", flush=True)
+        suite = Suite(name)
+        for check in checks:
+            try:
+                check(suite)
+            except Exception as exc:  # 单项炸掉不该终止整轮验收
+                suite.add(f"{check.__name__}", False, f"异常 {type(exc).__name__}: {exc}")
+        suites.append(suite)
+
+    print("\n=== 汇总 ===")
+    total = sum(suite.total for suite in suites)
+    passed = sum(suite.passed for suite in suites)
+    for suite in suites:
+        print(f"{suite.name}: {suite.passed}/{suite.total}")
+    print(f"合计: {passed}/{total}")
+    failed = [result for suite in suites for result in suite.results if not result.ok]
+    if failed:
+        print("\n未通过：")
+        for result in failed:
+            print(f"  - {result.item}：{result.evidence}")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

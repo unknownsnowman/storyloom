@@ -1,0 +1,36 @@
+"""领域模型：按域分批导入。
+
+- `writing`：作品 / 卷 / 章 / 章节修订
+- `candidates`：改稿候选（W1）
+- `model_config`：模型凭据与用户模型（BYOK）
+- `agent`：会话 / 消息 / 运行 / 工具调用
+- `runtime`：运行事件日志（重连与核对）
+- `jobs`：后台任务
+"""
+
+from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
+from wenmo.storage.models.candidates import CandidateKind, CandidateStatus, ChapterCandidate
+from wenmo.storage.models.jobs import Job, JobKind, JobStatus
+from wenmo.storage.models.model_config import UserCredential, UserModel
+from wenmo.storage.models.runtime import RunEvent
+from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
+
+__all__ = [
+    "AgentMessage",
+    "AgentRun",
+    "AgentSession",
+    "CandidateKind",
+    "CandidateStatus",
+    "Chapter",
+    "ChapterCandidate",
+    "ChapterRevision",
+    "Job",
+    "JobKind",
+    "JobStatus",
+    "Project",
+    "RunEvent",
+    "ToolCall",
+    "UserCredential",
+    "UserModel",
+    "Volume",
+]

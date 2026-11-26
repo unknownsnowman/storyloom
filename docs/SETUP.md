@@ -1,0 +1,114 @@
+# 安装与环境
+
+## 1. 依赖
+
+| 项 | 值 |
+|---|---|
+| Python | 3.13（本项目用 `uv` 管理；目录里已带 `.venv`） |
+| Web | FastAPI + SQLAlchemy 2 + Alembic + psycopg 3 + pydantic v2 |
+| 数据库 | PostgreSQL 17 + `pgvector` + `pg_trgm`（宿主端口 **5433**，库名 `wenmo`） |
+| 桌面 | PySide6 6.12（`[project.optional-dependencies] desktop`） |
+
+## 2. 装依赖
+
+有网络时：
+
+```cmd
+cd /d D:\文墨\wenmo
+set UV_CACHE_DIR=D:\文墨\.uv-cache
+uv sync --extra desktop
+```
+
+**离线环境**（本机当前状态）：`uv` 缓存里没有部分 wheel（如 PySide6、SQLAlchemy 2.1），
+`uv sync --offline` 会报 "not found in the cache"。此时用已准备好的 venv：
+
+```cmd
+:: venv 由同一台机器的既有环境复制而来（含 Qt 与全部依赖），开箱即用
+.venv\Scripts\python.exe -c "import fastapi, sqlalchemy, PySide6; print('ok')"
+```
+
+`pyproject.toml` 仍是依赖的唯一声明来源（版本区间、extras、dev 组）；
+换到有网络的机器上直接 `uv sync` 即可，不需要改任何代码。
+
+## 3. 数据库
+
+```cmd
+:: 起 PostgreSQL（compose 在隔壁 infra 仓库）
+cd /d D:\文墨\novel-agent-infra
+docker compose up -d
+
+:: 建库（只需一次）
+.venv\Scripts\python.exe -c "import psycopg; c=psycopg.connect('host=127.0.0.1 port=5433 user=novel password=<见 infra/.env> dbname=postgres', autocommit=True); c.execute('create database wenmo owner novel')"
+```
+
+## 4. 配置 `.env`
+
+```ini
+APP_ENV=development
+LOG_LEVEL=INFO
+DATABASE_URL=postgresql+psycopg://novel:<password>@localhost:5433/wenmo
+SECRET_ENCRYPTION_KEY=<32 字节 base64>
+```
+
+生成主密钥：
+
+```cmd
+.venv\Scripts\python.exe -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"
+```
+
+**主密钥缺失或格式不对，进程直接起不来**（这是有意设计：不能带病运行到第一次写凭据才暴露）。
+主密钥只用于加密 BYOK 密钥；**换主密钥等于丢掉已存密钥**，需要重填。
+
+## 5. 迁移
+
+```cmd
+.venv\Scripts\alembic.exe upgrade head     :: 0001 → 0008
+.venv\Scripts\alembic.exe check            :: 模型与迁移是否漂移（应输出 No new upgrade operations）
+.venv\Scripts\alembic.exe downgrade base   :: 回滚（验收会用）
+```
+
+## 6. 启动
+
+```cmd
+:: 服务（桌面端依赖它；默认 127.0.0.1:8760）
+.venv\Scripts\python.exe -m wenmo.api
+
+:: 桌面工作区
+.venv\Scripts\python.exe -m wenmo.desktop
+```
+
+启动顺序：先服务后桌面。服务未起时桌面顶部会显示「服务：未连接」。
+
+## 7. 测试
+
+```cmd
+:: 单元（纯逻辑，不需要数据库）
+.venv\Scripts\python.exe -m pytest tests\unit -q
+
+:: 集成（真实 PostgreSQL + 本地假模型，不出网）
+.venv\Scripts\python.exe -m pytest tests\integration -q
+
+:: Qt 工作区：必须独立进程（Qt 与多线程 SSE 同进程会 access violation）
+set RUN_QT_TESTS=1
+set QT_QPA_PLATFORM=offscreen
+.venv\Scripts\python.exe -m pytest tests\desktop -q
+
+:: 全部
+.venv\Scripts\python.exe -m pytest -q
+```
+
+## 8. 本机环境限制（踩过的坑）
+
+| # | 事实 | 影响 |
+|---|---|---|
+| 1 | 系统临时目录不可写 | pytest 的 `tmp_path` 会失败；Qt 用例把临时文件放 `scratch/qt-cases/` |
+| 2 | 控制台是 GBK | 脚本输出中文可能显示成乱码；`scripts/acceptance.py` 已把 stdout 固定成 UTF-8 |
+| 3 | agent 沙箱不能起 Docker | 数据库需人工 `docker compose up -d`；`docker ps` 也会被拒 |
+| 4 | 离线无 PyPI | 见 §2；自动化验收全程用本地假模型，不需要真实厂商连通性 |
+| 5 | `.ps1` 必须 UTF-8 with BOM；非 Python 读取的配置文件必须 ASCII-only | 否则 PS 5.1 / configparser 会按 GBK 解码中文而报错 |
+
+## 9. 换机器 / 换 GUI 工具包
+
+- 换 GUI 工具包：只替换 `src/wenmo/desktop/qt/`；HTTP 客户端与展示纯函数不动
+- 换数据库：`storage/session.py` 里的引擎与迁移；业务层不写原生 SQL 方言（除已验证的窗口函数/行锁）
+- 换队列：`jobs/scheduler.py` 的 worker 循环；表结构与调用方不动

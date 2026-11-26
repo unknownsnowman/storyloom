@@ -1,0 +1,109 @@
+# 接口契约
+
+前端与工具**只按 `code` / `type` 分支**，不解析自然语言。任何契约变更都要同步更新本文件与验收项。
+
+## 1. 错误体
+
+```json
+{ "code": "CANDIDATE_STALE", "message": "候选基于 revision=1，章节现在是 revision=3；未写入任何内容…",
+  "context": { "base_revision": 1, "current_revision": 3 } }
+```
+
+- **所有**错误（含参数校验失败、未知路由、未捕获异常）都是这个形状
+- `context` 放结构化上下文（期望/当前版本号、候选 id、预算……）
+- 错误体与 `context` **永不包含明文密钥**；日志只放 `credential_id` + 错误码
+
+| code | HTTP | 语义 |
+|---|---|---|
+| `STALE_REVISION` | 409 | 正文并发写：`expected_revision` 与当前不一致 |
+| `CANDIDATE_STALE` | 409 | 候选依据的修订已被改过（不覆盖） |
+| `CANDIDATE_NOT_APPLICABLE` | 409 | 候选已应用/已拒绝，不能再应用 |
+| `CANDIDATE_NOT_FOUND` | 404 | 候选不存在 |
+| `SELECTION_INVALID` | 422 | 选区越界 / 只给一半 / 缺替换文本 |
+| `CHAPTER_EMPTY` | 409 | 没有正文，无法定稿 |
+| `NOT_AUTHORIZED_FOR_TASK` | 403 | 本次意图未授予该工具（即使工具在 tools 列表里也拒） |
+| `MODEL_NOT_CONFIGURED` | 409 | 没有可用模型，**绝不回退**平台默认 |
+| `CREDENTIAL_UNREADABLE` | 409 | 密文解不开（主密钥换过），需重填 |
+| `BASE_URL_INVALID` / `BASE_URL_BLOCKED` / `BASE_URL_UNRESOLVED` | 422 | 端点格式 / SSRF / 域名解析 |
+| `REQUEST_KEY_CONFLICT` | 409 | 同请求标识配了不同内容 |
+| `SESSION_BUSY` | 409 | 会话已有未结束任务（`context.active_run_id`） |
+| `REFERENCE_TOO_LONG` | 422 | 显式引用超预算（`context.budget`） |
+| `LOCAL_ONLY_POLICY` | 409 | 作品「仅本地模型」拦下了外部调用 |
+| `INVALID_ID` / `INVALID_REQUEST` / `NOT_FOUND` | 4xx | 通用 |
+| `INTERNAL_ERROR` | 500 | 服务内部错误（详情只写服务端日志） |
+
+## 2. 运行事件
+
+判别联合，`type` 决定其余字段；`seq` 在一次 run 内**单调递增**。
+
+```
+message.start → (tool.call → tool.result)* → text.delta* → text.final → run.finished
+```
+
+| type | 载荷 |
+|---|---|
+| `message.start` | `run_id, session_id, intent, tier, confirmed, allowed_tools[]` |
+| `tool.call` | `run_id, call_id, tool, title, args, needs_confirmation, display` |
+| `tool.result` | `run_id, call_id, tool, ok, summary, display, failure_code?, duration_ms` |
+| `text.delta` | `run_id, text`（可选，真流式时多次） |
+| `text.final` | `run_id, text` |
+| `run.finished` | `run_id, status, steps, note?` |
+
+线格式：`data: {"type": ..., "seq": 3, ...}\n\n`（`ensure_ascii=False`，中文直接可读）。
+`validate_event_order()` 是这条契约的可执行版本（单元用例覆盖）。
+
+## 3. SSE 与重连
+
+```
+GET /api/agent/runs/{id}/stream?after=N     # 实时流：先重放 seq>N，再等新事件
+GET /api/agent/runs/{id}/events?after=N     # 一次性取历史（断线后先对账）
+GET /api/agent/runs/{id}                    # 快照：status / last_seq / note / tool_calls / candidates
+```
+
+- 服务端**只 tail `run_events`**：客户端断开不影响运行，运行只由 `POST /stop` 停止
+- 运行进入终态且事件读干净 → 流自然结束（不会挂住）
+- 重连以持久化状态为准：客户端记住最后一个 `seq`，不要靠"重连后重新生成"
+
+## 4. 幂等与互斥
+
+```
+POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, references[]?, model_name? }
+```
+
+- `request_key` 会话内唯一：
+  - 同 key + 同内容指纹 → 返回**原 run**（`created: false`），不再调用模型
+  - 同 key + 不同内容 → `409 REQUEST_KEY_CONFLICT`
+- 会话已有活跃 run → `409 SESSION_BUSY`
+- 客户端每次点击发送生成**新** key；双击/重试复用同一个 key
+- 确认改稿同理：`POST /api/candidates/{id}/apply` 重复调用返回同一 `revision`（`already_applied: true`）
+
+## 5. 确认与停止
+
+| 操作 | 语义 |
+|---|---|
+| `POST /api/agent/runs/{id}/stop` | 只把状态置 `stopped`；循环在下一轮/下一个工具前退出；已提交修订保留 |
+| `POST /api/agent/runs/{id}/confirm {call_id}` | 让 `always_confirm` 工具开始执行；停止优先于确认 |
+| 停止后界面 | 「正在停止」直到终态；终态后可发起新任务 |
+| 重启后 | 未结束的 run → `interrupted` + `note` 提示"已提交的修订会保留，请核对" |
+
+## 6. 编码与偏移口径
+
+- 所有字符偏移（选区、证据区间、高亮）一律 **UTF-16 code unit**（与 JS `String.length` 一致）
+  - Python `len()` 数 code point，emoji 会差 2：必须用 `wenmo.core.text.utf16_len/utf16_slice`
+- `word_count` = 非空白字符数；`content_hash` = 正文 UTF-8 的 SHA-256
+- 时间戳一律 ISO-8601 带时区（服务端存 `timestamptz`）
+
+## 7. 密钥与端点
+
+- 凭据响应里只有 `has_key` + `key_hint`（末 4 位），**永无明文/cipher**
+- `base_url` 保存时校验并规范化（scheme 限 http/https、去尾斜杠、拒 userinfo/query/fragment）
+- SSRF 分级：`protocol=openai` 只允许公网；`protocol=local` 额外允许环回与私网；
+  两者都拒链路本地（含 `169.254.169.254`）、组播、保留段；连接前再解析一次域名
+- 连接测试失败分 7 类：`unauthorized / rate_limited / server_error / http_error / timeout /
+  network_error / invalid_response`
+
+## 8. 桌面端与服务的边界
+
+- 桌面端所有写操作都走 HTTP；不允许同进程直调服务层（避免两套实现漂移）
+- 桌面端展示状态由 `desktop/presentation.py` 的纯函数计算（四态、文案、候选可应用性），
+  便于在没有 GUI 的环境里测

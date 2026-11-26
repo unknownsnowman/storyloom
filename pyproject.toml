@@ -1,0 +1,95 @@
+[project]
+name = "wenmo"
+version = "0.1.0"
+description = "文墨 WenMo：人主导、AI 辅助的中文长篇写作工作区"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "Apache-2.0" }
+
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0.36",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "cryptography>=43",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+# 桌面工作区只在需要 GUI 时安装：uv sync --extra desktop
+desktop = ["pyside6>=6.6"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+# 本项目是应用而不是可安装库：不打包，靠 pytest 的 pythonpath=src 指到源码树，
+# 运行时用 `python -m wenmo.desktop` / `python -m wenmo.api` 启动。
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["pytest-cache-files-*", ".pytest_cache", "scratch"]
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+  "E501",  # 行宽由 formatter 负责
+  "B008",  # FastAPI 依赖注入惯用写法
+  "RUF001", "RUF002", "RUF003",  # 中文全角标点在中文文案中是正常的
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["wenmo"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*", "migrations.*"]
+ignore_errors = true
+
+# PySide6 绑定层没有完整类型；只放宽 Qt 外壳，业务层仍 strict
+[[tool.mypy.overrides]]
+module = ["PySide6.*", "shiboken6.*"]
+ignore_missing_imports = true
+disallow_subclassing_any = false
+
+# Qt 视图层：PySide6 的类型信息不完整，强制 strict 只会产噪音。
+# 这一层的正确性由 tests/desktop 的 Qt 冒烟用例保证（真实建窗口、真停靠、真恢复布局）。
+[[tool.mypy.overrides]]
+module = ["wenmo.desktop.qt.*"]
+ignore_errors = true
+
+# HTTP 客户端返回的是"形状由服务端决定"的 JSON；在这里强制 no-any-return
+# 只会逼出一堆 cast，价值不大。响应结构由 api/schemas 与集成用例保证。
+[[tool.mypy.overrides]]
+module = ["wenmo.desktop.client"]
+warn_return_any = false
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+# 系统临时目录在本机不可写（沙箱限制），临时文件统一放在仓库内的 scratch/
+addopts = "-ra --strict-markers"
+markers = [
+  "db: 需要真实 PostgreSQL 的集成测试",
+  "acceptance: 阶段验收项（W0/W1… 编号），需要数据库",
+  # Qt 用例必须在独立进程里跑（Qt 与多线程 SSE 同进程会 access violation）
+  "qt: Qt 界面测试（独立进程，需要 pyside6）",
+]
+filterwarnings = ["error::DeprecationWarning:wenmo.*"]

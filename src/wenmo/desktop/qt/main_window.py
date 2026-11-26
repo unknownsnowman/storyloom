@@ -1,0 +1,921 @@
+"""主窗口：停靠工作区 + 布局持久化 + 面板信号到服务端调用的接线。
+
+规格 §3.1 的默认工作区：
+
+```
+┌─ 文墨 ─ 作品切换 ─ 当前章节 ────── 布局 ─ 模型设置 ┐
+│ 作品目录   │ Agent 对话              │ 正文编辑器     │
+└─ 资料库 ─ 资产审核 ───── 任务状态 ─────────────────┘
+```
+
+要点：
+
+- 面板用 `QDockWidget` + **稳定 objectName**（`dock.catalog` 等），
+  这样保存/恢复布局不依赖标题文字
+- 隐藏的面板可以从「布局」重新打开；「恢复默认布局」恢复位置但**不动面板数据**
+- 浮窗几何在恢复时会被夹回当前屏幕内（多显示器拔插后不会跑到屏幕外）
+- 窄窗口自动折叠目录（用户手动开过就尊重用户的选择）
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QGuiApplication
+from PySide6.QtWidgets import (
+    QDockWidget,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QToolBar,
+    QWidget,
+)
+
+from wenmo.desktop import presentation
+from wenmo.desktop.client import ApiClient, ApiError, new_request_key
+from wenmo.desktop.qt.panels import (
+    AgentPanel,
+    CandidateDialog,
+    CatalogPanel,
+    EditorPanel,
+    JobsPanel,
+    ReaderPanel,
+    ReviewPanel,
+    RevisionDialog,
+)
+from wenmo.desktop.qt.settings_dialog import SettingsDialog
+from wenmo.desktop.qt.workers import CallWorker, StreamWorker
+
+logger = logging.getLogger(__name__)
+
+DOCK_CATALOG = "dock.catalog"
+DOCK_AGENT = "dock.agent"
+DOCK_EDITOR = "dock.editor"
+DOCK_READER = "dock.reader"
+DOCK_REVIEW = "dock.review"
+DOCK_JOBS = "dock.jobs"
+
+DOCK_TITLES = {
+    DOCK_CATALOG: "作品目录",
+    DOCK_AGENT: "Agent 对话",
+    DOCK_EDITOR: "正文编辑器",
+    DOCK_READER: "资料库",
+    DOCK_REVIEW: "资产审核",
+    DOCK_JOBS: "任务状态",
+}
+
+# 规格 §3.1：目录 180px，对话约剩余宽度的 36%，其余给正文
+CATALOG_WIDTH = 180
+AGENT_RATIO = 0.36
+
+DEFAULT_BOTTOM_VISIBLE = False
+
+
+class MainWindow(QMainWindow):
+    """工作区主窗口。所有服务端调用都走 `ApiClient`（HTTP），不直连服务层。"""
+
+    chapter_opened = Signal(object)
+
+    def __init__(
+        self,
+        client: ApiClient | None = None,
+        settings: QSettings | None = None,
+        *,
+        auto_bootstrap: bool = True,
+    ) -> None:
+        super().__init__()
+        self.setObjectName("workspaceRoot")
+        self.setWindowTitle("文墨")
+        self.resize(1440, 900)
+
+        self._client = client or ApiClient()
+        self._settings = settings or QSettings("WenMo", "WenMoV1")
+        self._docks: dict[str, QDockWidget] = {}
+        self._catalog_auto_collapsed = False
+        self._stream_worker: StreamWorker | None = None
+        self._active_run_id: str | None = None
+        self._last_seq = 0
+        self._project: dict[str, Any] | None = None
+        self._chapter: dict[str, Any] | None = None
+        self._session: dict[str, Any] | None = None
+        self._selected_model: tuple[str | None, str | None] = (None, None)
+        self._pending_candidates: dict[str, Any] = {}
+
+        self._build_panels()
+        self._build_toolbar()
+        self._build_menus()
+        self._build_statusbar()
+        self._install_shortcuts()
+        self._apply_default_layout()
+        self._restore_layout()
+        if auto_bootstrap:
+            QTimer.singleShot(0, self._bootstrap)
+
+    # ------------------------------------------------------------ 构建
+
+    def _build_panels(self) -> None:
+        self.catalog_panel = CatalogPanel()
+        self.agent_panel = AgentPanel()
+        self.editor_panel = EditorPanel()
+        self.reader_panel = ReaderPanel()
+        self.review_panel = ReviewPanel()
+        self.jobs_panel = JobsPanel()
+
+        self._docks[DOCK_CATALOG] = self._make_dock(DOCK_CATALOG, self.catalog_panel)
+        self._docks[DOCK_AGENT] = self._make_dock(DOCK_AGENT, self.agent_panel)
+        self._docks[DOCK_EDITOR] = self._make_dock(DOCK_EDITOR, self.editor_panel)
+        self._docks[DOCK_READER] = self._make_dock(DOCK_READER, self.reader_panel)
+        self._docks[DOCK_REVIEW] = self._make_dock(DOCK_REVIEW, self.review_panel)
+        self._docks[DOCK_JOBS] = self._make_dock(DOCK_JOBS, self.jobs_panel)
+
+        self._wire_catalog()
+        self._wire_editor()
+        self._wire_agent()
+        self._wire_jobs()
+
+    def _make_dock(self, name: str, widget: QWidget) -> QDockWidget:
+        dock = QDockWidget(DOCK_TITLES[name], self)
+        dock.setObjectName(name)
+        dock.setWidget(widget)
+        dock.setAllowedAreas(
+            Qt.DockWidgetArea.LeftDockWidgetArea
+            | Qt.DockWidgetArea.RightDockWidgetArea
+            | Qt.DockWidgetArea.BottomDockWidgetArea
+            | Qt.DockWidgetArea.TopDockWidgetArea
+        )
+        dock.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+            | QDockWidget.DockWidgetFeature.DockWidgetClosable
+        )
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock)
+        return dock
+
+    def _build_toolbar(self) -> None:
+        toolbar = QToolBar("工作区")
+        toolbar.setObjectName("mainToolbar")
+        toolbar.setMovable(False)
+        self.addToolBar(toolbar)
+
+        title = QLabel("文墨")
+        title.setContentsMargins(4, 0, 12, 0)
+        toolbar.addWidget(title)
+
+        self.chapter_title_label = QLabel("未打开章节")
+        self.chapter_title_label.setObjectName("metaText")
+        toolbar.addWidget(self.chapter_title_label)
+        toolbar.addSeparator()
+
+        self.layout_button = QAction("布局", self)
+        toolbar.addAction(self.layout_button)
+
+        self.settings_action = QAction("模型设置", self)
+        self.settings_action.triggered.connect(self._open_settings)
+        toolbar.addAction(self.settings_action)
+
+        self.health_label = QLabel("服务：未连接")
+        self.health_label.setObjectName("metaText")
+        toolbar.addSeparator()
+        toolbar.addWidget(self.health_label)
+
+    def _build_menus(self) -> None:
+        menubar = self.menuBar()
+
+        layout_menu = menubar.addMenu("布局")
+        self.layout_menu = layout_menu
+        for index, (name, title) in enumerate(DOCK_TITLES.items(), start=1):
+            action = QAction(f"{title}\tAlt+{index}", self)
+            action.setCheckable(True)
+            action.setChecked(True)
+            action.setShortcut(f"Alt+{index}")
+            action.triggered.connect(lambda checked, dock_name=name: self._toggle_dock(dock_name, checked))
+            layout_menu.addAction(action)
+            self._docks[name].visibilityChanged.connect(lambda visible, act=action: act.setChecked(bool(visible)))
+            dock = self._docks[name]
+            move_menu = layout_menu.addMenu(f"移动「{title}」")
+            for area_name, area in (
+                ("左侧", Qt.DockWidgetArea.LeftDockWidgetArea),
+                ("右侧", Qt.DockWidgetArea.RightDockWidgetArea),
+                ("底部", Qt.DockWidgetArea.BottomDockWidgetArea),
+                ("浮动", None),
+            ):
+                move_action = QAction(area_name, self)
+                move_action.triggered.connect(lambda checked, d=dock, a=area: self._move_dock(d, a))
+                move_menu.addAction(move_action)
+
+        layout_menu.addSeparator()
+        reset_action = QAction("恢复默认布局", self)
+        reset_action.setShortcut("Ctrl+Shift+L")
+        reset_action.triggered.connect(self.reset_layout)
+        layout_menu.addAction(reset_action)
+        save_action = QAction("保存当前布局", self)
+        save_action.setShortcut("Ctrl+S")
+        save_action.triggered.connect(self.save_layout)
+        layout_menu.addAction(save_action)
+
+        project_menu = menubar.addMenu("作品")
+        new_action = QAction("新建作品", self)
+        new_action.triggered.connect(self.catalog_panel.new_project_requested.emit)
+        project_menu.addAction(new_action)
+        session_action = QAction("新建对话", self)
+        session_action.triggered.connect(self.agent_panel.new_session_requested.emit)
+        project_menu.addAction(session_action)
+        jobs_action = QAction("查看任务状态", self)
+        jobs_action.triggered.connect(lambda: self._show_dock(DOCK_JOBS))
+        project_menu.addAction(jobs_action)
+
+    def _build_statusbar(self) -> None:
+        self.status_save = QLabel("未保存")
+        self.status_revision = QLabel("r0")
+        self.status_words = QLabel("0 字")
+        self.status_run = QLabel("空闲")
+        for widget in (self.status_save, self.status_revision, self.status_words, self.status_run):
+            widget.setObjectName("metaText")
+            self.statusBar().addPermanentWidget(widget)
+        self.statusBar().showMessage("就绪")
+
+    def _install_shortcuts(self) -> None:
+        self.agent_panel.input.setToolTip("Ctrl+Enter 发送")
+        send_action = QAction("发送", self)
+        send_action.setShortcut("Ctrl+Return")
+        send_action.triggered.connect(self.agent_panel.send_button.click)
+        self.addAction(send_action)
+        save_chapter = QAction("保存正文", self)
+        save_chapter.setShortcut("Ctrl+Shift+S")
+        save_chapter.triggered.connect(self.editor_panel.save_button.click)
+        self.addAction(save_chapter)
+        for key in ("Ctrl++", "Ctrl+="):
+            zoom_in = QAction("放大正文字号", self)
+            zoom_in.setShortcut(key)
+            zoom_in.triggered.connect(lambda: self._zoom_writing(1))
+            self.addAction(zoom_in)
+        zoom_out = QAction("缩小正文字号", self)
+        zoom_out.setShortcut("Ctrl+-")
+        zoom_out.triggered.connect(lambda: self._zoom_writing(-1))
+        self.addAction(zoom_out)
+
+    # ------------------------------------------------------------ 布局
+
+    def _apply_default_layout(self) -> None:
+        catalog = self._docks[DOCK_CATALOG]
+        agent = self._docks[DOCK_AGENT]
+        editor = self._docks[DOCK_EDITOR]
+
+        catalog.setFloating(False)
+        agent.setFloating(False)
+        editor.setFloating(False)
+
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, catalog)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, agent)
+        self.splitDockWidget(catalog, agent, Qt.Orientation.Horizontal)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, editor)
+        self.splitDockWidget(agent, editor, Qt.Orientation.Horizontal)
+
+        bottom = Qt.DockWidgetArea.BottomDockWidgetArea
+        for name in (DOCK_READER, DOCK_REVIEW, DOCK_JOBS):
+            dock = self._docks[name]
+            dock.setFloating(False)
+            self.addDockWidget(bottom, dock)
+        self.tabifyDockWidget(self._docks[DOCK_READER], self._docks[DOCK_REVIEW])
+        self.tabifyDockWidget(self._docks[DOCK_REVIEW], self._docks[DOCK_JOBS])
+        self._docks[DOCK_READER].raise_()
+
+        for name in (DOCK_READER, DOCK_REVIEW, DOCK_JOBS):
+            self._docks[name].setVisible(DEFAULT_BOTTOM_VISIBLE)
+        for name in (DOCK_CATALOG, DOCK_AGENT, DOCK_EDITOR):
+            self._docks[name].setVisible(True)
+
+        self.resizeDocks(
+            [catalog, agent, editor],
+            [
+                CATALOG_WIDTH,
+                int(self.width() * AGENT_RATIO),
+                self.width() - CATALOG_WIDTH - int(self.width() * AGENT_RATIO),
+            ],
+            Qt.Orientation.Horizontal,
+        )
+
+    def _toggle_dock(self, name: str, visible: bool) -> None:
+        dock = self._docks.get(name)
+        if dock is None:
+            return
+        dock.setVisible(visible)
+        if visible:
+            dock.raise_()
+
+    def _show_dock(self, name: str) -> None:
+        dock = self._docks.get(name)
+        if dock is None:
+            return
+        dock.setVisible(True)
+        dock.raise_()
+
+    def _move_dock(self, dock: QDockWidget, area: Qt.DockWidgetArea | None) -> None:
+        if area is None:
+            dock.setFloating(True)
+            self._clamp_floating(dock)
+            return
+        dock.setFloating(False)
+        self.addDockWidget(area, dock)
+        dock.setVisible(True)
+
+    def save_layout(self) -> None:
+        self._settings.setValue("layout/state", self.saveState())
+        self._settings.setValue("layout/geometry", self.saveGeometry())
+        self._settings.setValue(
+            "layout/visible",
+            json.dumps([name for name, dock in self._docks.items() if dock.isVisible()]),
+        )
+        self._settings.sync()
+        self.statusBar().showMessage("布局已保存", 3000)
+
+    def _restore_layout(self) -> None:
+        state = self._settings.value("layout/state")
+        if isinstance(state, QByteArray) and not state.isEmpty():
+            self.restoreState(state)
+        geometry = self._settings.value("layout/geometry")
+        if isinstance(geometry, QByteArray) and not geometry.isEmpty():
+            self.restoreGeometry(geometry)
+        visible = self._settings.value("layout/visible")
+        if isinstance(visible, str):
+            try:
+                names = set(json.loads(visible))
+            except ValueError:
+                names = set()
+            for name, dock in self._docks.items():
+                if name in names:
+                    dock.setVisible(True)
+        for dock in self._docks.values():
+            if dock.isFloating():
+                self._clamp_floating(dock)
+
+    def reset_layout(self) -> None:
+        """恢复默认布局：只动位置与可见性，**不动面板数据**。"""
+        self._apply_default_layout()
+        self.save_layout()
+        self.statusBar().showMessage("已恢复默认布局（作品与稿件数据未变）", 4000)
+
+    def _clamp_floating(self, dock: QDockWidget) -> None:
+        """把浮窗拉回当前屏幕内（多显示器拔掉之后位置可能落在屏幕外）。"""
+        screens = QGuiApplication.screens()
+        if not screens:
+            return
+        rect = dock.frameGeometry()
+        for screen in screens:
+            available = screen.availableGeometry()
+            if available.intersects(rect):
+                return
+        primary = QGuiApplication.primaryScreen()
+        if primary is None:
+            return
+        available = primary.availableGeometry()
+        dock.move(available.x() + 40, available.y() + 40)
+        dock.resize(min(dock.width(), available.width() - 80), min(dock.height(), available.height() - 80))
+
+    def resizeEvent(self, event: Any) -> None:
+        super().resizeEvent(event)
+        self._apply_layout_mode()
+
+    def showEvent(self, event: Any) -> None:
+        super().showEvent(event)
+        # 窗口一显示就按当前宽度定一次（构造期的 resize 不会触发 resizeEvent）
+        self._apply_layout_mode()
+
+    def _apply_layout_mode(self) -> None:
+        """窄窗口折叠目录；变宽后还回去。用户手动打开过就不再自动折叠。"""
+        mode = presentation.layout_mode(self.width())
+        catalog = self._docks[DOCK_CATALOG]
+        if mode == "narrow":
+            if catalog.isVisible() and not self._catalog_auto_collapsed:
+                catalog.setVisible(False)
+                self._catalog_auto_collapsed = True
+                self.statusBar().showMessage("窗口较窄：目录已折叠（Alt+1 可打开）", 4000)
+        elif self._catalog_auto_collapsed:
+            catalog.setVisible(True)
+            self._catalog_auto_collapsed = False
+
+    def closeEvent(self, event: Any) -> None:
+        self.save_layout()
+        self._client.close()
+        super().closeEvent(event)
+
+    # ------------------------------------------------------------ 启动
+
+    def _bootstrap(self) -> None:
+        self._call(
+            self._client.healthz,
+            on_ok=lambda body: self.health_label.setText(f"服务：已连接（v{body.get('version')}）"),
+            on_error=lambda error: self.health_label.setText("服务：未连接（先运行 python -m wenmo.api）"),
+        )
+        self._reload_projects()
+        self._reload_models()
+        self._reload_jobs()
+
+    def _reload_projects(self, current_id: str | None = None) -> None:
+        self._call(
+            self._client.list_projects,
+            on_ok=lambda projects: self.catalog_panel.set_projects(projects, current_id=current_id),
+        )
+
+    def _reload_models(self) -> None:
+        self._call(self._client.models, on_ok=self.agent_panel.set_models)
+
+    def _reload_jobs(self) -> None:
+        project_id = str(self._project.get("id")) if self._project else None
+        self._call(lambda: self._client.jobs(project_id), on_ok=self.jobs_panel.set_jobs)
+
+    # ------------------------------------------------------------ 接线：目录
+
+    def _wire_catalog(self) -> None:
+        self.catalog_panel.project_changed.connect(self._open_project)
+        self.catalog_panel.chapter_selected.connect(self._open_chapter)
+        self.catalog_panel.new_project_requested.connect(self._new_project)
+        self.catalog_panel.new_volume_requested.connect(self._new_volume)
+        self.catalog_panel.new_chapter_requested.connect(self._new_chapter)
+        self.catalog_panel.move_chapter_requested.connect(self._move_chapter)
+        self.catalog_panel.rename_chapter_requested.connect(self._rename_chapter)
+
+    def _new_project(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        title, ok = QInputDialog.getText(self, "新建作品", "作品名：")
+        if not ok or not title.strip():
+            return
+        self._call(
+            lambda: self._client.create_project(title.strip()),
+            on_ok=lambda project: (self._reload_projects(project["id"]), self._open_project(project["id"])),
+        )
+
+    def _new_volume(self) -> None:
+        if not self._project:
+            return
+        from PySide6.QtWidgets import QInputDialog
+
+        title, ok = QInputDialog.getText(self, "新建卷", "卷名：")
+        if not ok or not title.strip():
+            return
+        self._call(
+            lambda: self._client.create_volume(str(self._project["id"]), title.strip()),
+            on_ok=lambda _: self._refresh_tree(),
+        )
+
+    def _new_chapter(self) -> None:
+        if not self._project:
+            return
+        from PySide6.QtWidgets import QInputDialog
+
+        title, ok = QInputDialog.getText(self, "新建章", "章名：")
+        if not ok or not title.strip():
+            return
+        self._call(
+            lambda: self._client.create_chapter(str(self._project["id"]), title.strip()),
+            on_ok=lambda chapter: (self._refresh_tree(), self._open_chapter(chapter["id"])),
+        )
+
+    def _rename_chapter(self, chapter_id: str, title: str) -> None:
+        self._call(lambda: self._client.rename_chapter(chapter_id, title), on_ok=lambda _: self._refresh_tree())
+
+    def _move_chapter(self, chapter_id: str, volume_id: str, index: int) -> None:
+        self._call(
+            lambda: self._client.move_chapter(chapter_id, volume_id, index),
+            on_ok=lambda _: self._refresh_tree(),
+            on_error=lambda error: (
+                self._refresh_tree(),
+                QMessageBox.warning(self, "移动失败", error.message),
+            ),
+        )
+
+    def _open_project(self, project_id: str) -> None:
+        self._call(
+            lambda: self._client.project(project_id),
+            on_ok=self._set_project,
+        )
+
+    def _set_project(self, project: dict[str, Any]) -> None:
+        self._project = project
+        self._refresh_tree()
+        self._reload_sessions()
+
+    def _refresh_tree(self) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        self._call(lambda: self._client.tree(project_id), on_ok=self.catalog_panel.set_tree)
+        self._reload_jobs()
+
+    # ------------------------------------------------------------ 接线：编辑器
+
+    def _wire_editor(self) -> None:
+        self.editor_panel.save_requested.connect(self._save_content)
+        self.editor_panel.finalize_requested.connect(self._toggle_finalize)
+        self.editor_panel.revisions_requested.connect(self._open_revisions)
+        self.editor_panel.candidates_requested.connect(self._open_candidates)
+        self.editor_panel.rewrite_requested.connect(self._rewrite_selection)
+        self.editor_panel.dirty_changed.connect(
+            lambda dirty: self.status_save.setText("有未保存的修改" if dirty else "未保存")
+        )
+
+    def _open_chapter(self, chapter_id: str) -> None:
+        self._call(lambda: self._client.chapter(chapter_id), on_ok=self._set_chapter)
+
+    def _set_chapter(self, chapter: dict[str, Any]) -> None:
+        self._chapter = chapter
+        self.editor_panel.load_chapter(chapter)
+        self.catalog_panel.select_chapter(str(chapter["id"]))
+        self.chapter_title_label.setText(str(chapter.get("title") or ""))
+        self.status_revision.setText(f"r{chapter.get('current_revision')}")
+        self.status_save.setText("已保存")
+        self.chapter_opened.emit(chapter)
+        # 会话的"正在看哪一章"跟着走，但写入目标只有在明确指定时才改
+        if self._session:
+            self._call(
+                lambda: self._client.patch_session(str(self._session["id"]), chapter_id=str(chapter["id"])),
+                on_ok=self._set_session,
+            )
+
+    def _save_content(self, content: str, expected_revision: int) -> None:
+        chapter_id = self.editor_panel.chapter_id()
+        if not chapter_id:
+            return
+        self.editor_panel.set_save_state(presentation.SAVE_SAVING)
+
+        def _ok(chapter: dict[str, Any]) -> None:
+            self._set_chapter(chapter)
+            self.status_save.setText("已保存")
+            self._refresh_tree()
+            self._reload_sessions()
+
+        def _error(error: ApiError) -> None:
+            self.editor_panel.set_save_state(presentation.SAVE_FAILED)
+            self.editor_panel.show_error(presentation.failure_text(error.code))
+            self.status_save.setText(presentation.failure_text(error.code))
+            # 版本冲突：把用户草稿留在编辑器里，同时提示重新载入
+            if error.code == "STALE_REVISION":
+                self._call(lambda: self._client.chapter(chapter_id), on_ok=self._reload_after_conflict)
+
+        self._call(
+            lambda: self._client.save_content(chapter_id, content, expected_revision),
+            on_ok=_ok,
+            on_error=_error,
+        )
+
+    def _reload_after_conflict(self, chapter: dict[str, Any]) -> None:
+        self._chapter = chapter
+        self.status_revision.setText(f"r{chapter.get('current_revision')}")
+        self.statusBar().showMessage("章节已被别处修改，已重新载入最新正文；你未保存的草稿还在编辑器里？", 6000)
+
+    def _toggle_finalize(self) -> None:
+        chapter = self._chapter
+        if not chapter:
+            return
+        chapter_id = str(chapter["id"])
+        if chapter.get("status") == "final":
+            self._call(lambda: self._client.reopen(chapter_id), on_ok=self._set_chapter)
+            return
+        self._call(
+            lambda: self._client.finalize(chapter_id),
+            on_ok=lambda body: (self._set_chapter(body["chapter"]), self._refresh_tree(), self._reload_jobs()),
+            on_error=lambda error: QMessageBox.warning(self, "定稿失败", presentation.failure_text(error.code)),
+        )
+
+    def _open_revisions(self) -> None:
+        chapter = self._chapter
+        if not chapter:
+            return
+        chapter_id = str(chapter["id"])
+
+        def _show(revisions: list[dict[str, Any]]) -> None:
+            dialog = RevisionDialog(chapter, revisions, self)
+            dialog.restore_requested.connect(lambda revision: self._restore(chapter_id, revision, dialog))
+            dialog.exec()
+
+        self._call(lambda: self._client.revisions(chapter_id), on_ok=_show)
+
+    def _restore(self, chapter_id: str, revision: int, dialog: RevisionDialog) -> None:
+        expected = self.editor_panel.current_revision()
+
+        def _ok(chapter: dict[str, Any]) -> None:
+            dialog.close()
+            self._set_chapter(chapter)
+            self._refresh_tree()
+
+        self._call(
+            lambda: self._client.restore(chapter_id, revision, expected),
+            on_ok=_ok,
+            on_error=lambda error: QMessageBox.warning(self, "恢复失败", presentation.failure_text(error.code)),
+        )
+
+    def _open_candidates(self) -> None:
+        chapter = self._chapter
+        if not chapter:
+            return
+        chapter_id = str(chapter["id"])
+
+        def _show(candidates: list[dict[str, Any]]) -> None:
+            if not candidates:
+                QMessageBox.information(self, "改稿候选", "这一章还没有候选。让 Agent 提议一次改写即可生成。")
+                return
+            self._pending_candidates = {str(item["id"]): item for item in candidates}
+            latest = candidates[0]
+            self._show_candidate_dialog(latest)
+
+        self._call(lambda: self._client.candidates(chapter_id), on_ok=_show)
+
+    def _show_candidate_dialog(self, candidate: dict[str, Any]) -> None:
+        dialog = CandidateDialog(candidate, self)
+        dialog.apply_requested.connect(lambda candidate_id: self._apply_candidate(candidate_id, dialog))
+        dialog.reject_requested.connect(lambda candidate_id: self._reject_candidate(candidate_id, dialog))
+        dialog.merge_requested.connect(
+            lambda candidate_id, content: self._merge_candidate(candidate_id, content, dialog)
+        )
+        dialog.regenerate_requested.connect(lambda chapter_id: self._regenerate_candidate(chapter_id, dialog))
+        dialog.exec()
+
+    def _apply_candidate(self, candidate_id: str, dialog: CandidateDialog) -> None:
+        def _ok(outcome: dict[str, Any]) -> None:
+            dialog.close()
+            self.statusBar().showMessage(f"已应用改稿：{outcome.get('chapter_id')} → r{outcome.get('revision')}", 5000)
+            if self._chapter:
+                self._open_chapter(str(self._chapter["id"]))
+            self._refresh_tree()
+
+        self._call(
+            lambda: self._client.apply_candidate(candidate_id),
+            on_ok=_ok,
+            on_error=lambda error: self._candidate_error(error, candidate_id),
+        )
+
+    def _candidate_error(self, error: ApiError, candidate_id: str) -> None:
+        message = presentation.failure_text(error.code)
+        if error.code == "CANDIDATE_STALE":
+            message += "\n\n可以「手动合入」：把候选内容按当前正文改好再应用。"
+        QMessageBox.warning(self, "应用失败", message)
+        self._call(lambda: self._client.candidate(candidate_id), on_ok=self._show_candidate_dialog)
+
+    def _reject_candidate(self, candidate_id: str, dialog: CandidateDialog) -> None:
+        def _ok(_: object) -> None:
+            dialog.close()
+            self.statusBar().showMessage("已拒绝这条候选（正文未变）", 4000)
+
+        self._call(lambda: self._client.reject_candidate(candidate_id), on_ok=_ok)
+
+    def _merge_candidate(self, candidate_id: str, content: str, dialog: CandidateDialog) -> None:
+        if not content.strip():
+            QMessageBox.information(self, "手动合入", "合入内容不能为空。")
+            return
+
+        def _ok(candidate: dict[str, Any]) -> None:
+            dialog.close()
+            self._show_candidate_dialog(candidate)
+
+        self._call(lambda: self._client.merge_candidate(candidate_id, content), on_ok=_ok)
+
+    def _regenerate_candidate(self, chapter_id: str, dialog: CandidateDialog) -> None:
+        dialog.close()
+        self._show_dock(DOCK_AGENT)
+        self.agent_panel.input.setPlainText("这一章的候选过期了，请基于当前正文重新生成一版。")
+        if self._chapter:
+            self.agent_panel.add_reference(
+                {
+                    "chapter_id": str(self._chapter["id"]),
+                    "revision": self._chapter.get("current_revision"),
+                    "label": str(self._chapter.get("title") or ""),
+                }
+            )
+
+    def _rewrite_selection(self, chapter_id: str, start: int, end: int, selected: str) -> None:
+        self._show_dock(DOCK_AGENT)
+        self.agent_panel.add_reference(
+            {
+                "chapter_id": chapter_id,
+                "revision": self.editor_panel.current_revision(),
+                "selection_start": start,
+                "selection_end": end,
+                "label": f"{self._chapter.get('title') or ''!s} 选区 {start}–{end}",
+            }
+        )
+        preview = selected if len(selected) <= 60 else selected[:60] + "…"
+        self.agent_panel.input.setPlainText(f"帮我改写这段选中的文字，保持原意但更紧凑：\n{preview}")
+        self.agent_panel.input.setFocus()
+
+    def _zoom_writing(self, delta: int) -> None:
+        from wenmo.desktop.qt.style import WRITING_MAX_PT, WRITING_MIN_PT, writing_font
+
+        current = self.editor_panel.body.font().pointSize()
+        size = max(WRITING_MIN_PT, min(WRITING_MAX_PT, current + delta))
+        self.editor_panel.body.setFont(writing_font(size))
+        self._settings.setValue("writing/font_pt", size)
+
+    # ------------------------------------------------------------ 接线：对话
+
+    def _wire_agent(self) -> None:
+        self.agent_panel.send_requested.connect(self._send_message)
+        self.agent_panel.stop_requested.connect(self._stop_run)
+        self.agent_panel.confirm_requested.connect(self._confirm_tool)
+        self.agent_panel.candidate_requested.connect(self._open_candidate_by_id)
+        self.agent_panel.new_session_requested.connect(self._new_session)
+        self.agent_panel.target_update_requested.connect(self._update_target)
+        self.agent_panel.model_changed.connect(
+            lambda credential_id, model_name: setattr(self, "_selected_model", (credential_id, model_name))
+        )
+
+    def _reload_sessions(self) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+
+        def _ok(sessions: list[dict[str, Any]]) -> None:
+            if sessions:
+                self._set_session(sessions[0])
+            else:
+                self._new_session()
+
+        self._call(lambda: self._client.sessions(project_id), on_ok=_ok)
+
+    def _new_session(self) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        chapter_id = str(self._chapter["id"]) if self._chapter else None
+
+        def _ok(session: dict[str, Any]) -> None:
+            self._set_session(session)
+            self.agent_panel.clear_messages()
+            self.agent_panel.set_target(None)
+
+        self._call(lambda: self._client.create_session(project_id, chapter_id, "新对话"), on_ok=_ok)
+
+    def _set_session(self, session: dict[str, Any]) -> None:
+        previous = str(self._session["id"]) if self._session else None
+        self._session = session
+        if str(session["id"]) != previous:
+            self._call(
+                lambda: self._client.messages(str(session["id"])),
+                on_ok=self.agent_panel.load_messages,
+            )
+        target_id = session.get("write_target_chapter_id")
+        if target_id:
+            self._call(
+                lambda: self._client.chapter(str(target_id)),
+                on_ok=lambda chapter: self.agent_panel.set_target(chapter.get("title")),
+            )
+        elif self._chapter:
+            self.agent_panel.set_target(self._chapter.get("title"))
+
+    def _update_target(self) -> None:
+        if not self._session or not self._chapter:
+            return
+        session_id = str(self._session["id"])
+        chapter_id = str(self._chapter["id"])
+
+        def _ok(session: dict[str, Any]) -> None:
+            self._set_session(session)
+            self.agent_panel.set_target(self._chapter.get("title") if self._chapter else None)
+            self.statusBar().showMessage("写入目标已更新为当前章节", 3000)
+
+        self._call(
+            lambda: self._client.patch_session(session_id, write_target_chapter_id=chapter_id),
+            on_ok=_ok,
+        )
+
+    def _send_message(self, text: str, references: Any) -> None:
+        if not self._session:
+            QMessageBox.information(self, "还没准备会话", "先打开一个作品，会话会自动建好。")
+            return
+        session_id = str(self._session["id"])
+        credential_id, model_name = self._selected_model
+        request_key = new_request_key()
+        target_chapter_id = str(self._chapter["id"]) if self._chapter else None
+
+        def _ok(body: dict[str, Any]) -> None:
+            self._active_run_id = str(body["run_id"])
+            self._last_seq = 0
+            self.agent_panel.set_running(True)
+            self.status_run.setText("正在生成")
+            self._start_stream(self._active_run_id)
+
+        self._call(
+            lambda: self._client.create_run(
+                session_id=session_id,
+                message=text,
+                request_key=request_key,
+                target_chapter_id=target_chapter_id,
+                references=list(references or []),
+                model_name=model_name,
+                credential_id=credential_id,
+            ),
+            on_ok=_ok,
+            on_error=lambda error: self.agent_panel.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _start_stream(self, run_id: str) -> None:
+        self._stop_stream()
+        worker = StreamWorker(self._client, run_id, self._last_seq)
+        worker.event.connect(self._on_run_event)
+        worker.failed.connect(lambda info: self.agent_panel.show_error(f"事件流断开：{info.get('message')}"))
+        worker.finished_ok.connect(lambda: None)
+        self._stream_worker = worker
+        worker.start()
+
+    def _stop_stream(self) -> None:
+        if self._stream_worker is not None:
+            self._stream_worker.request_stop()
+            self._stream_worker.wait(1500)
+            self._stream_worker = None
+
+    def _on_run_event(self, payload: dict[str, Any]) -> None:
+        self._last_seq = max(self._last_seq, int(payload.get("seq") or 0))
+        self.agent_panel.handle_event(payload)
+        if payload.get("type") == "tool.result":
+            display = payload.get("display") or {}
+            if display.get("candidate_id"):
+                self._pending_candidates[str(display["candidate_id"])] = {"id": display["candidate_id"]}
+        if payload.get("type") == "run.finished":
+            self.status_run.setText(presentation.run_status_text(str(payload.get("status") or "")))
+            self._stop_stream()
+            if self._chapter:
+                self._open_chapter(str(self._chapter["id"]))
+            self._refresh_tree()
+
+    def _stop_run(self) -> None:
+        if not self._active_run_id:
+            return
+        run_id = self._active_run_id
+        self.agent_panel.set_stopping()
+        self._call(
+            lambda: self._client.stop_run(run_id), on_ok=lambda _: self.agent_panel.status_label.setText("正在停止…")
+        )
+
+    def _confirm_tool(self, call_id: str) -> None:
+        if not self._active_run_id:
+            return
+        run_id = self._active_run_id
+        self._call(
+            lambda: self._client.confirm_tool(run_id, call_id),
+            on_ok=lambda _: self.agent_panel.status_label.setText("已确认，正在执行…"),
+            on_error=lambda error: self.agent_panel.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _open_candidate_by_id(self, candidate_id: str) -> None:
+        if not candidate_id:
+            return
+        self._call(lambda: self._client.candidate(candidate_id), on_ok=self._show_candidate_dialog)
+
+    # ------------------------------------------------------------ 接线：任务
+
+    def _wire_jobs(self) -> None:
+        self.jobs_panel.refresh_requested.connect(self._reload_jobs)
+        self.jobs_panel.retry_requested.connect(self._retry_job)
+
+    def _retry_job(self, job_id: str) -> None:
+        self._call(lambda: self._client.retry_job(job_id), on_ok=lambda _: self._reload_jobs())
+
+    # ------------------------------------------------------------ 设置
+
+    def _open_settings(self) -> None:
+        dialog = SettingsDialog(self._client, self)
+        dialog.exec()
+        self._reload_models()
+
+    # ------------------------------------------------------------ 通用调用
+
+    def _call(self, fn: Any, *, on_ok: Any = None, on_error: Any = None) -> None:
+        """在后台线程跑一个调用，回到 UI 线程处理结果。"""
+        worker = CallWorker(fn, self)
+
+        def _ok(value: Any) -> None:
+            if on_ok is not None:
+                on_ok(value)
+
+        def _failed(info: dict[str, Any]) -> None:
+            error = ApiError(
+                code=str(info.get("code")),
+                message=str(info.get("message")),
+                status_code=0,
+                context=dict(info.get("context") or {}),
+            )
+            if on_error is not None:
+                on_error(error)
+            else:
+                self.statusBar().showMessage(presentation.failure_text(error.code), 6000)
+
+        worker.ok.connect(_ok)
+        worker.failed.connect(_failed)
+        worker.start()
+        self._workers = getattr(self, "_workers", [])
+        self._workers.append(worker)
+
+
+__all__ = [
+    "DOCK_AGENT",
+    "DOCK_CATALOG",
+    "DOCK_EDITOR",
+    "DOCK_JOBS",
+    "DOCK_READER",
+    "DOCK_REVIEW",
+    "DOCK_TITLES",
+    "MainWindow",
+]

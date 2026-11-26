@@ -1,0 +1,79 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: wenmo
+          POSTGRES_PASSWORD: wenmo-ci-password
+          POSTGRES_DB: wenmo
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wenmo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://wenmo:wenmo-ci-password@127.0.0.1:5433/wenmo
+      # 仅用于 CI 的一次性主密钥（32 字节 base64），不是任何真实环境的密钥
+      SECRET_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      UV_CACHE_DIR: .uv-cache
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        run: python -m pip install --upgrade uv
+
+      - name: Sync dependencies
+        run: uv sync --frozen --extra desktop || uv sync --extra desktop
+
+      - name: Enable extensions (pgvector / pg_trgm)
+        run: |
+          uv run python -c "
+          import psycopg, os
+          url = os.environ['DATABASE_URL'].replace('postgresql+psycopg://', 'postgresql://')
+          with psycopg.connect(url, autocommit=True) as conn:
+              conn.execute('create extension if not exists vector')
+              conn.execute('create extension if not exists pg_trgm')
+          "
+
+      - name: Migrations (upgrade / downgrade / upgrade)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic check
+
+      - name: Lint & format
+        run: |
+          uv run ruff check . --no-cache
+          uv run ruff format --check .
+
+      - name: Type check
+        run: uv run mypy src/wenmo
+
+      - name: Tests (unit + integration)
+        run: uv run pytest tests/unit tests/integration -q -p no:cacheprovider
+
+      - name: Tests (Qt workspace, separate process)
+        run: |
+          QT_QPA_PLATFORM=offscreen RUN_QT_TESTS=1 uv run pytest tests/desktop -q -p no:cacheprovider
+
+      - name: Acceptance script
+        run: uv run python scripts/acceptance.py --all

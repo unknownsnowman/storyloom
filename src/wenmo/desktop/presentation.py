@@ -1,0 +1,250 @@
+"""桌面界面的展示文案与状态映射（纯函数，无 Qt、无网络）。
+
+这些东西"会出错"，所以单独抽出来用 pytest 覆盖：
+
+- 工具卡片四态（准备 / 执行 / 完成 / 失败）
+- 失败码 → 人话
+- 运行状态 → 人话（含"正在停止""待核对"）
+- 保存状态（未保存 / 保存中 / 已保存 / 失败）
+- 候选卡片的可用性判断（可应用 / 过期 / 已应用 / 已拒绝）
+- 差异摘要（增删行数、字数变化）
+- 布局夹紧（窄窗口时折叠目录 / 叠放面板）
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from wenmo.agent.events import EventType
+
+# 工具卡片四态
+STATE_PREPARING = "preparing"
+STATE_RUNNING = "running"
+STATE_DONE = "done"
+STATE_FAILED = "failed"
+
+STATE_LABELS = {
+    STATE_PREPARING: "等待确认",
+    STATE_RUNNING: "执行中",
+    STATE_DONE: "完成",
+    STATE_FAILED: "失败",
+}
+
+# 保存状态（编辑器顶部）
+SAVE_IDLE = "idle"
+SAVE_DIRTY = "dirty"
+SAVE_SAVING = "saving"
+SAVE_SAVED = "saved"
+SAVE_FAILED = "failed"
+
+SAVE_LABELS = {
+    SAVE_IDLE: "已打开",
+    SAVE_DIRTY: "有未保存的修改",
+    SAVE_SAVING: "保存中…",
+    SAVE_SAVED: "已保存",
+    SAVE_FAILED: "保存失败",
+}
+
+FAILURE_TEXT = {
+    "NOT_AUTHORIZED_FOR_TASK": "未获授权：本次不写入（写正文请直接说「帮我写第三章…」）",
+    "CONFIRMATION_TIMEOUT": "等待确认超时，未执行",
+    "STOPPED": "已按请求停止，未执行",
+    "STALE_REVISION": "章节已被别处修改，已重新载入最新正文",
+    "CANDIDATE_STALE": "这条候选已经过期（正文被改过），请重新生成或手动合入",
+    "CANDIDATE_NOT_APPLICABLE": "候选已被处理过，不能再应用",
+    "INVALID_ARGUMENTS": "工具参数不合法",
+    "UNKNOWN_TOOL": "模型调用了未注册的工具",
+    "TOOL_ERROR": "工具执行异常",
+    "MODEL_REQUEST_FAILED": "模型请求失败（检查凭据 / 网络 / 限流）",
+    "MODEL_RESPONSE_INVALID": "模型响应格式异常",
+    "MODEL_NOT_CONFIGURED": "尚未配置默认模型（打开设置填凭据）",
+    "SESSION_BUSY": "这个会话还有未结束的任务",
+    "REQUEST_KEY_CONFLICT": "同一请求标识被用于了不同内容",
+    "REFERENCE_TOO_LONG": "引用太长，请缩小选区",
+    "LOCAL_ONLY_POLICY": "作品设置为「仅本地模型」，外部调用被拦下",
+    "INTERNAL_ERROR": "服务内部错误（详情见服务端日志）",
+}
+
+RUN_STATUS_LABELS = {
+    "pending": "已登记",
+    "running": "正在生成",
+    "stopping": "正在停止",
+    "finished": "已完成",
+    "stopped": "已停止",
+    "failed": "失败",
+    "interrupted": "已中断（待核对）",
+}
+
+CANDIDATE_STATUS_LABELS = {
+    "proposed": "待处理",
+    "applied": "已应用",
+    "rejected": "已拒绝",
+    "stale": "已过期",
+}
+
+EVENT_KIND = {
+    EventType.message_start: "authorization",
+    EventType.tool_call: "tool-call",
+    EventType.tool_result: "tool-result",
+    EventType.text_delta: "text",
+    EventType.text_final: "text",
+    EventType.run_finished: "status",
+}
+
+
+def event_kind(event_type: str | EventType) -> str:
+    if isinstance(event_type, EventType):
+        return EVENT_KIND.get(event_type, "unknown")
+    try:
+        return EVENT_KIND.get(EventType(event_type), "unknown")
+    except ValueError:
+        return "unknown"
+
+
+def tool_state(*, needs_confirmation: bool, has_result: bool, ok: bool | None) -> str:
+    """工具卡片四态。`has_result=False` 时按"要不要等确认"区分准备/执行。"""
+    if has_result:
+        return STATE_DONE if ok else STATE_FAILED
+    return STATE_PREPARING if needs_confirmation else STATE_RUNNING
+
+
+def state_label(state: str) -> str:
+    return STATE_LABELS.get(state, state)
+
+
+def failure_text(code: str | None) -> str:
+    if not code:
+        return ""
+    return FAILURE_TEXT.get(code, code)
+
+
+def save_label(state: str) -> str:
+    return SAVE_LABELS.get(state, state)
+
+
+def describe_authorization(authorization: dict[str, Any] | None) -> str:
+    """把授权快照翻成一句人话（对话顶部徽标 & 运行详情共用一个口径）。"""
+    auth = authorization or {}
+    allowed = auth.get("allowed_tools") or []
+    grants = auth.get("grants") or {}
+    parts = [
+        f"档位 {auth.get('tier', '?')}（意图 {auth.get('intent', '?')}）",
+        f"可用工具 {len(allowed)} 个",
+    ]
+    if grants.get("write_content") is True:
+        parts.append("已授予写正文")
+    else:
+        parts.append("未授予写正文")
+        if auth.get("confirmed") is False:
+            parts.append("意图不明确，按保守处理")
+    return " · ".join(parts)
+
+
+def run_status_text(status: str, note: str | None = None) -> str:
+    base = RUN_STATUS_LABELS.get(status, status)
+    return f"{base}：{note}" if note else base
+
+
+def candidate_state(candidate: dict[str, Any]) -> str:
+    """候选的显示状态：过期优先于"待处理"。
+
+    过期不是终态——作者可以手动合入（合入会把基线前移到当前修订）。
+    """
+    if candidate.get("stale"):
+        return "stale"
+    return str(candidate.get("status") or "proposed")
+
+
+def candidate_status_text(candidate: dict[str, Any]) -> str:
+    state = candidate_state(candidate)
+    label = CANDIDATE_STATUS_LABELS.get(state, state)
+    if state == "stale":
+        return f"{label}（生成于 r{candidate.get('base_revision')}，当前 r{candidate.get('current_revision')}）"
+    return label
+
+
+def candidate_actions(candidate: dict[str, Any]) -> dict[str, bool]:
+    """哪些按钮该亮/该灰。"""
+    state = candidate_state(candidate)
+    pending = state in {"proposed", "stale"}
+    return {
+        "apply": state == "proposed",
+        "regenerate": state == "stale",
+        "manual_merge": pending,
+        "reject": pending,
+    }
+
+
+def diff_summary(diff: dict[str, Any] | None) -> str:
+    """差异摘要：`+3 / -1 行（字数 120 → 135）` 这种口径。"""
+    if not diff:
+        return ""
+    stats = diff.get("stats") or {}
+    return f"+{stats.get('added', 0)} / -{stats.get('removed', 0)} 行"
+
+
+def word_delta_text(before: int, after: int) -> str:
+    delta = after - before
+    sign = "+" if delta > 0 else ""
+    return f"{before} → {after} 字（{sign}{delta}）"
+
+
+def layout_mode(width: int) -> str:
+    """窄窗口策略：目录折叠 / 面板叠放 / 正常三栏。"""
+    if width < 1080:
+        return "narrow"
+    if width < 1360:
+        return "compact"
+    return "wide"
+
+
+def clamp_ratio(value: float, *, low: float = 0.2, high: float = 0.6) -> float:
+    """对话区占宽比例（默认 0.36）夹紧，避免某一侧被压没。"""
+    return max(low, min(high, value))
+
+
+def format_args(args: dict[str, Any] | None) -> str:
+    """参数展示：长正文截断，避免卡片被一整章撑爆（正文在编辑器里看）。"""
+    if not args:
+        return "（无参数）"
+    parts: list[str] = []
+    for key, value in args.items():
+        if isinstance(value, str) and len(value) > 120:
+            parts.append(f"{key}: {value[:120]}…（共 {len(value)} 字）")
+        else:
+            parts.append(f"{key}: {value}")
+    return "\n".join(parts)
+
+
+__all__ = [
+    "CANDIDATE_STATUS_LABELS",
+    "EVENT_KIND",
+    "FAILURE_TEXT",
+    "RUN_STATUS_LABELS",
+    "SAVE_DIRTY",
+    "SAVE_FAILED",
+    "SAVE_IDLE",
+    "SAVE_LABELS",
+    "SAVE_SAVED",
+    "SAVE_SAVING",
+    "STATE_DONE",
+    "STATE_FAILED",
+    "STATE_LABELS",
+    "STATE_PREPARING",
+    "STATE_RUNNING",
+    "candidate_actions",
+    "candidate_state",
+    "candidate_status_text",
+    "clamp_ratio",
+    "describe_authorization",
+    "diff_summary",
+    "event_kind",
+    "failure_text",
+    "format_args",
+    "layout_mode",
+    "run_status_text",
+    "save_label",
+    "state_label",
+    "tool_state",
+    "word_delta_text",
+]

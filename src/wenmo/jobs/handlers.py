@@ -1,0 +1,36 @@
+"""任务 handler 注册表。
+
+W0 只带一个 `echo`（测试与联调用）；真正的实现按阶段补：
+
+| kind | 阶段 | 做什么 |
+|---|---|---|
+| `extract_assets` | W3 | 定稿正文 → 短锚点 → 实体/关系/事件/规则/伏笔候选 |
+| `ingest_document` | W4 | 上传文档 → 解析 → 分块 → 向量化 |
+| `cleanup_documents` | W4 | 软删除到期 → 物理清理 → 删除回执 |
+
+**没实现的 kind 不注册**：任务保持 `pending` 并记一句 `not implemented yet`。
+这是有意的——不能假装抽取成功，否则"资产待审"会凭空为空。
+W3 接上 handler 之后，之前登记的任务会自然被跑到。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from wenmo.storage.models.jobs import Job
+
+
+def echo_handler(session: Session, job: Job) -> Mapping[str, Any]:
+    """最小 handler：只把 payload 回显成结果（联调任务状态用）。"""
+    return {"stage": "done", "echo": job.payload, "idempotency_key": job.idempotency_key}
+
+
+HANDLERS: dict[str, Any] = {
+    "echo": echo_handler,
+}
+
+
+__all__ = ["HANDLERS", "echo_handler"]
