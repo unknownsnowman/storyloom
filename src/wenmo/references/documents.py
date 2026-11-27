@@ -361,7 +361,10 @@ def ingest_document(
 
     `data` 与 `path` 都为空时用库里已存的规范化原文重新分块（例如只换了 embedding 后端）。
     """
-    document = session.scalars(select(Document).where(Document.id == document_id)).first()
+    # 行锁：同一份文档同时被入库/重试时串行执行，避免两个事务互相把状态改回 embedding
+    document = session.execute(
+        select(Document).where(Document.id == document_id).with_for_update()
+    ).scalar_one_or_none()
     if document is None:
         raise ValueError(f"文档不存在：{document_id}")
     if data is None and path:
@@ -443,6 +446,19 @@ def ingest_document(
     document.stage_note = "就绪"
     document.error = ""
     session.commit()
+
+    # 收尾自检：确认状态真的落定、向量真的写进去了。
+    # 之前的偶发现象是"返回 ready，但库里还停在 embedding、embedding 全为空"——
+    # 与其让它静默变成"检索不到"，不如报失败让任务重试（jobs 有 attempts/max_attempts）。
+    session.refresh(document)
+    embedded = session.execute(
+        select(func.count(Chunk.id)).where(Chunk.document_id == document.id, Chunk.embedding.is_not(None))
+    ).scalar_one()
+    if document.status != DocumentStatus.ready or int(embedded) != len(rows):
+        raise RuntimeError(
+            f"入库收尾自检失败：status={document.status}，已向量化 {embedded}/{len(rows)} 块；"
+            "可能有并发入库或写入被回滚，已交给任务重试"
+        )
     return {"stage": "ready", "chunks": len(rows), "chars": document.char_count, "text_version": version}
 
 
