@@ -1,6 +1,6 @@
 # 文墨 V1 · 开发交接文档
 
-> 更新时点：2026-11-27（第二轮：故事线与归档 M1–M5 交付；本文件是**唯一权威的现状快照**）
+> 更新时点：2026-11-27（第三轮：Electron 前端迁移 E0 + E2 落地；本文件是**唯一权威的现状快照**）
 > 交接原因：本轮工作完成，后续开发交给另一个对话继续。
 > 用法：把本文件整份贴给新对话的开头，即可恢复上下文；它写清了"已经做完什么、怎么验证、还剩什么、别踩哪些坑"。
 
@@ -15,7 +15,8 @@
 - 真实本地向量链路 **11/11**；故事线端到端走查 **15/15**（`docs/STORYLINE-E2E.md`）
 - 测试：单元 **195** / 数据库集成 **58** / Qt **37**，全绿；`ruff`、`ruff format`、`mypy`（strict，103 个源文件）全绿
 - 迁移到 `0013_storyline_context`（head），`alembic check` 无漂移
-- 工作区干净（提交 19 个，最新以 `git log --oneline` 为准）
+- **Electron 客户端**（第三轮）：E0 工程基线 + E2 正文/修订闭环完成；Qt 仍是默认入口（回退）
+- 工作区干净（提交数最新以 `git log --oneline` 为准）
 
 ---
 
@@ -121,6 +122,22 @@ cd /d D:\文墨\wenmo
 | 模型首次加载 | 约 15s（进程内缓存） | 实测 |
 
 ---
+
+### 3.6 Electron 前端迁移（第三轮，`docs/ELECTRON-MIGRATION.md` / `ELECTRON-MATRIX.md`）
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| E0 工程与接口基线 | `electron/` 拆成主进程 / preload / React 渲染层 / shared；**动作白名单 IPC**（18 个动作，UUID+参数+发送方校验）；CSP `connect-src 'none'`；假后端 + 真实 API 契约夹具；Tiptap 3.35（弃用写法换官方 `UndoRedo`） | `--phase e0` 6/6 |
+| E2 正文与修订 | Tiptap 纯文本持久化；UTF-16 **双向**选区映射（代理对吸附）；修订历史/差异/恢复；候选预览-确认-拒绝；未保存三选一守卫（切章/切作品/关窗）；冲突保留草稿 | `--phase e2` 4/4（数据模式自检在受限沙箱记"待验"，完整权限实测 11 项全 ok） |
+
+**运行 Electron 的三条环境事实**（本机）：
+
+1. 沙箱不允许创建 mojo 命名管道 → Electron 启动即 `FATAL: platform_channel`；`node electron/scripts/smoke.mjs` 会识别并退出码 2（待验）。需要完整权限时再跑。
+2. npm 的缓存必须落到仓库内（`set npm_config_cache=<repo>\electron\.npm-cache`），否则写 AppData 被拒；`npm install` 的 lifecycle 脚本也因"带管道的 spawn"失败 → 用 `npm ci --ignore-scripts`。
+3. `node --test` 默认每文件起子进程并捕获输出（被沙箱拒）→ 已改用 `--test-isolation=none`。
+
+**契约的真值在后端**：`electron/scripts/verify-api-contract.py` 用真实 FastAPI 生成 `electron/tests/fixtures/api-contract.json`，Electron 侧 `contract.test.ts` 据此对账"动作表 → 路由 → 响应字段"，
+后端改路径/字段会先在 Electron 侧报红。UTF-16 口径另有 1296 条夹具（由后端 `utf16_slice` 生成）。
 
 ## 4. 代码地图（`src/wenmo/`）
 
@@ -278,6 +295,9 @@ testing/   fake_model（仅测试用假模型）
 | 真流式输出 | 目前一次 `text.delta`；契约已按多次设计，前端无需改 |
 | 批量确认资产 | 界面仍逐条确认 |
 | 归档/故事线 | 桌面端一次只勾当前会话的消息（服务端已支持跨会话）；一个运行至多一条显式线 + 目标章关联线 |
+| Electron 手测项 | 中文 IME 组词、长篇滚动、高 DPI、双屏拔插；需真机（见 `electron/README.md`） |
+| **W4 集成用例在共享开发库上会串味** | `pytest tests/integration` 全量跑时，`test_w4_local_embedding::test_reindex_*` / `test_w4_references::test_upload_ingest_and_dedupe` 偶发失败（单文件跑全绿）：库里的历史 `documents`（用户级按内容哈希去重，不随项目删除而清）与残留 `jobs` 让"去重 / 重建索引"走到非预期分支。已给测试资料加"本轮唯一尾巴"（`support.unique_note`）缓解一类；彻底修法是把集成用例切到独立验收库或在用例间清 `documents`/`jobs`（待办） |
+| Electron 后续阶段 | E3 Agent 会话/SSE、E1 面板布局、E4 资料/记忆/故事线、E5 打包与默认入口切换 |
 | `run_events` 归档 | 长期运行会堆积 |
 | push + CI | 仓库未 push，CI 首轮结果未出现 |
 | 依赖锁定 | `pyproject` 有声明，但 `uv.lock` 未生成（离线环境装的） |
@@ -325,6 +345,8 @@ testing/   fake_model（仅测试用假模型）
 | `小说记忆与故事线归档-实施方案.md` | 故事线与归档的需求方案（M1–M5，**已实现**） |
 | `STORYLINE.md` | **故事线域实现说明**：数据模型、两类时间、归档流程、时点过滤、结案、接口、限制 |
 | `STORYLINE-E2E.md` | 故事线端到端走查报告（15 步 + 误归类/缺失/冲突实测记录） |
+| `ELECTRON-MIGRATION.md` | **Electron 迁移任务清单**（E0–E5；E0/E2 已完成并勾选） |
+| `ELECTRON-MATRIX.md` | Electron 功能矩阵（Qt 现状 / Electron 现状 / 阶段） |
 | `SETUP.md` | 安装、配置、启动、模型安装、两个启动坑 |
 | `ARCHITECTURE.md` | 分层、数据模型、一次改稿链路、模块来源标注（§2.1）、记忆域/资料域 |
 | `CONTRACTS.md` | 错误码、事件、SSE、幂等、目标冻结、UTF-16、向量一致性、资料域接口 |
@@ -335,6 +357,10 @@ testing/   fake_model（仅测试用假模型）
 | `WALKTHROUGH-REPORT.md` | 桌面走查记录：13 项自动数据 + 10 项真机勾选清单 |
 | `E2E-REPORT.md` | 端到端走查报告（22 步 + 结束时数据状态） |
 | `RELEASE.md` | 发布说明：安装、备份、模型配置、验收报告、真机清单 |
+
+`electron/`（第三轮新增）：`src/main`（窗口/安全/IPC/后端客户端）· `src/preload`（只暴露 `call(action)`）·
+`src/renderer`（React + Tiptap + 修订/候选对话框）· `src/shared`（动作表、UTF-16、纯文本映射、错误码）·
+`tests/`（node --test：59 例）· `dev/fake-server.mjs`（假后端）· `scripts/`（smoke / 契约夹具）
 
 其它有用文件：`README.md`（快速开始）、`start-api.cmd` / `start-desktop.cmd`、`.env.example`、`docs/screenshots/`（4 张界面图）。
 

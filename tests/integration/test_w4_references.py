@@ -17,7 +17,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from tests.integration.support import make_chapter, make_project
+from tests.integration.support import make_chapter, make_project, unique_note
 from wenmo.references import documents as document_service
 from wenmo.references import embedding
 from wenmo.storage.models.references import Document
@@ -28,9 +28,10 @@ NOTE_MD = (
     "沈砚在雨夜带着断剑来找顾青。雨声压住了两人的对话。\n\n"
     "断剑的来历与北境那场败仗有关，剑身上刻着一个「砚」字。\n\n"
     "顾青在灯下看了很久，最后只说了一句：这不是你的剑。\n"
-).encode()
+)
+NOTE_MD = unique_note(NOTE_MD).encode()
 
-OTHER_MD = ("# 无关资料\n\n股票基金的收益率与市场流动性相关，本段与小说写作无关。\n").encode()
+OTHER_MD = unique_note("# 无关资料\n\n股票基金的收益率与市场流动性相关，本段与小说写作无关。\n").encode()
 
 
 def upload(client: TestClient, project_id: str, filename: str, data: bytes) -> dict[str, Any]:

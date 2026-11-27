@@ -17,14 +17,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from tests.integration.support import make_chapter, make_project
+from tests.integration.support import make_chapter, make_project, unique_note
 from wenmo.core.config import Settings
 from wenmo.references import documents as document_service
 from wenmo.references import embedding
 from wenmo.storage.models.references import Chunk, Document
 from wenmo.storage.session import SessionLocal
 
-NOTE = ("# 设定\n\n沈砚在雨夜带着断剑来找顾青。\n\n断剑的来历与北境那场败仗有关。\n").encode()
+NOTE = unique_note("# 设定\n\n沈砚在雨夜带着断剑来找顾青。\n\n断剑的来历与北境那场败仗有关。\n").encode()
 
 
 def upload(client: TestClient, project_id: str, filename: str = "note.md", data: bytes = NOTE) -> dict[str, Any]:

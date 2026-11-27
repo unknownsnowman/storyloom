@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from fastapi.testclient import TestClient
+
+# 集成用例跑在**同一个开发库**上：`documents` 按内容哈希去重（用户级，不随项目删除而清），
+# 所以固定不变的测试资料会跨轮命中上一轮的文档（状态/向量模型可能已过期），
+# 表现为"单跑绿、全量跑红"。给资料内容加一个本轮唯一的尾巴，既保持轮内一致（去重用例照旧），
+# 又不会与历史数据相撞。
+RUN_TAG = uuid.uuid4().hex[:10]
+
+
+def unique_note(text: str) -> str:
+    """给测试资料加本轮唯一标记（同一轮内多次调用得到相同文本）。"""
+    return f"{text}\n\n(run: {RUN_TAG})\n"
 
 
 def make_project(client: TestClient, created_projects: list[str], title: str = "测试作品") -> dict[str, Any]:

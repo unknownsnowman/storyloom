@@ -96,14 +96,18 @@ def main() -> int:
         # ---- 读：健康、作品、目录、章节
         record("healthz", "GET", client.get("/healthz"), path_template="/healthz")
         record("projects.list", "GET", client.get("/api/projects"), path_template="/api/projects")
-        record("projects.get", "GET", client.get(f"/api/projects/{project_id}"), path_template="/api/projects/{projectId}")
+        record(
+            "projects.get", "GET", client.get(f"/api/projects/{project_id}"), path_template="/api/projects/{projectId}"
+        )
         record(
             "projects.tree",
             "GET",
             client.get(f"/api/projects/{project_id}/tree"),
             path_template="/api/projects/{projectId}/tree",
         )
-        record("chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}")
+        record(
+            "chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}"
+        )
 
         # ---- 写：正文（首次写入 → 冲突 → 再写）
         first_save = client.put(
@@ -273,7 +277,11 @@ def main() -> int:
         current = client.get(f"/api/chapters/{chapter_id}").json()
         fresh = client.post(
             f"/api/chapters/{chapter_id}/candidates",
-            json={"base_revision": current["current_revision"], "content": "整章替换的候选正文。\n", "title": "整章候选"},
+            json={
+                "base_revision": current["current_revision"],
+                "content": "整章替换的候选正文。\n",
+                "title": "整章候选",
+            },
         )
         if fresh.status_code == 201:
             applied = client.post(f"/api/candidates/{fresh.json()['id']}/apply", json={})
@@ -305,7 +313,9 @@ def main() -> int:
             request_body={"title": "…", "volume_id": "…"},
             expected_status=201,
         )
-        record("chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}")
+        record(
+            "chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}"
+        )
 
         # 清理
         with SessionLocal() as db:
@@ -315,9 +325,11 @@ def main() -> int:
     fixture = {
         "generated_by": "electron/scripts/verify-api-contract.py",
         "note": "由真实 FastAPI 应用生成；Electron 侧用它对齐动作表与响应字段",
-        "ids": {"projectId": "11111111-1111-4111-8111-111111111111",
-                "volumeId": "33333333-3333-4333-8333-333333333333",
-                "chapterId": "22222222-2222-4222-8222-222222222222"},
+        "ids": {
+            "projectId": "11111111-1111-4111-8111-111111111111",
+            "volumeId": "33333333-3333-4333-8333-333333333333",
+            "chapterId": "22222222-2222-4222-8222-222222222222",
+        },
         "calls": calls,
         "problems": problems,
     }
