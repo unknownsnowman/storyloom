@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from wenmo.api.routes import agent, jobs, memory, references, settings, writing
+from wenmo.api.routes import agent, jobs, memory, references, settings, storyline, writing
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(writing.router)
@@ -16,6 +16,7 @@ api_router.include_router(settings.router)
 api_router.include_router(agent.router)
 api_router.include_router(memory.router)
 api_router.include_router(references.router)
+api_router.include_router(storyline.router)
 api_router.include_router(jobs.router)
 
 __all__ = ["api_router"]

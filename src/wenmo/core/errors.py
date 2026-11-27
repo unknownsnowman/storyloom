@@ -227,9 +227,88 @@ def local_only_policy(*, tool: str) -> ApiError:
     )
 
 
+# ---------------------------------------------------------------- 故事线域（M1–M2）
+
+
+def storyline_not_found(storyline_id: object) -> ApiError:
+    """故事线不存在**或不属于这个作品**：两种情况对外都是 404（不泄露别的作品有没有）。"""
+    return ApiError(404, "STORYLINE_NOT_FOUND", "故事线不存在（或不属于这个作品）", context={"id": str(storyline_id)})
+
+
+def storyline_title_taken(*, title: str, project_id: object) -> ApiError:
+    return ApiError(
+        409,
+        "STORYLINE_TITLE_TAKEN",
+        f"这个作品里已经有叫「{title}」的故事线；同一作品内标题需唯一",
+        context={"title": title, "project_id": str(project_id)},
+    )
+
+
+def storyline_chapter_mismatch(*, chapter_id: object, reason: str) -> ApiError:
+    """要关联的章不属于这条线所属的作品（跨作品串联必须拦住）。"""
+    return ApiError(
+        422,
+        "STORYLINE_CHAPTER_MISMATCH",
+        f"这一章不能关联到该故事线：{reason}",
+        context={"chapter_id": str(chapter_id), "reason": reason},
+    )
+
+
+def storyline_not_found_version(*, storyline_id: object, version: int) -> ApiError:
+    return ApiError(
+        404,
+        "SNAPSHOT_NOT_FOUND",
+        f"这条故事线没有第 {version} 版快照",
+        context={"storyline_id": str(storyline_id), "version": version},
+    )
+
+
+def storyline_closed(*, storyline_id: object, version: int | None) -> ApiError:
+    """已结案的故事线不再接受自动归档（作者仍可查阅或手动重新开启）。"""
+    return ApiError(
+        409,
+        "STORYLINE_CLOSED",
+        "这条故事线已结案，不再接收归档；要续写请先「重新开启」",
+        context={"storyline_id": str(storyline_id), "closed_version": version},
+    )
+
+
+def snapshot_stale(*, base_version: int, current_version: int) -> ApiError:
+    """并发归档：候选基于的快照已被别人推进 —— 绝不覆盖，重新基于最新版对比。"""
+    return ApiError(
+        409,
+        "SNAPSHOT_STALE",
+        (
+            f"这次候选基于第 {base_version} 版快照，现在是第 {current_version} 版；"
+            "未写入任何内容，请重新生成候选或重做差异对比"
+        ),
+        context={"base_version": base_version, "current_version": current_version},
+    )
+
+
+def archive_batch_not_found(batch_id: object) -> ApiError:
+    return ApiError(404, "ARCHIVE_BATCH_NOT_FOUND", "归档批次不存在", context={"id": str(batch_id)})
+
+
+def archive_batch_not_reviewable(*, status: str) -> ApiError:
+    return ApiError(
+        409,
+        "ARCHIVE_BATCH_NOT_REVIEWABLE",
+        f"这个归档批次当前状态是 {status}，不在待审核状态",
+        context={"status": status},
+    )
+
+
+def archive_source_invalid(*, reason: str, **context: object) -> ApiError:
+    return ApiError(422, "ARCHIVE_SOURCE_INVALID", f"归档来源不合法：{reason}", context=dict(context))
+
+
 __all__ = [
     "ApiError",
     "ErrorResponse",
+    "archive_batch_not_found",
+    "archive_batch_not_reviewable",
+    "archive_source_invalid",
     "base_url_blocked",
     "base_url_invalid",
     "base_url_unresolved",
@@ -247,7 +326,13 @@ __all__ = [
     "run_not_active",
     "selection_invalid",
     "session_busy",
+    "snapshot_stale",
     "stale_revision",
+    "storyline_chapter_mismatch",
+    "storyline_closed",
+    "storyline_not_found",
+    "storyline_not_found_version",
+    "storyline_title_taken",
     "volume_not_found",
     "write_target_required",
 ]

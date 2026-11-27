@@ -6,6 +6,7 @@
 - `agent`：会话 / 消息 / 运行 / 工具调用
 - `runtime`：运行事件日志（重连与核对）
 - `jobs`：后台任务
+- `storyline`：故事线 / 章关联 / 归档批次 / 不可变快照（M1）
 """
 
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
@@ -31,13 +32,34 @@ from wenmo.storage.models.references import (
     LibraryStats,
 )
 from wenmo.storage.models.runtime import RunEvent
+from wenmo.storage.models.storyline import (
+    ARCHIVE_STATUSES,
+    SECTION_LABELS,
+    SNAPSHOT_SECTIONS,
+    ArchiveBatch,
+    ArchiveSource,
+    ArchiveSourceKind,
+    ArchiveStatus,
+    SnapshotSection,
+    Storyline,
+    StorylineChapter,
+    StorylineSnapshot,
+    StorylineStatus,
+)
 from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
 
 __all__ = [
+    "ARCHIVE_STATUSES",
     "ASSET_KINDS",
+    "SECTION_LABELS",
+    "SNAPSHOT_SECTIONS",
     "AgentMessage",
     "AgentRun",
     "AgentSession",
+    "ArchiveBatch",
+    "ArchiveSource",
+    "ArchiveSourceKind",
+    "ArchiveStatus",
     "Asset",
     "AssetEvidence",
     "AssetKind",
@@ -61,6 +83,11 @@ __all__ = [
     "LibraryStats",
     "Project",
     "RunEvent",
+    "SnapshotSection",
+    "Storyline",
+    "StorylineChapter",
+    "StorylineSnapshot",
+    "StorylineStatus",
     "ToolCall",
     "UserCredential",
     "UserModel",
