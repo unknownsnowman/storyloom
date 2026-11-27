@@ -50,8 +50,11 @@ class Settings(BaseSettings):
     jobs_autostart: bool = True
 
     # --- 向量化（W4 资料库）---
-    # openai = 任意 OpenAI 兼容 /embeddings 端点；local = sentence-transformers；fake = 仅测试
-    embedding_backend: str = "openai"
+    # 默认走**本地**：资料原文与查询都不出机器（NEXT-WORK §2）。
+    #   local  = sentence-transformers + bge-small-zh-v1.5（512 维）
+    #   openai = OpenAI 兼容 /embeddings 端点（本地 vLLM/Ollama 也可，但配套"仅本地"策略时会拦远程）
+    #   fake   = 仅测试用的确定性替身
+    embedding_backend: str = "local"
     embedding_model: str = "bge-small-zh-v1.5"
     embedding_base_url: str = ""
     embedding_api_key: str = ""
@@ -62,6 +65,17 @@ class Settings(BaseSettings):
 
     database_url: str = Field(..., min_length=1)
     secret_encryption_key: str = Field(..., min_length=1)
+
+    @field_validator("embedding_backend")
+    @classmethod
+    def _check_embedding_backend(cls, value: str) -> str:
+        # 空串按默认处理：环境变量写成 `EMBEDDING_BACKEND=` 时不该静默变成远程端点
+        text = (value or "").strip().lower()
+        if not text:
+            return "local"
+        if text not in {"local", "openai", "fake"}:
+            raise ValueError("EMBEDDING_BACKEND 只能是 local / openai / fake")
+        return text
 
     @field_validator("database_url")
     @classmethod

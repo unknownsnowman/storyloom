@@ -966,6 +966,7 @@ class ReaderPanel(QWidget):
     document_delete_requested = Signal(str)
     citation_requested = Signal(str, str, int, int)  # document_id, chunk_id, start, end
     refresh_requested = Signal()
+    reindex_requested = Signal(str)  # document_id：重建索引（换过模型/索引损坏时）
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -986,6 +987,10 @@ class ReaderPanel(QWidget):
         header.addWidget(refresh_button)
         layout.addLayout(header)
 
+        self.model_label = QLabel(presentation.embedding_status_text(None))
+        self.model_label.setObjectName("metaText")
+        layout.addWidget(_soften_width(self.model_label))
+
         search_row = QHBoxLayout()
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("在资料里检索，例如：断剑 北境")
@@ -997,9 +1002,22 @@ class ReaderPanel(QWidget):
         layout.addLayout(search_row)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        documents_host = QWidget()
+        documents_layout = QVBoxLayout(documents_host)
+        documents_layout.setContentsMargins(0, 0, 0, 0)
         self.documents = QListWidget()
         self.documents.itemDoubleClicked.connect(self._open_document)
-        splitter.addWidget(self.documents)
+        self.documents.itemSelectionChanged.connect(self._update_reindex_button)
+        documents_layout.addWidget(self.documents, 1)
+        doc_actions = QHBoxLayout()
+        self.reindex_button = QPushButton("重建索引")
+        self.reindex_button.setEnabled(False)
+        self.reindex_button.setToolTip("换过向量模型、或索引损坏时用：重新解析分块并向量化")
+        self.reindex_button.clicked.connect(self._emit_reindex)
+        doc_actions.addStretch(1)
+        doc_actions.addWidget(self.reindex_button)
+        documents_layout.addLayout(doc_actions)
+        splitter.addWidget(documents_host)
 
         self.hits = QListWidget()
         self.hits.itemDoubleClicked.connect(self._open_hit)
@@ -1022,6 +1040,20 @@ class ReaderPanel(QWidget):
             f"{stats.get('documents', 0)} 篇 · {stats.get('chunks', 0)} 块 · "
             f"上限 {quota.get('max_documents', '?')} 篇 / {int(quota.get('max_bytes', 0)) // (1024**3)} GB"
         )
+
+    def set_embedding_status(self, status: dict[str, Any]) -> None:
+        self.model_label.setText(presentation.embedding_status_text(status))
+        hint = presentation.embedding_hint(status)
+        self.model_label.setToolTip(hint or "资料原文与查询都只在本机处理")
+        if hint:
+            self.model_label.setObjectName("warningText")
+        else:
+            self.model_label.setObjectName("metaText")
+        style = self.model_label.style()
+        style.unpolish(self.model_label)
+        style.polish(self.model_label)
+        if hint:
+            self.status_label.setText(hint)
 
     def set_documents(self, documents: list[dict[str, Any]]) -> None:
         self._documents_payload = list(documents)
@@ -1086,6 +1118,22 @@ class ReaderPanel(QWidget):
         document = item.data(Qt.ItemDataRole.UserRole)
         if isinstance(document, dict):
             self.document_open_requested.emit(str(document.get("id")), 0, 0)
+
+    def _update_reindex_button(self) -> None:
+        document = self.current_document()
+        self.reindex_button.setEnabled(document is not None)
+
+    def current_document(self) -> dict[str, Any] | None:
+        item = self.documents.currentItem()
+        if item is None:
+            return None
+        payload = item.data(Qt.ItemDataRole.UserRole)
+        return payload if isinstance(payload, dict) else None
+
+    def _emit_reindex(self) -> None:
+        document = self.current_document()
+        if document is not None:
+            self.reindex_requested.emit(str(document.get("id")))
 
     def current_hit(self) -> dict[str, Any] | None:
         item = self.hits.currentItem()

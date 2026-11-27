@@ -22,6 +22,7 @@ class DocumentOut(BaseModel):
     char_count: int = 0
     chunk_count: int = 0
     text_version: int = 0
+    embedding_model: str = ""
     created_at: str
     deleted_at: str | None = None
     restore_until: str | None = None
@@ -45,6 +46,18 @@ class LibraryOut(BaseModel):
     quota: dict[str, Any]
     chunks_ratio: float
     bytes_ratio: float
+
+
+class EmbeddingStatusOut(BaseModel):
+    """当前向量化配置：界面据此显示"本地/远程、可用/不可用、怎么修"。"""
+
+    backend: str
+    model: str
+    signature: str
+    dim: int
+    local_only: bool
+    available: bool
+    hint: str = ""
 
 
 class SearchHitOut(BaseModel):

@@ -20,6 +20,7 @@ from wenmo.api.schemas.references import (
     CitationVerifyOut,
     DeleteReceiptOut,
     DocumentOut,
+    EmbeddingStatusOut,
     LibraryOut,
     SearchOut,
     UploadOut,
@@ -27,6 +28,7 @@ from wenmo.api.schemas.references import (
 )
 from wenmo.core.errors import ApiError, not_found
 from wenmo.references import documents as document_service
+from wenmo.references import embedding as embedding_service
 from wenmo.references import reader as reader_service
 from wenmo.references import search as search_service
 from wenmo.storage.models.references import Document, LibraryDocument
@@ -55,6 +57,7 @@ def document_out(document: Document, *, link: LibraryDocument | None = None, ded
         error=document.error,
         char_count=document.char_count,
         chunk_count=document.chunk_count,
+        embedding_model=document.embedding_model,
         text_version=document.text_version,
         created_at=document.created_at.isoformat(),
         deleted_at=document.deleted_at.isoformat() if document.deleted_at else None,
@@ -168,6 +171,24 @@ def unlink_document(project_id: str, document_id: str, session: SessionDep) -> D
     document = session.scalars(select(Document).where(Document.id == link.document_id)).first()
     assert document is not None
     return document_out(document)
+
+
+@router.get("/settings/embedding", response_model=EmbeddingStatusOut)
+def embedding_status() -> EmbeddingStatusOut:
+    """向量化配置与可用性（资料库面板用它显示"本地模型是否就绪"）。"""
+    return EmbeddingStatusOut(**embedding_service.status().to_dict())
+
+
+@router.post("/projects/{project_id}/documents/{document_id}/reindex", response_model=UploadOut)
+def reindex_document(project_id: str, document_id: str, session: SessionDep) -> UploadOut:
+    """重建索引：换过向量模型、或索引损坏时用。"""
+    project_uuid = _uuid(project_id, kind="作品")
+    job_id, created = document_service.reindex_document(
+        session, project_id=project_uuid, document_id=_uuid(document_id, kind="文档")
+    )
+    document = session.scalars(select(Document).where(Document.id == _uuid(document_id, kind="文档"))).first()
+    assert document is not None
+    return UploadOut(document=document_out(document), job_id=job_id, job_created=created)
 
 
 @router.get("/projects/{project_id}/search", response_model=SearchOut)

@@ -24,9 +24,11 @@ from typing import Any
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.orm import Session
 
+from wenmo.core.errors import local_only_policy
 from wenmo.core.text import content_hash
 from wenmo.references import embedding
 from wenmo.storage.models.references import Chunk, Document, DocumentStatus, Library, LibraryDocument
+from wenmo.storage.models.writing import Project
 from wenmo.storage.vector import format_vector
 
 RRF_K = 60
@@ -94,6 +96,12 @@ def search(
     text = (query or "").strip()
     if not text:
         return SearchResult(hits=[], mode="empty")
+    # 「仅本地」作品：查询文本也不许发到远程端点。
+    # 放在"库不存在就早退"之前——拦的是"能不能发出去"，跟库里有没有资料无关。
+    local_only = session.scalars(select(Project.local_only).where(Project.id == project_id)).first()
+    if local_only and embedding.sends_data_offsite():
+        raise local_only_policy(tool="embedding_search")
+
     library = session.scalars(select(Library).where(Library.project_id == project_id)).first()
     if library is None:
         return SearchResult(hits=[], mode="empty")
@@ -109,6 +117,38 @@ def search(
             Document.status == DocumentStatus.ready,
         )
     )
+
+    # 索引一致性：库里向量的生成模型必须与当前模型一致，否则向量空间不可比
+    expected_signature = embedding.model_signature()
+    stale_models = sorted(
+        {
+            str(model or "")
+            for model in session.scalars(
+                select(Chunk.embedding_model)
+                .join(Document, Document.id == Chunk.document_id)
+                .join(LibraryDocument, LibraryDocument.document_id == Document.id)
+                .where(
+                    LibraryDocument.library_id == library.id,
+                    LibraryDocument.removed_at.is_(None),
+                    Document.deleted_at.is_(None),
+                    Document.status == DocumentStatus.ready,
+                    Chunk.embedding.is_not(None),
+                )
+                .distinct()
+            ).all()
+            if str(model or "") != expected_signature
+        }
+    )
+    if stale_models:
+        shown = "、".join(model or "（未知模型，迁移前的数据）" for model in stale_models)
+        return SearchResult(
+            hits=[],
+            mode="model_mismatch",
+            degraded_reason=(
+                f"资料索引由「{shown}」生成，当前向量模型是「{expected_signature}」；"
+                "两者不可比，请在资料库里对相关文档「重建索引」后再检索"
+            ),
+        )
 
     vector_hits: dict[uuid.UUID, tuple[int, Chunk, Document]] = {}
     mode = "vector_lexical"

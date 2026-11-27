@@ -130,3 +130,53 @@ def test_reader_window_emits_next_offset(qt_app) -> None:
     window.next_button.click()
     assert offsets == [400]
     window.deleteLater()
+
+
+def test_library_panel_shows_embedding_status(qt_app) -> None:
+    panel = ReaderPanel()
+    panel.set_embedding_status(
+        {
+            "backend": "local",
+            "model": "bge-small-zh-v1.5",
+            "signature": "local:bge-small-zh-v1.5",
+            "dim": 512,
+            "local_only": True,
+            "available": True,
+            "hint": "",
+        }
+    )
+    assert "local/bge-small-zh-v1.5" in panel.model_label.text()
+    assert "就绪" in panel.model_label.text()
+    assert "仅本地" in panel.model_label.text()
+    panel.deleteLater()
+
+
+def test_library_panel_warns_when_model_unavailable(qt_app) -> None:
+    panel = ReaderPanel()
+    panel.set_embedding_status(
+        {
+            "backend": "local",
+            "model": "bge-small-zh-v1.5",
+            "signature": "local:bge-small-zh-v1.5",
+            "dim": 512,
+            "local_only": True,
+            "available": False,
+            "hint": "本地向量化需要 sentence-transformers + bge-small-zh-v1.5",
+        }
+    )
+    assert "不可用" in panel.model_label.text()
+    assert "sentence-transformers" in panel.status_label.text()
+    panel.deleteLater()
+
+
+def test_reindex_button_needs_selected_document(qt_app) -> None:
+    panel = ReaderPanel()
+    seen: list[str] = []
+    panel.reindex_requested.connect(seen.append)
+    panel.set_documents([{"id": "doc-1", "filename": "a.md", "status": "ready", "stage_note": "", "chunk_count": 2}])
+    assert panel.reindex_button.isEnabled() is False
+    panel.documents.setCurrentRow(0)
+    assert panel.reindex_button.isEnabled() is True
+    panel.reindex_button.click()
+    assert seen == ["doc-1"]
+    panel.deleteLater()

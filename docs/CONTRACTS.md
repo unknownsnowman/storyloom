@@ -141,6 +141,19 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 | GET | `/api/citations/{id}/verify` | 核对引用：`ok` / `reason ∈ ok / source_withdrawn / excerpt_changed / document_missing` |
 | GET | `/api/projects/{id}/citations` | 该作品的引用清单 |
 
+向量化相关：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/settings/embedding` | 后端 / 模型 / 签名 / 是否仅本地 / 是否可用 / 修复提示 |
+| POST | `/api/projects/{id}/documents/{id}/reindex` | 重建索引（换模型或索引损坏时），返回 job |
+
+- 检索响应的 `mode` 可能是 `model_mismatch`：库里的向量由别的模型生成，
+  此时**不返回结果**，`degraded_reason` 直接写"请重建索引"（返回不可比的余弦才是骗人）
+- 文档行与分块行都记 `embedding_model`（如 `local:bge-small-zh-v1.5`），换模型后可据此判断
+- 作品「仅本地模型」+ 远程向量端点：上传 / 重建 / 检索一律 `409 LOCAL_ONLY_POLICY`，
+  在**发出请求之前**拦下（私网/环回端点不算外发，本地 Ollama 可用）
+
 上传为什么不是 multipart：本机离线装不了 `python-multipart`；原始 body 一样能流式读
 （`request.stream()` 分块读、超 50 MB 立刻 413），桌面端也更好发。
 

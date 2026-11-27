@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from wenmo.core.config import settings
 from wenmo.core.enums import LOCAL_USER_ID
-from wenmo.core.errors import ApiError, not_found
+from wenmo.core.errors import ApiError, local_only_policy, not_found
 from wenmo.core.text import utf16_len
 from wenmo.references import chunking, embedding, parsers
 from wenmo.storage.models.references import (
@@ -51,6 +51,37 @@ class UploadResult:
     deduped: bool
     job_id: str | None
     job_created: bool = False
+
+
+def document_projects(session: Session, document_id: uuid.UUID) -> list[uuid.UUID]:
+    """这份文档被哪些作品的库共享（用于在共享场景下判断"仅本地"策略）。"""
+    rows = session.execute(
+        select(Library.project_id)
+        .join(LibraryDocument, LibraryDocument.library_id == Library.id)
+        .where(LibraryDocument.document_id == document_id, LibraryDocument.removed_at.is_(None))
+    ).all()
+    return [row[0] for row in rows]
+
+
+def enforce_local_only_embedding(
+    session: Session,
+    *,
+    project_id: uuid.UUID | None = None,
+    document_id: uuid.UUID | None = None,
+) -> None:
+    """「仅本地」策略：会外发的向量化在**发出请求之前**拦下（入库、重试、查询都要过这一关）。"""
+    if not embedding.sends_data_offsite():
+        return
+    from wenmo.storage.models.writing import Project
+
+    project_ids = [project_id] if project_id is not None else []
+    if not project_ids and document_id is not None:
+        project_ids = document_projects(session, document_id)
+    if not project_ids:
+        return
+    flags = session.scalars(select(Project.local_only).where(Project.id.in_(project_ids))).all()
+    if any(flags):
+        raise local_only_policy(tool="embedding")
 
 
 def ensure_library(session: Session, project_id: uuid.UUID) -> Library:
@@ -128,6 +159,7 @@ def upload_document(
             job_id, created = _enqueue_ingest(session, existing)
         return UploadResult(document=existing, link=link, deduped=True, job_id=job_id, job_created=created)
 
+    enforce_local_only_embedding(session, project_id=project_id)
     _check_quota(session, library, incoming_bytes=len(data))
     document = Document(
         user_id=user_id,
@@ -142,7 +174,7 @@ def upload_document(
     session.commit()
     session.refresh(document)
     upload_path(document).write_bytes(data)
-    job_id, created = _enqueue_ingest(session, document)
+    job_id, created = _enqueue_ingest(session, document, project_id=project_id)
     return UploadResult(document=document, link=link, deduped=False, job_id=job_id, job_created=created)
 
 
@@ -205,18 +237,30 @@ def upload_path_for(document_id: uuid.UUID) -> Path:
     return base / f"{document_id}.bin"
 
 
-def _enqueue_ingest(session: Session, document: Document) -> tuple[str, bool]:
+def _enqueue_ingest(
+    session: Session,
+    document: Document,
+    *,
+    project_id: uuid.UUID | None = None,
+    reindex: bool = False,
+) -> tuple[str, bool]:
     from wenmo.jobs import scheduler
     from wenmo.storage.models.jobs import JobKind
 
     path = upload_path(document)
+    key = f"doc:{document.id}" if not reindex else f"doc:{document.id}:reindex:{uuid.uuid4().hex[:8]}"
     job = scheduler.enqueue(
         session,
         kind=JobKind.ingest_document,
-        idempotency_key=f"doc:{document.id}",
+        idempotency_key=key,
+        project_id=project_id,
         target_type="document",
         target_id=str(document.id),
-        payload={"document_id": str(document.id), "path": str(path)},
+        payload={
+            "document_id": str(document.id),
+            "path": str(path),
+            **({"project_id": str(project_id)} if project_id else {}),
+        },
     )
     return str(job.job.id), job.created
 
@@ -356,6 +400,7 @@ def ingest_document(
     document_id: uuid.UUID,
     data: bytes | None = None,
     path: str | None = None,
+    project_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     """解析 → 分块 → 向量化。
 
@@ -367,6 +412,8 @@ def ingest_document(
     ).scalar_one_or_none()
     if document is None:
         raise ValueError(f"文档不存在：{document_id}")
+    # 「仅本地」策略：远程向量化在发出请求前拦下（入库与重试都走这里）
+    enforce_local_only_embedding(session, project_id=project_id, document_id=document.id)
     if data is None and path:
         candidate = Path(path)
         if candidate.exists():
@@ -422,6 +469,7 @@ def ingest_document(
     document.chunk_count = len(rows)
     session.commit()
 
+    signature = embedding.model_signature()
     embedded = 0
     try:
         for offset in range(0, len(rows), EMBED_BATCH):
@@ -429,6 +477,7 @@ def ingest_document(
             result = embedding.embed_texts([row.text for row in batch])
             for row, vector in zip(batch, result.vectors, strict=True):
                 row.embedding = vector
+                row.embedding_model = signature
             session.flush()
             embedded += len(batch)
             document.stage_note = f"向量化中（{embedded}/{len(rows)}）"
@@ -445,6 +494,7 @@ def ingest_document(
     document.status = DocumentStatus.ready
     document.stage_note = "就绪"
     document.error = ""
+    document.embedding_model = signature
     session.commit()
 
     # 收尾自检：确认状态真的落定、向量真的写进去了。
@@ -469,16 +519,28 @@ def _fail(session: Session, document: Document, message: str) -> None:
     session.commit()
 
 
+def reindex_document(session: Session, *, project_id: uuid.UUID, document_id: uuid.UUID) -> tuple[str, bool]:
+    """重建索引：重新解析/分块/向量化（换模型或索引损坏时用）。"""
+    document = document_in_library(session, project_id=project_id, document_id=document_id)
+    enforce_local_only_embedding(session, project_id=project_id)
+    document.status = DocumentStatus.uploaded
+    document.stage_note = "等待重建"
+    session.commit()
+    return _enqueue_ingest(session, document, project_id=project_id, reindex=True)
+
+
 def handle_ingest_job(session: Session, job: Any) -> dict[str, Any]:
     """`jobs` 里 `ingest_document` 的 handler。"""
     payload = job.payload or {}
     document_id = payload.get("document_id") or job.target_id
     if not document_id:
         raise ValueError("入库任务缺少 document_id")
+    project_id = payload.get("project_id")
     return ingest_document(
         session,
         document_id=uuid.UUID(str(document_id)),
         path=str(payload["path"]) if payload.get("path") else None,
+        project_id=uuid.UUID(str(project_id)) if project_id else None,
     )
 
 
@@ -494,6 +556,8 @@ __all__ = [
     "UploadResult",
     "content_hash_bytes",
     "document_in_library",
+    "document_projects",
+    "enforce_local_only_embedding",
     "ensure_library",
     "get_library",
     "handle_cleanup_job",
@@ -502,6 +566,7 @@ __all__ = [
     "library_documents",
     "library_stats",
     "purge_expired",
+    "reindex_document",
     "restore",
     "soft_delete",
     "unlink",

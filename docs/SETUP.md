@@ -107,6 +107,55 @@ set PYTHONPATH=src
 
 启动顺序：**先服务后桌面**。桌面端所有写操作都走 HTTP，服务是唯一写入入口。
 
+## 6.5 资料库向量模型（默认本地）
+
+资料库的默认向量后端是**本地** `bge-small-zh-v1.5`（512 维）：原文与查询都不出这台机器。
+
+### 装依赖（二选一）
+
+```cmd
+:: 有网络
+set UV_CACHE_DIR=D:\文墨\.uv-cache
+uv sync --extra embeddings
+
+:: 或者手工装进现有 venv
+.venv\Scripts\python.exe -m pip install sentence-transformers
+```
+
+### 放模型
+
+把下载好的 `bge-small-zh-v1.5` 放到一个目录（离线环境直接整目录拷过来），
+在 `.env` 里指过去：
+
+```ini
+EMBEDDING_BACKEND=local
+EMBEDDING_MODEL=bge-small-zh-v1.5
+EMBEDDING_MODEL_DIR=D:\文墨\novel-agent-infra\models\BAAI--bge-small-zh-v1.5
+```
+
+本机已有的模型目录就是上面这个（`BAAI--bge-small-zh-v1.5`，512 维）。
+
+### 验证
+
+```cmd
+:: 看当前后端与可用性（不可用会直接给"装什么/怎么切"）
+.venv\Scripts\python.exe -c "from wenmo.references.embedding import status; print(status().to_dict())"
+```
+
+期望：`{'backend': 'local', 'available': True, 'local_only': True, ...}`。
+`available: False` 时界面「资料库」顶部会显示"不可用"并把修复提示放在 tooltip 与状态行里。
+
+### 想改用远程 / 本地服务端点
+
+```ini
+EMBEDDING_BACKEND=openai
+EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1   # 本地 Ollama/vLLM 也算本地
+EMBEDDING_API_KEY=
+```
+
+指向公网端点时，作品的「仅本地模型」策略会在**发出请求前**拦下资料入库、重建与检索。
+换过模型后请对文档「重建索引」（模型不一致时检索会直接提示重建，不返回不可比的结果）。
+
 ## 7. 测试
 
 ```cmd

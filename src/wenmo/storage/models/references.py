@@ -23,6 +23,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import (
     DateTime,
     ForeignKey,
@@ -84,6 +85,8 @@ class Document(Base):
     text_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    # 整篇文档最近一次入库用的向量模型（如 local:bge-small-zh-v1.5），用于提示"该重建了"
+    embedding_model: Mapped[str] = mapped_column(String(120), nullable=False, server_default=text("''"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
@@ -126,6 +129,7 @@ class Chunk(Base):
     __table_args__ = (
         UniqueConstraint("document_id", "version", "index", name="uq_chunks_document_version_index"),
         Index("ix_chunks_document_id", "document_id"),
+        Index("ix_chunks_embedding_model", "embedding_model"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -139,6 +143,9 @@ class Chunk(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     text_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM), nullable=True)
+    # 生成这一行向量的模型标识：换模型后旧向量不可比，检索时要据此提示重建
+    # 注意：本类有名为 `text` 的字段，会遮蔽 sqlalchemy.text，所以这里用 sa.text
+    embedding_model: Mapped[str] = mapped_column(String(120), nullable=False, server_default=sa.text("''"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     document: Mapped[Document] = relationship(back_populates="chunks")

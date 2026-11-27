@@ -33,6 +33,30 @@ class EmbeddingUnavailable(Exception):
 
 
 @dataclass(frozen=True)
+class EmbeddingStatus:
+    """当前向量化配置的摘要（界面显示与"仅本地"判断都用它）。"""
+
+    backend: str
+    model: str
+    signature: str
+    dim: int
+    local_only: bool
+    available: bool
+    hint: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "backend": self.backend,
+            "model": self.model,
+            "signature": self.signature,
+            "dim": self.dim,
+            "local_only": self.local_only,
+            "available": self.available,
+            "hint": self.hint,
+        }
+
+
+@dataclass(frozen=True)
 class EmbeddingResult:
     vectors: list[list[float]]
     model: str
@@ -78,6 +102,76 @@ def embed_texts(texts: list[str], *, backend: str | None = None) -> EmbeddingRes
 
 def embed_query(text: str, *, backend: str | None = None) -> list[float]:
     return embed_texts([text], backend=backend).vectors[0]
+
+
+def model_signature(backend: str | None = None) -> str:
+    """向量模型的唯一标识，写进库里用于"这批向量是谁生的"。"""
+    chosen = _backend(backend)
+    if chosen == "fake":
+        return f"fake:bigram-{EMBEDDING_DIM}"
+    return f"{chosen}:{settings.embedding_model}"
+
+
+def sends_data_offsite(backend: str | None = None) -> bool:
+    """这个后端会不会把文本发到**本机之外**。
+
+    - local / fake：不会
+    - openai：取决于端点。指向环回/私网就不算外发（本地 vLLM/Ollama 也算"本地部署"）
+    """
+    chosen = _backend(backend)
+    if chosen in {"local", "fake"}:
+        return False
+    base_url = (settings.embedding_base_url or "").strip()
+    if not base_url:
+        return True  # 没配端点时按"会外发"处理，宁可拦住
+    return not endpoint_is_local(base_url)
+
+
+def endpoint_is_local(base_url: str) -> bool:
+    """端点是否指向本机/私网（据此判断"仅本地"策略能不能放行）。"""
+    from urllib.parse import urlparse
+
+    host = (urlparse(base_url).hostname or "").strip().lower()
+    if host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+        return True
+    if host.endswith(".local"):
+        return True
+    try:
+        import ipaddress
+
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False  # 域名：无法断定是本机，按外发处理
+    return address.is_loopback or address.is_private
+
+
+def status() -> EmbeddingStatus:
+    """当前向量化是否可用 + 不可用时給什么可执行提示（界面直接显示）。"""
+    chosen = _backend(None)
+    signature = model_signature()
+    hint = ""
+    available = True
+    if chosen == "local":
+        try:
+            _load_local_model()
+        except EmbeddingUnavailable as exc:
+            available = False
+            hint = str(exc)
+    elif chosen == "openai" and not (settings.embedding_base_url or "").strip():
+        available = False
+        hint = (
+            "没有配置 EMBEDDING_BASE_URL：要么改用本地模型（EMBEDDING_BACKEND=local 并安装 "
+            "sentence-transformers），要么填一个 OpenAI 兼容的 /embeddings 端点"
+        )
+    return EmbeddingStatus(
+        backend=chosen,
+        model=settings.embedding_model if chosen != "fake" else "fake-bigram-512",
+        signature=signature,
+        dim=EMBEDDING_DIM,
+        local_only=not sends_data_offsite(),
+        available=available,
+        hint=hint,
+    )
 
 
 def _backend(backend: str | None) -> str:
@@ -183,9 +277,14 @@ def _fake_vector(text: str) -> list[float]:
 __all__ = [
     "EMBEDDING_DIM",
     "EmbeddingResult",
+    "EmbeddingStatus",
     "EmbeddingUnavailable",
     "call_stats",
     "embed_query",
     "embed_texts",
+    "endpoint_is_local",
+    "model_signature",
     "reset_call_stats",
+    "sends_data_offsite",
+    "status",
 ]

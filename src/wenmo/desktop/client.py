@@ -314,6 +314,12 @@ class ApiClient:
 
     # ------------------------------------------------------------ 资料库（W4）
 
+    def embedding_status(self) -> dict[str, Any]:
+        return self._request("GET", "/settings/embedding")
+
+    def reindex_document(self, project_id: str, document_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/projects/{project_id}/documents/{document_id}/reindex")
+
     def library(self, project_id: str) -> dict[str, Any]:
         return self._request("GET", f"/projects/{project_id}/library")
 

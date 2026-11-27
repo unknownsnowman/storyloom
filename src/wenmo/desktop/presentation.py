@@ -241,6 +241,24 @@ def build_run_request(
     return payload
 
 
+def embedding_status_text(status: dict[str, Any] | None) -> str:
+    """资料库顶部的向量模型状态：一眼看出"本地/远程、可用/不可用"。"""
+    if not status:
+        return "向量模型：未加载"
+    backend = str(status.get("backend") or "?")
+    model = str(status.get("model") or "?")
+    scope = "仅本地" if status.get("local_only") else "可能外发"
+    health = "就绪" if status.get("available") else "不可用"
+    return f"向量模型：{backend}/{model} · {scope} · {health}"
+
+
+def embedding_hint(status: dict[str, Any] | None) -> str:
+    """不可用时给出可执行提示（界面放在 tooltip 与状态行里）。"""
+    if not status or status.get("available"):
+        return ""
+    return str(status.get("hint") or "向量模型不可用：请检查本地模型安装，或切回可用的端点")
+
+
 def layout_mode(width: int) -> str:
     """窄窗口策略：目录折叠 / 面板叠放 / 正常三栏。"""
     if width < 1080:
@@ -291,6 +309,8 @@ __all__ = [
     "clamp_ratio",
     "describe_authorization",
     "diff_summary",
+    "embedding_hint",
+    "embedding_status_text",
     "event_kind",
     "failure_text",
     "format_args",

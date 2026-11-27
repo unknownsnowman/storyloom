@@ -105,3 +105,30 @@ def test_format_args_truncates_long_content() -> None:
 def test_event_kind_maps_every_event_type() -> None:
     for event_type in ("message.start", "tool.call", "tool.result", "text.delta", "text.final", "run.finished"):
         assert presentation.event_kind(event_type) != "unknown"
+
+
+def test_embedding_status_text_shows_scope_and_health() -> None:
+    ready = presentation.embedding_status_text(
+        {"backend": "local", "model": "bge-small-zh-v1.5", "local_only": True, "available": True}
+    )
+    assert "local/bge-small-zh-v1.5" in ready
+    assert "仅本地" in ready
+    assert "就绪" in ready
+
+    broken = presentation.embedding_status_text(
+        {"backend": "local", "model": "bge-small-zh-v1.5", "local_only": True, "available": False}
+    )
+    assert "不可用" in broken
+
+
+def test_embedding_status_text_marks_remote_risk() -> None:
+    text = presentation.embedding_status_text(
+        {"backend": "openai", "model": "text-embedding-3-small", "local_only": False, "available": True}
+    )
+    assert "可能外发" in text
+
+
+def test_embedding_hint_only_when_unavailable() -> None:
+    assert presentation.embedding_hint({"available": True, "hint": "x"}) == ""
+    hint = presentation.embedding_hint({"available": False, "hint": "装 sentence-transformers"})
+    assert "sentence-transformers" in hint

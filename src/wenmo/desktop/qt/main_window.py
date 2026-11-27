@@ -1045,6 +1045,7 @@ class MainWindow(QMainWindow):
         self.reader_panel.search_requested.connect(self._search_references)
         self.reader_panel.upload_requested.connect(self._upload_document)
         self.reader_panel.document_open_requested.connect(self._open_reference_window)
+        self.reader_panel.reindex_requested.connect(self._reindex_document)
         self._reader_window: ReaderWindow | None = None
         self._current_read: dict[str, Any] | None = None
         self._reader_window_filename = ""
@@ -1055,6 +1056,7 @@ class MainWindow(QMainWindow):
         project_id = str(self._project["id"])
         self._call(lambda: self._client.library(project_id), on_ok=self.reader_panel.set_library)
         self._call(lambda: self._client.documents(project_id), on_ok=self.reader_panel.set_documents)
+        self._call(self._client.embedding_status, on_ok=self.reader_panel.set_embedding_status)
 
     def _upload_document(self, path: str) -> None:
         if not self._project:
@@ -1083,13 +1085,38 @@ class MainWindow(QMainWindow):
             on_error=lambda error: QMessageBox.warning(self, "上传失败", presentation.failure_text(error.code)),
         )
 
+    def _reindex_document(self, document_id: str) -> None:
+        """换过向量模型 / 索引损坏：重建这一篇的索引。"""
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+
+        def _ok(result: dict[str, Any]) -> None:
+            self.statusBar().showMessage(
+                f"已登记重建：{result.get('document', {}).get('filename') or document_id}（任务队列里可看进度）", 6000
+            )
+            self._reload_library()
+            self._reload_jobs()
+
+        self._call(
+            lambda: self._client.reindex_document(project_id, document_id),
+            on_ok=_ok,
+            on_error=lambda error: QMessageBox.warning(self, "重建失败", presentation.failure_text(error.code)),
+        )
+
     def _search_references(self, query: str) -> None:
         if not self._project:
             return
         project_id = str(self._project["id"])
+
+        def _ok(result: dict[str, Any]) -> None:
+            self.reader_panel.set_hits(result)
+            if result.get("mode") == "model_mismatch":
+                self.statusBar().showMessage("资料索引与当前向量模型不一致：请对文档「重建索引」后再检索", 8000)
+
         self._call(
             lambda: self._client.search_references(project_id, query),
-            on_ok=self.reader_panel.set_hits,
+            on_ok=_ok,
             on_error=lambda error: self.reader_panel.show_error(presentation.failure_text(error.code)),
         )
 
