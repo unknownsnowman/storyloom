@@ -150,9 +150,9 @@ def run_loop(
         handoff_id=agent_session.handoff_id,
     )
 
-    run.status = RunStatus.running.value
-    run.context_sources = plan.to_dict()
-    session.commit()
+    # 只有仍是 `pending` 才转 `running`：停止请求可能抢先到达（见 try_mark_running）
+    claimed = run_service.try_mark_running(session, run_id=run.id, context_sources=plan.to_dict())
+    session.refresh(run)
 
     yield MessageStartEvent(
         run_id=str(run.id),
@@ -170,47 +170,51 @@ def run_loop(
     messages = list(plan.messages)
 
     try:
-        model = _resolve_run_model(session, run)
-        _enforce_local_only(session, agent_session, model)
-        for round_index in range(settings.max_tool_rounds):
-            rounds = round_index + 1
-            if _is_stopped(run.id):
-                stop_reason = "stopped"
-                break
-
-            reply = chat_fn(model=model, messages=messages, tools=tools)
-            if reply.content:
-                final_text = reply.content
-                yield TextDeltaEvent(run_id=str(run.id), text=reply.content)
-
-            messages.append(_assistant_message(reply))
-            if not reply.tool_calls:
-                break
-
-            for call in reply.tool_calls:
+        if not claimed:
+            # 停止（或重启核对）早于循环启动：不能再调用模型，按"已停止"收尾
+            stop_reason = "stopped"
+        else:
+            model = _resolve_run_model(session, run)
+            _enforce_local_only(session, agent_session, model)
+            for round_index in range(settings.max_tool_rounds):
+                rounds = round_index + 1
                 if _is_stopped(run.id):
                     stop_reason = "stopped"
                     break
-                state = _ToolState()
-                yield from _handle_tool_call(
-                    session,
-                    run=run,
-                    agent_session=agent_session,
-                    authorization=authorization,
-                    registry=tool_registry,
-                    call=call,
-                    config=settings,
-                    confirmer=confirm_fn,
-                    state=state,
-                )
-                messages.append(_tool_message(call, state.result_payload))
-                if state.stop_reason is not None:
-                    stop_reason = state.stop_reason
+
+                reply = chat_fn(model=model, messages=messages, tools=tools)
+                if reply.content:
+                    final_text = reply.content
+                    yield TextDeltaEvent(run_id=str(run.id), text=reply.content)
+
+                messages.append(_assistant_message(reply))
+                if not reply.tool_calls:
                     break
-            if stop_reason is not None:
-                break
-        else:
-            stop_reason = "max_rounds"
+
+                for call in reply.tool_calls:
+                    if _is_stopped(run.id):
+                        stop_reason = "stopped"
+                        break
+                    state = _ToolState()
+                    yield from _handle_tool_call(
+                        session,
+                        run=run,
+                        agent_session=agent_session,
+                        authorization=authorization,
+                        registry=tool_registry,
+                        call=call,
+                        config=settings,
+                        confirmer=confirm_fn,
+                        state=state,
+                    )
+                    messages.append(_tool_message(call, state.result_payload))
+                    if state.stop_reason is not None:
+                        stop_reason = state.stop_reason
+                        break
+                if stop_reason is not None:
+                    break
+            else:
+                stop_reason = "max_rounds"
     except ApiError as exc:
         logger.warning("run %s 失败：%s（%s）", run.id, exc.code, exc.message)
         stop_reason = "failed"

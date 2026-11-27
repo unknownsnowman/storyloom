@@ -16,6 +16,7 @@ from sqlalchemy import select
 from tests.integration.support import make_chapter, make_project, make_session
 from wenmo.agent import run_log
 from wenmo.agent import runs as run_service
+from wenmo.jobs import runner
 from wenmo.storage.models.agent import AgentRun
 from wenmo.storage.session import SessionLocal
 from wenmo.testing.fake_model import FakeModel
@@ -65,6 +66,41 @@ def test_only_one_active_run_per_session(
     )
     assert third.status_code == 200, third.text
     wait_terminal(client, third.json()["run_id"])
+
+
+def test_stop_arriving_before_loop_start_is_honored(
+    client: TestClient,
+    created_projects: list[str],
+    configured_model: dict[str, Any],
+    fake_model: FakeModel,
+) -> None:
+    """停止请求早于循环启动时必须生效。
+
+    复现路径：登记 run（`pending`）→ 立刻停止（`stopped`）→ 才起运行线程。
+    循环启动时如果无条件写 `running`，就会把 `stopped` 覆盖回去，
+    于是会话一直被这次运行占着：作者再点发送只会拿到 `SESSION_BUSY`。
+    """
+    project = make_project(client, created_projects)
+    chapter = make_chapter(client, project["id"], content="正文。")
+    agent_session = make_session(client, project["id"], chapter_id=chapter["id"])
+
+    fake_model.push({"delay": 0.0, "text": "这次不该被调用"})
+
+    with SessionLocal() as db:
+        started = run_service.start_run(db, session_id=uuid.UUID(agent_session["id"]), user_text="你好")
+        run_id = started.run.id
+        run_service.request_stop(db, run_id)
+
+    assert runner.start_run(run_id) is True
+    assert runner.wait_for(run_id, timeout=10.0), "运行线程没有在 10s 内结束"
+    assert runner.wait_until_terminal(run_id, timeout=10.0) == "stopped"
+
+    again = client.post(
+        "/api/agent/runs",
+        json={"session_id": agent_session["id"], "message": "你好", "request_key": uuid.uuid4().hex},
+    )
+    assert again.status_code == 200, again.text
+    wait_terminal(client, again.json()["run_id"])
 
 
 def test_local_only_policy_blocks_external_model(

@@ -227,6 +227,28 @@ def set_run_status(session: Session, run_id: uuid.UUID, status: RunStatus, *, no
     return run
 
 
+def try_mark_running(
+    session: Session, *, run_id: uuid.UUID, context_sources: dict[str, Any] | None = None
+) -> bool:
+    """把 `pending` 原子地推进到 `running`；返回 False 表示这次运行已经不该再跑。
+
+    为什么要条件更新而不是 `run.status = running`：停止请求可能比循环启动更早到达
+    （线程调度、上下文组装都要时间）。无条件覆盖会把 `stopped` 写回 `running`，
+    于是会话被这次运行一直占着——作者再点发送只会拿到 `SESSION_BUSY`，
+    而界面又是"正在生成"：只有并发才复现的死锁。
+    """
+    from sqlalchemy import update
+
+    values: dict[str, Any] = {"status": RunStatus.running.value}
+    if context_sources is not None:
+        values["context_sources"] = context_sources
+    result = session.execute(
+        update(AgentRun).where(AgentRun.id == run_id, AgentRun.status == RunStatus.pending.value).values(**values)
+    )
+    session.commit()
+    return bool(getattr(result, "rowcount", 0))
+
+
 def request_stop(session: Session, run_id: uuid.UUID) -> AgentRun:
     """请求停止：只把状态置 `stopped`，循环在下一轮/下一个工具前自行退出。
 
@@ -353,5 +375,6 @@ __all__ = [
     "request_stop",
     "set_run_status",
     "start_run",
+    "try_mark_running",
     "update_session_target",
 ]
