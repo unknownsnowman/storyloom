@@ -196,6 +196,33 @@
 | `cd electron && npm run build` | 5 个产物（renderer.js 约 540 KB） |
 | `node electron\scripts\smoke.mjs` | 受限沙箱：退出码 2（待验，mojo 命名管道被拒）；完整权限：`smoke ok`（4 项 DOM 断言） |
 
+
+## E2 · Tiptap 正文与修订（本轮）
+
+| 项 | 通过条件（迁移清单 E2） | 验证 | 结果 |
+|---|---|---|---|
+| E2-01 | 真实章节加载 / 编辑 / 保存（纯文本持久化） | `acceptance.py --phase e2` 的 E0-03（59 例）+ 数据模式自检：打开章节 → 编辑变脏 → 保存推进修订 | 通过 |
+| E2-02 | 编辑器位置 ↔ 正文 UTF-16 **双向**映射（跨段/边界/硬换行/代理对） | `tests/selection.test.ts` 16 例（双值边界、硬换行记 1、emoji 吸附、越界夹取、逐字符往返）；后端 1296 条夹具对账 | 通过 |
+| E2-03 | 数据模式自检（假后端 + Electron 真实 DOM） | `node electron/scripts/smoke-data.mjs` | **待验**（沙箱不允许命名管道）；完整权限实测 11 项全 ok |
+| E2-04 | 修订历史 / 差异 / 恢复 | 界面对话框 + 契约测试（`chapters.revisions/revision/diff/restore`）；恢复 = 再写一版，历史不回改 | 通过 |
+| E2-05 | 候选预览 / 确认 / 拒绝（含过期） | 界面候选对话框 + 契约测试：过期候选 409 `CANDIDATE_STALE`、重复确认幂等、选区候选带 `selection_start/end` | 通过 |
+| E2-06 | 未保存保护 + 冲突保留草稿 | 状态机 9 例（切章守卫、取消不清脏、冲突改基准修订）+ 关窗 `beforeunload`；脏稿时定稿被拦 | 通过 |
+
+**完整权限下的一次实测（2026-11-27，`node electron/scripts/smoke-data.mjs`）**
+
+```
+ok renderer root / workspace shell / tiptap editor / action table wired
+ok 作品列表加载 / 目录树有章节 / 章节已打开 / 编辑后变脏
+ok 保存成功并推进修订
+ok 选区映射 0–12 往返一致
+ok 选区改写对话框给出选区
+smoke ok
+```
+
+**仍待真机手测**：中文 IME 组词、长篇滚动性能、高 DPI、双屏拔插（见 `electron/README.md`）。
+
+**已知问题（与本轮无关，但影响"全量绿"）**：`pytest tests/integration` 全量跑时，W4 两个用例因共享开发库的历史 `documents`/残留 `jobs` 串味偶发失败（单文件跑全绿）。已在 `HANDOFF.md` §10 记录复现与修法建议（切独立验收库或用例间清 `documents`/`jobs`）。
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |
