@@ -1371,7 +1371,22 @@ class MainWindow(QMainWindow):
             dialog.archive_requested.connect(lambda data: self._submit_archive(dialog, data))
             dialog.exec()
 
-        def _collect(messages: list[dict[str, Any]]) -> None:
+        def _collect(raw_messages: list[dict[str, Any]]) -> None:
+            # API 给的是 parts 数组，归档对话框只要"有没有文字"；这里拍平成 text
+            messages = [
+                {
+                    "id": str(item.get("id")),
+                    "role": str(item.get("role") or ""),
+                    "text": "\n".join(
+                        str(part.get("text") or "")
+                        for part in (item.get("parts") or [])
+                        if isinstance(part, dict) and part.get("type") == "text"
+                    ),
+                }
+                for item in raw_messages
+                if str(item.get("role") or "") in {"user", "assistant"}
+            ]
+
             def _with_storylines(storylines: list[dict[str, Any]]) -> None:
                 self._chapters_flat(lambda chapters: _open((messages, storylines, chapters)))
 
