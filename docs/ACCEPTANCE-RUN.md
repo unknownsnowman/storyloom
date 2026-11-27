@@ -44,3 +44,12 @@
 .venv\Scripts\python.exe -m pytest tests\unit tests\integration -q
 set RUN_QT_TESTS=1 && .venv\Scripts\python.exe -m pytest tests\desktop -q
 ```
+
+## 五、真实对话模型补验
+
+使用已配置的 deepseek-flash 和内置测试文本运行 scripts/verify_real_chat_model.py。受限网络首次返回 ConnectError，联网重试退出码为 0，脚本的 9 项检查通过。
+
+- 资料本地入库成功，Agent 成功结束并绑定正确目标章节。
+- 实际调用 chapter_read、novel_get_context、chapter_read、chapter_propose，产生一条基于 r1 的候选。确认写入 r2，恢复旧稿生成 r3。
+- 工具日志没有资料搜索或读取调用。脚本仅检查出现了工具调用，未验证 Agent 使用入库资料、引用定位和桌面差异视图。NEXT-WORK 的完整真实模型场景仍保留待验。
+- 成功样例清理时出现 library_documents 重复删除的 SQLAlchemy 警告。首次失败样例由脚本保留。

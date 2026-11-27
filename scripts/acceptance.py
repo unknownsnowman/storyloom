@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -620,6 +621,153 @@ def w5_docs(suite: Suite) -> None:
     suite.add("W5-03/04 发布文档与学习路径齐备", not problems, "齐备" if not problems else "；".join(problems)[:180])
 
 
+# ---------------------------------------------------------------- M 阶段：故事线与归档（M1–M5）
+
+
+def m1_schema(suite: Suite) -> None:
+    """M1：四张故事线表 + 章关联多对多 + 快照不可变版本，都在库里。"""
+    code = """
+import json
+import sys
+sys.path.insert(0, "src")
+from sqlalchemy import text as sa_text
+from wenmo.storage.session import SessionLocal
+
+with SessionLocal() as db:
+    rows = db.execute(sa_text(
+        "select table_name from information_schema.tables where table_schema = 'public'"
+    )).scalars().all()
+    tables = sorted(rows)
+    wanted = ["archive_batches", "archive_sources", "storyline_chapters", "storyline_snapshots", "storylines"]
+    uniques = db.execute(sa_text(
+        "select conname from pg_constraint where conname in ("
+        "'uq_storylines_project_title', 'uq_storyline_chapters_line_chapter',"
+        "'uq_storyline_snapshots_line_version')"
+    )).scalars().all()
+    columns = db.execute(sa_text(
+        "select column_name from information_schema.columns where table_name = 'agent_runs'"
+        " and column_name in ('storyline_ids', 'plot_cutoff_chapter_index')"
+    )).scalars().all()
+    print(json.dumps({"missing": [name for name in wanted if name not in tables],
+                      "uniques": sorted(uniques), "run_columns": sorted(columns)}, ensure_ascii=False))
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0
+    payload: dict = {}
+    if ok:
+        try:
+            payload = json.loads(proc.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            ok = False
+    ok = (
+        ok
+        and not payload.get("missing")
+        and len(payload.get("uniques") or []) == 3
+        and len(payload.get("run_columns") or []) == 2
+    )
+    detail = (
+        f"缺表 {payload.get('missing')}；唯一约束 {payload.get('uniques')}"
+        if not ok
+        else "5 张表 + 3 个唯一约束 + agent_runs 冻结列"
+    )
+    suite.add("M1-00 故事线域表与约束就位", ok, detail)
+
+
+def m5_handlers(suite: Suite) -> None:
+    """M2：归档任务有 handler（否则批次永远停在"生成候选"）。"""
+    code = """
+import sys
+sys.path.insert(0, "src")
+from wenmo.jobs.handlers import HANDLERS
+from wenmo.storage.models.jobs import JobKind
+from wenmo.jobs import scheduler, runner
+print(HANDLERS.get(JobKind.archive_storyline) is not None, sorted(HANDLERS))
+"""
+    proc = run_py(code)
+    ok = proc.returncode == 0 and proc.stdout.strip().startswith("True")
+    suite.add("M2-00 归档任务 handler 已注册", ok, proc.stdout.strip()[:160] or proc.stderr[-160:])
+
+
+def m5_storyline_e2e(suite: Suite) -> None:
+    """M5：多会话归档 → 审核快照 → 第 9 章续写 → 回查证据 → 结案 → 手动引用旧快照。"""
+    proc = run([str(PYTHON), "scripts/verify_storyline.py", "--no-write"], timeout=600)
+    steps = proc.stdout.count("  [PASS] ")
+    ok = proc.returncode == 0 and steps >= 15
+    suite.add(
+        "M5-01 故事线端到端（15 步：归档 / 审核 / 续写 / 证据 / 结案 / 引用）",
+        ok,
+        f"{steps} 步全通过" if ok else (proc.stdout or proc.stderr)[-180:],
+    )
+
+
+def m5_real_model(suite: Suite) -> None:
+    """M5：真实模型归档（缺 key 时是"待验"，不算失败）。"""
+    proc = run([str(PYTHON), "scripts/verify_real_storyline.py"], timeout=900)
+    if proc.returncode == 2:
+        tail = (proc.stdout or proc.stderr).strip().splitlines()
+        suite.add("M5-02 真实模型归档（待验：缺可用模型）", True, (tail[1] if len(tail) > 1 else "缺凭据")[:160])
+        return
+    ok = proc.returncode == 0
+    suite.add(
+        "M5-02 真实模型归档（跨会话 / 互斥方案 / 长文本）",
+        ok,
+        "全通过" if ok else (proc.stdout or proc.stderr)[-180:],
+    )
+
+
+def m5_docs(suite: Suite) -> None:
+    required = {
+        "docs/STORYLINE.md": ["故事线", "归档", "剧情坐标", "结案", "复现"],
+        "docs/STORYLINE-E2E.md": ["走查链路", "误归类"],
+        "docs/CONTRACTS.md": ["故事线域接口", "SNAPSHOT_STALE", "STORYLINE_CLOSED"],
+        "docs/ACCEPTANCE.md": ["M1", "M2", "M3", "M4", "M5"],
+        "docs/DECISIONS.md": ["故事线"],
+        "docs/HANDOFF.md": ["故事线"],
+    }
+    problems: list[str] = []
+    for name, needles in required.items():
+        path = ROOT / name
+        if not path.exists():
+            problems.append(f"{name} 缺失")
+            continue
+        text = path.read_text(encoding="utf-8")
+        for needle in needles:
+            if needle not in text:
+                problems.append(f"{name} 缺「{needle}」")
+    suite.add("M5-03 方案文档与契约同步", not problems, "齐备" if not problems else "；".join(problems)[:180])
+
+
+M1_CHECKS = [
+    m1_schema,
+    pytest_gate("M1-01 作品隔离 / 同章多线 / 章重排（集成）", ["tests/integration/test_storyline_scope.py"]),
+    pytest_gate("M1-02 快照条目归一化（纯逻辑）", ["tests/unit/test_storyline_entries.py"]),
+]
+
+M2_CHECKS = [
+    m5_handlers,
+    pytest_gate("M2-01 归档闭环 / 幂等 / 并发冲突（集成）", ["tests/integration/test_storyline_archive.py"]),
+    pytest_gate("M2-02 解析合并差异（纯逻辑）", ["tests/unit/test_storyline_archive_units.py"]),
+]
+
+M3_CHECKS = [
+    pytest_gate("M3-01 剧情时点过滤 / 预算 / 来源清单（集成）", ["tests/integration/test_storyline_context.py"]),
+    pytest_gate("M3-02 时点过滤纯逻辑", ["tests/unit/test_storyline_progress.py"]),
+]
+
+M4_CHECKS = [
+    pytest_gate("M4-01 结案 / 重开 / 全书候选 / 坐标复核（集成）", ["tests/integration/test_storyline_lifecycle.py"]),
+]
+
+M5_CHECKS = [
+    m5_storyline_e2e,
+    m5_real_model,
+    pytest_gate(
+        "M5-04 作品记忆面板 / 归档 / 审核（Qt）", ["tests/desktop/test_qt_storyline.py"], env={"RUN_QT_TESTS": "1"}
+    ),
+    m5_docs,
+]
+
+
 # ---------------------------------------------------------------- 阶段定义
 
 
@@ -687,7 +835,9 @@ W3_CHECKS = [
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
-    parser.add_argument("--phase", choices=["w0", "w1", "w2", "w3", "w4", "w5", "all"], default="all")
+    parser.add_argument(
+        "--phase", choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "all"], default="all"
+    )
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
     args = parser.parse_args(argv)
     phase = "all" if args.all else args.phase
@@ -705,6 +855,16 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("W4 · 资料库", W4_CHECKS))
     if phase in {"w5", "all"}:
         phases.append(("W5 · 发布验收", W5_CHECKS))
+    if phase in {"m1", "all"}:
+        phases.append(("M1 · 故事线数据与作用域", M1_CHECKS))
+    if phase in {"m2", "all"}:
+        phases.append(("M2 · 归档闭环", M2_CHECKS))
+    if phase in {"m3", "all"}:
+        phases.append(("M3 · 新会话接续", M3_CHECKS))
+    if phase in {"m4", "all"}:
+        phases.append(("M4 · 结案与长期沉淀", M4_CHECKS))
+    if phase in {"m5", "all"}:
+        phases.append(("M5 · 实测与交付", M5_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

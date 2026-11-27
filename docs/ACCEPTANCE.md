@@ -113,6 +113,66 @@
 | 未保存草稿点定稿会冻错版本 | 定稿冻结的是"已保存的修订"，但界面没拦 | 脏稿禁用「定稿」+ 主窗口守卫提示；切章重置脏标记（原本切章后仍被判脏） |
 | 流式输出抢滚动 / 打开对话停在最旧 | 新增内容无条件 `setValue(maximum)`；且布局未算完时滚到底是无效的 | 仅在底部 48px 内才跟随，否则保留位置并显示「跳到最新」；滚到底改为链式延迟（`_scroll_to_bottom(attempts)`） |
 
+## M1 · 故事线数据与作用域
+
+| 项 | 通过条件（方案 §7） | 验证 | 结果 |
+|---|---|---|---|
+| M1-00 | 故事线域表与约束就位 | `acceptance.py --phase m1`：5 张表 + 3 个唯一约束 + `agent_runs` 冻结列 | 通过 |
+| M1-01 | 两部作品有同名故事线也互不可见 | `test_storyline_scope.py::test_same_title_in_two_projects_is_invisible`（同名可建、列表互不出现、跨作品关联 422、跨作品取线 404） | 通过 |
+| M1-01 | 同章可关联两条故事线 | `test_one_chapter_belongs_to_two_storylines`（解除一条不影响另一条） | 通过 |
+| M1-01 | 章重排后关联仍指向原章 | `test_chapter_reorder_keeps_link_on_same_chapter`（顺序跟着剧情变、ID 不变） | 通过 |
+| M1-02 | 快照只追加 | `test_snapshot_versions_are_append_only` + `test_storyline_entries.py`（归一化/去重 key/分区计数） | 通过 |
+
+## M2 · 归档闭环
+
+| 项 | 通过条件 | 验证 | 结果 |
+|---|---|---|---|
+| M2-00 | 归档任务有 handler | `acceptance.py --phase m2`：`HANDLERS[archive_storyline]` | 通过 |
+| M2-01 | 把三个会话归到同一条线 | `test_storyline_archive.py::test_three_sessions_into_one_storyline`（4 消息 + 1 章修订 → 3 条候选 → 快照 v1） | 通过 |
+| M2-01 | 重复提交不生成重复快照 | 同用例（重复 apply 返回同一版本）+ `test_same_request_key_returns_same_batch` | 通过 |
+| M2-01 | 审核前不注入 | 同用例断言 `snapshot_count==0` 且 `storyline_snapshots` 无行 | 通过 |
+| M2-01 | 并发归档不覆盖已确认版本 | `test_concurrent_archive_does_not_overwrite_confirmed_version`（`SNAPSHOT_STALE` → 重新生成 → v2） | 通过 |
+| M2-01 | 来源归属校验 / 仅本地策略 | `test_source_from_other_project_is_rejected`、`test_local_only_project_blocks_archive_model_call`（一次外部请求都没发出） | 通过 |
+| M2-02 | 解析/校验/差异/逐条决定 | `test_storyline_archive_units.py`（模型编的章 ID 不算坐标、来源必须在本批次里、同名不同说法进 problems） | 通过 |
+
+## M3 · 新会话接续
+
+| 项 | 通过条件 | 验证 | 结果 |
+|---|---|---|---|
+| M3-01 | 写第 9 章能用第 8 章的已知进度 | `test_storyline_context.py::test_writes_chapter_nine_with_chapter_eight_progress_only`（断言**真正发给模型的文本**里含第 8 章事实与已决定计划） | 通过 |
+| M3-01 | 默认看不到第 11 章才揭晓的内容 | 同用例（`revealed_after_target` / `after_target` / `missing_plot_position` 三类都被省略，且不进 prompt）；写第 11 章时同一段真相出现 | 通过 |
+| M3-01 | 新会话能继续已归档计划 | `test_archived_plan_continues_in_new_session`（归档 → 确认 → 全新会话用上那份计划） | 通过 |
+| M3-01 | 作者可显式选线 / 移除 | `test_explicit_storyline_selection_and_removal` | 通过 |
+| M3-02 | 过滤顺序与时点语义 | `test_storyline_progress.py`（事实优先、无目标章不过滤、当章揭晓不算剧透） | 通过 |
+
+## M4 · 结案与长期沉淀
+
+| 项 | 通过条件 | 验证 | 结果 |
+|---|---|---|---|
+| M4-01 | 结案后快照停止更新、不再接收归档 | `test_storyline_lifecycle.py::test_closed_storyline_stops_archiving...`（`STORYLINE_CLOSED`、重复结案幂等） | 通过 |
+| M4-01 | 结案后停止默认召回，作者仍可回看 | 同用例（`storyline_ids == []`；显式选中后进度块带「已结案」） | 通过 |
+| M4-01 | 重新开启从冻结版本派生 | 同用例（v3 派生自 v2，冻结版内容不变） | 通过 |
+| M4-01 | 独立确认后的全书资产可被召回 | `test_promoted_asset_is_confirmable_and_recallable`（候选不参与 → 确认后召回 → 别的线/章也能用） | 通过 |
+| M4-01 | 章重排后坐标复核 | `test_plot_check_flags_entries_after_chapter_reorder` | 通过 |
+
+## M5 · 实测与交付
+
+| 项 | 通过条件 | 验证 | 结果 |
+|---|---|---|---|
+| M5-01 | 多会话归档 → 审核 → 第 9 章续写 → 回查证据 → 结案 → 手动引用旧快照 | `scripts/verify_storyline.py`（15 步，报告 `docs/STORYLINE-E2E.md`） | 15/15 |
+| M5-02 | 真实对话模型跨会话归档 / 互斥方案 / 长文本 | `scripts/verify_real_storyline.py` | **待验**（缺可用模型，退出码 2） |
+| M5-03 | 方案文档与契约同步 | 本文件 + `STORYLINE.md` + `CONTRACTS.md` §10 + `DECISIONS.md` + `HANDOFF.md` | 通过 |
+| M5-04 | 桌面端完成归档到续写的全链路 | `tests/desktop/test_qt_storyline.py`（作品记忆面板 / 归档确认页 / 候选审核 / Agent 面板选线） | 7 passed |
+| M5-05 | 运行来源可追溯 | `verify_storyline.py` 断言 `context_sources.metadata.storyline`（版本 + 截点 + 省略原因） | 通过 |
+| M5-06 | 旧会话消息未随归档改写 | 同脚本（归档后再往同一会话加消息，来源原文一字未变） | 通过 |
+
+### 实测记录（误归类 / 缺失 / 冲突）
+
+- **误归类**：聊天里的"军中传言"被模型当成已发生事实 → 审核时改成「备选」并标注待核（演示了 `edit` 决策的价值）
+- **缺失**：一条条目缺场景顺序（模型给了章没给场景），留在批次 `problems` 里提示补
+- **冲突**：本次走查没有出现同名不同说法；`plot-check` 漂移 0 条
+- **真实模型**：待验（无可用 key）；脚本已就绪，跑通后把观察补到这里
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |
@@ -136,3 +196,13 @@
 | `scripts\acceptance.py --phase w4` | 6/6 |
 | `scripts\acceptance.py --phase w5` | 3/3 |
 | `scripts\end_to_end.py` | 22 步，报告写入 `docs/E2E-REPORT.md` |
+## 复跑记录（故事线阶段，本机实测）
+
+| 命令 | 结果 |
+|---|---|
+| `pytest tests\unit -q` / `tests\integration -q` | 195 passed / 58 passed |
+| `set RUN_QT_TESTS=1 && pytest tests\desktop -q` | 37 passed |
+| `scripts\acceptance.py --phase m1 .. m4` | 3/3、3/3、2/2、1/1 |
+| `scripts\acceptance.py --all` | 51/51（W0–W5 + M1–M5） |
+| `scripts\verify_storyline.py` | 15/15，报告 `docs/STORYLINE-E2E.md` |
+| `scripts\verify_real_storyline.py` | 待验（无可用模型，退出码 2） |

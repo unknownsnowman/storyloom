@@ -29,6 +29,16 @@
 | `SESSION_BUSY` | 409 | 会话已有未结束任务（`context.active_run_id`） |
 | `REFERENCE_TOO_LONG` | 422 | 显式引用超预算（`context.budget`） |
 | `LOCAL_ONLY_POLICY` | 409 | 作品「仅本地模型」拦下了外部调用 |
+| `STORYLINE_NOT_FOUND` | 404 | 故事线不存在**或不属于这个作品**（不泄露别的作品有没有） |
+| `STORYLINE_TITLE_TAKEN` | 409 | 同一作品内故事线标题重复 |
+| `STORYLINE_CHAPTER_MISMATCH` | 422 | 要关联的章不属于这条线所属的作品 |
+| `STORYLINE_CLOSED` | 409 | 已结案的故事线不再接收归档（重新开启后才能继续） |
+| `SNAPSHOT_NOT_FOUND` | 404 | 没有这一版快照 |
+| `SNAPSHOT_STALE` | 409 | 归档候选基于的旧快照已被推进；**不覆盖**，重新生成后再确认（`context.base_version/current_version`） |
+| `ARCHIVE_BATCH_NOT_FOUND` | 404 | 归档批次不存在 |
+| `ARCHIVE_BATCH_NOT_REVIEWABLE` | 409 | 批次不在可审核状态（已归档 / 运行中） |
+| `ARCHIVE_SOURCE_INVALID` | 422 | 归档来源不合法（跨作品消息/章、空消息、无正文） |
+| `ARCHIVE_NOTHING_TO_APPLY` | 409 | 全部条目被拒绝，没有生成新快照 |
 | `INVALID_ID` / `INVALID_REQUEST` / `NOT_FOUND` | 4xx | 通用 |
 | `INTERNAL_ERROR` | 500 | 服务内部错误（详情只写服务端日志） |
 
@@ -157,8 +167,52 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 上传为什么不是 multipart：本机离线装不了 `python-multipart`；原始 body 一样能流式读
 （`request.stream()` 分块读、超 50 MB 立刻 413），桌面端也更好发。
 
-## 10. 桌面端与服务的边界
+
+## 10. 故事线域接口（M1–M4）
+
+记忆空间按作品划分：**所有列表都按 `project_id` 取，按 id 取详情时再校验归属**；
+跨作品一律 `404 STORYLINE_NOT_FOUND`（不泄露别的作品有没有这条线）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/projects/{id}/storylines?status=` | 这个故事线的列表（含 `chapter_indexes` / `pending_archive_count`） |
+| POST | `/api/projects/{id}/storylines` `{title, description?}` | 建线；标题作品内唯一（重复 → `409 STORYLINE_TITLE_TAKEN`） |
+| GET | `/api/storylines/{id}` | 详情：关联章节 + 当前快照 + 快照数 + 最近批次 |
+| PATCH | `/api/storylines/{id}` `{title?, description?}` | 改名/改说明 |
+| DELETE | `/api/storylines/{id}` | 删除（连带关联、快照、批次） |
+| POST | `/api/storylines/{id}/chapters` `{chapter_id, scene_order?, note?}` | 关联章（幂等；跨作品 → 422） |
+| DELETE | `/api/storylines/{id}/chapters/{chapter_id}` | 解除关联（不动章节） |
+| GET | `/api/storylines/{id}/snapshots` | 快照历史（版本倒序，含分区计数） |
+| GET | `/api/storylines/{id}/snapshots/{version}` | 某版快照（不可变，含全部条目） |
+| POST | `/api/storylines/{id}/archives` `{message_ids[], chapter_revisions[], request_key?}` | 登记归档批次（幂等；重复提交返回原批次 `created:false`） |
+| GET | `/api/storylines/{id}/archives?status=` | 批次列表 |
+| GET | `/api/archive-batches/{id}` | 审核所需的一切：候选条目、差异、问题、来源清单、审核记录 |
+| POST | `/api/archive-batches/{id}/apply` `{decisions[], note?, summary?}` | 确认成新快照（幂等；基础版过期 → `409 SNAPSHOT_STALE`） |
+| POST | `/api/archive-batches/{id}/retry` | 基于**当前**快照重新生成候选（过期/失败批次用） |
+| GET | `/api/storylines/{id}/close-preview` | 结案预览：冻结内容、可提成全书资产的条目、坐标漂移 |
+| POST | `/api/storylines/{id}/close` `{note?, promote?, entry_keys?}` | 结案冻结；`promote` 提全书资产**候选**（仍需独立确认） |
+| POST | `/api/storylines/{id}/reopen` `{note?}` | 重新开启：从冻结版派生下一版 |
+| GET | `/api/storylines/{id}/plot-check` | 章重排后快照坐标是否还对得上 |
+| POST | `/api/agent/sessions/{id}/storyline` `{storyline_id: str\|null}` | 显式选线 / 移除（`null` = 回到按目标章自动加载） |
+
+语义约定：
+
+- **快照不可变**：`version` 单调递增，只有插入；`storylines.current_snapshot_version` 只是指针
+- **候选不注入**：`archive_batches.candidate` 在确认前不进任何上下文（组装只读快照）
+- **剧情坐标**：`plot.chapter_index` 是归档当时的章序；`chapter_index` 由服务端按
+  `chapters.global_index` 现算，**不采信模型给的数字**；缺坐标的条目不注入（`missing_plot_position`）
+- **剧本时点过滤**：`plot.chapter_index > 目标章` → `after_target`；
+  `reveal_at_chapter_index > 目标章` → `revealed_after_target`；已废弃永不注入
+- **冻结**：`agent_runs.storyline_ids` + `plot_cutoff_chapter_index` 在登记时冻结；
+  用到的快照版本写进 `context_sources.metadata.storyline.storyline_versions`
+- **已结案**：不参与默认加载（`resolve_storylines` 只取 `active`），显式选中才参与，
+  且进度块头会写「已结案，冻结在第 N 版」
+- **提资产不越权**：结案只生成 `assets` 候选（`status=candidate`），
+  仍需 `/api/assets/{id}/confirm`；没有有效证据的候选确认会被拒（`ASSET_NEEDS_EVIDENCE`）
+
+## 11. 桌面端与服务的边界
 
 - 桌面端所有写操作都走 HTTP；不允许同进程直调服务层（避免两套实现漂移）
-- 桌面端展示状态由 `desktop/presentation.py` 的纯函数计算（四态、文案、候选可应用性），
-  便于在没有 GUI 的环境里测
+- 桌面端展示状态由 `desktop/presentation.py` 的纯函数计算（四态、文案、候选可应用性、
+  故事线状态/归档状态/剧情坐标文案、批次可确认性），便于在没有 GUI 的环境里测
+- 归档对话框**两步走**：先"检查并确认"（列出目标线、来源数、章节范围），才允许提交

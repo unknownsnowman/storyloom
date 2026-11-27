@@ -43,6 +43,8 @@ desktop/  ──HTTP──▶  api/  ──▶  writing / agent / models / jobs 
 | `agent/tools/*` | 迁移 + 重写 | 工具契约与注册表迁移；工具集改为"读 + 提议 + 应用候选" |
 | `jobs/*` | 新增 | 后台任务调度、运行线程、handler 注册 |
 | `memory/*` | 新增 | 锚点协议、资产/版本/证据、召回、抽取、交接 |
+| `storyline/*` | 新增 | 故事线/章关联/不可变快照（M1）、归档批次与差异审核（M2）、剧情时点过滤（M3）、结案与长期沉淀（M4） |
+| `models/policy.py` | 新增 | 「仅本地模型」的单一判定入口（对话 / 抽取 / 归档共用） |
 | `references/*` | 新增 | 解析、分块、向量化端口、检索（RRF）、阅读与引用 |
 | `api/*` | 迁移 + 重写 | 错误序列化与依赖迁移；路由/模型按新契约重写（候选、记忆、资料、任务） |
 | `desktop/client.py`、`desktop/qt/*` | 重写 | 旧项目是同进程直调；本项目改为 HTTP + SSE 客户端（规格 §1 要求） |
@@ -52,7 +54,7 @@ desktop/  ──HTTP──▶  api/  ──▶  writing / agent / models / jobs 
 判断"该不该迁移"的标准：**验证过的纯逻辑优先迁移**（加密、SSRF、文本口径、意图规则），
 **涉及交互或契约的重写**（写入目标、候选流程、桌面通信、事件重连）。
 
-## 3. 数据模型（迁移 0001–0011）
+## 3. 数据模型（迁移 0001–0013）
 
 ```
 projects ─┬─ volumes ─┬─ chapters ─┬─ chapter_revisions   （不可变正文版本）
@@ -197,7 +199,42 @@ jobs                    （后台任务：抽取 / 文档入库 / 清理）
 `fake`（仅测试：字符 bigram 哈希，确定性且有词法语义）。不可用时检索降级到纯词法，
 响应里的 `mode` 会如实写 `lexical_only`——界面据此提示"语义检索未启用"。
 
-## 9. 未来阶段的落点
+## 9. 故事线域（M1–M5）
+
+```
+会话消息（可跨多个会话） + 章节修订
+        │  ① 选来源（校验归属，原文快照进 archive_sources）
+        ▼
+jobs.archive_storyline（幂等键含 request_key）
+        │  ② 模型只输出增量操作：add / update / discard
+        │     服务端校验：章序现算、章 ID 必须在作品内、来源必须在本批次
+        ▼
+archive_batches.candidate（+ diff + problems，status=needs_review）
+        │  ③ 作者逐条 accept / edit / reject
+        ▼
+storyline_snapshots（不可变，version+1）…… storylines.current_snapshot_version 指针
+        │  ④ 新会话按目标章取用
+        ▼
+agent_runs（冻结 storyline_ids + plot_cutoff）→ 进度块进上下文（按剧情时点过滤）
+```
+
+| 表 | 作用 |
+|---|---|
+| `storylines` | 作品内标题唯一；`current_snapshot_version` 指针；结案冻结 `closed_snapshot_version` |
+| `storyline_chapters` | 多对多（存稳定章 ID）：一章可属多条线，章重排不影响 |
+| `storyline_snapshots` | 不可变条目：六分区 + 每条的剧情坐标与来源 |
+| `archive_batches` / `archive_sources` | 候选、差异、审核记录；来源原文快照（旧消息不被后续改写影响） |
+
+三个"必须是这样"的点：
+
+- **候选不注入**：上下文只读快照，候选待在批次里 → "审核前不注入"是结构保证
+- **不覆盖已确认版本**：确认时比对 `base_snapshot_version`，过期 `409 SNAPSHOT_STALE`
+- **剧情时点先过滤**：`plot.chapter_index` / `reveal_at_chapter_index` 超过目标章就不送入，
+  被省略的条目逐条记进 `context_sources`（`omitted_reason`）
+
+细节见 `docs/STORYLINE.md`；接口见 `CONTRACTS.md` §10。
+
+## 10. 未来阶段的落点
 
 W5 已交付：`scripts/end_to_end.py`（端到端走查 + 数据状态报告）、`scripts/screenshots.py`
 （界面截图证据）、`docs/RELEASE.md`（安装 / 备份 / 模型配置 / 真机清单）、
