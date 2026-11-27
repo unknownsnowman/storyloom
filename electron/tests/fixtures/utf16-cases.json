@@ -1,0 +1,9076 @@
+{
+ "cases": [
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 1,
+   "len": 2,
+   "slice": "雨"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 2,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 3,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 4,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 5,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 6,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 7,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 9,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 12,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 20,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 0,
+   "end": 50,
+   "len": 2,
+   "slice": "雨夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 2,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 3,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 4,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 5,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 6,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 7,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 9,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 12,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 20,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 1,
+   "end": 50,
+   "len": 2,
+   "slice": "夜"
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 2,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 3,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 4,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 5,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 6,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 7,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 9,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 12,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 20,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "雨夜",
+   "start": 50,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 1,
+   "len": 8,
+   "slice": "他"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 2,
+   "len": 8,
+   "slice": "他把"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 3,
+   "len": 8,
+   "slice": "他把断"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 4,
+   "len": 8,
+   "slice": "他把断剑"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 5,
+   "len": 8,
+   "slice": "他把断剑放"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 6,
+   "len": 8,
+   "slice": "他把断剑放在"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 7,
+   "len": 8,
+   "slice": "他把断剑放在桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 9,
+   "len": 8,
+   "slice": "他把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 12,
+   "len": 8,
+   "slice": "他把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 20,
+   "len": 8,
+   "slice": "他把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 0,
+   "end": 50,
+   "len": 8,
+   "slice": "他把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 2,
+   "len": 8,
+   "slice": "把"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 3,
+   "len": 8,
+   "slice": "把断"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 4,
+   "len": 8,
+   "slice": "把断剑"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 5,
+   "len": 8,
+   "slice": "把断剑放"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 6,
+   "len": 8,
+   "slice": "把断剑放在"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 7,
+   "len": 8,
+   "slice": "把断剑放在桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 9,
+   "len": 8,
+   "slice": "把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 12,
+   "len": 8,
+   "slice": "把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 20,
+   "len": 8,
+   "slice": "把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 1,
+   "end": 50,
+   "len": 8,
+   "slice": "把断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 3,
+   "len": 8,
+   "slice": "断"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 4,
+   "len": 8,
+   "slice": "断剑"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 5,
+   "len": 8,
+   "slice": "断剑放"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 6,
+   "len": 8,
+   "slice": "断剑放在"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 7,
+   "len": 8,
+   "slice": "断剑放在桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 9,
+   "len": 8,
+   "slice": "断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 12,
+   "len": 8,
+   "slice": "断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 20,
+   "len": 8,
+   "slice": "断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 2,
+   "end": 50,
+   "len": 8,
+   "slice": "断剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 4,
+   "len": 8,
+   "slice": "剑"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 5,
+   "len": 8,
+   "slice": "剑放"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 6,
+   "len": 8,
+   "slice": "剑放在"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 7,
+   "len": 8,
+   "slice": "剑放在桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 9,
+   "len": 8,
+   "slice": "剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 12,
+   "len": 8,
+   "slice": "剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 20,
+   "len": 8,
+   "slice": "剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 3,
+   "end": 50,
+   "len": 8,
+   "slice": "剑放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 5,
+   "len": 8,
+   "slice": "放"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 6,
+   "len": 8,
+   "slice": "放在"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 7,
+   "len": 8,
+   "slice": "放在桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 9,
+   "len": 8,
+   "slice": "放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 12,
+   "len": 8,
+   "slice": "放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 20,
+   "len": 8,
+   "slice": "放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 4,
+   "end": 50,
+   "len": 8,
+   "slice": "放在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 6,
+   "len": 8,
+   "slice": "在"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 7,
+   "len": 8,
+   "slice": "在桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 9,
+   "len": 8,
+   "slice": "在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 12,
+   "len": 8,
+   "slice": "在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 20,
+   "len": 8,
+   "slice": "在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 5,
+   "end": 50,
+   "len": 8,
+   "slice": "在桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 6,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 7,
+   "len": 8,
+   "slice": "桌"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 9,
+   "len": 8,
+   "slice": "桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 12,
+   "len": 8,
+   "slice": "桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 20,
+   "len": 8,
+   "slice": "桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 6,
+   "end": 50,
+   "len": 8,
+   "slice": "桌上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 6,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 7,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 9,
+   "len": 8,
+   "slice": "上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 12,
+   "len": 8,
+   "slice": "上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 20,
+   "len": 8,
+   "slice": "上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 7,
+   "end": 50,
+   "len": 8,
+   "slice": "上"
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 6,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 7,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 9,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 12,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 20,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 9,
+   "end": 50,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 6,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 7,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 9,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 12,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 20,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 12,
+   "end": 50,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 6,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 7,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 9,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 12,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 20,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 20,
+   "end": 50,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 0,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 1,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 2,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 3,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 4,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 5,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 6,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 7,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 9,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 12,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 20,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "他把断剑放在桌上",
+   "start": 50,
+   "end": 50,
+   "len": 8,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 1,
+   "len": 4,
+   "slice": "雨"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 2,
+   "len": 4,
+   "slice": "雨🌧"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 3,
+   "len": 4,
+   "slice": "雨🌧"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 4,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 5,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 6,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 7,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 9,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 12,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 20,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 0,
+   "end": 50,
+   "len": 4,
+   "slice": "雨🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 2,
+   "len": 4,
+   "slice": "🌧"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 3,
+   "len": 4,
+   "slice": "🌧"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 4,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 5,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 6,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 7,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 9,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 12,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 20,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 1,
+   "end": 50,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 3,
+   "len": 4,
+   "slice": "🌧"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 4,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 5,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 6,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 7,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 9,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 12,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 20,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 2,
+   "end": 50,
+   "len": 4,
+   "slice": "🌧夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 4,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 5,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 6,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 7,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 9,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 12,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 20,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 3,
+   "end": 50,
+   "len": 4,
+   "slice": "夜"
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 4,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 5,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 6,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 7,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 9,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 12,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 20,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "雨🌧夜",
+   "start": 50,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 1,
+   "len": 4,
+   "slice": "a"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 2,
+   "len": 4,
+   "slice": "a🌧"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 3,
+   "len": 4,
+   "slice": "a🌧"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 4,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 5,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 6,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 7,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 9,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 12,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 20,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 0,
+   "end": 50,
+   "len": 4,
+   "slice": "a🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 2,
+   "len": 4,
+   "slice": "🌧"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 3,
+   "len": 4,
+   "slice": "🌧"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 4,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 5,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 6,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 7,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 9,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 12,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 20,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 1,
+   "end": 50,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 3,
+   "len": 4,
+   "slice": "🌧"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 4,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 5,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 6,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 7,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 9,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 12,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 20,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 2,
+   "end": 50,
+   "len": 4,
+   "slice": "🌧b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 4,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 5,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 6,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 7,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 9,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 12,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 20,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 3,
+   "end": 50,
+   "len": 4,
+   "slice": "b"
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 4,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 5,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 6,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 7,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 9,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 12,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 20,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 0,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 1,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 2,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 3,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 4,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 5,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 6,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 7,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 9,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 12,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 20,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "a🌧b",
+   "start": 50,
+   "end": 50,
+   "len": 4,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 1,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 2,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 3,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 4,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 5,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 6,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 7,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 9,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 12,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 20,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 0,
+   "end": 50,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 2,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 3,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 4,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 5,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 6,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 7,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 9,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 12,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 20,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 1,
+   "end": 50,
+   "len": 2,
+   "slice": "🌧"
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 2,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 3,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 4,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 5,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 6,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 7,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 9,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 12,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 20,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 0,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 1,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 2,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 3,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 4,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 5,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 6,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 7,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 9,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 12,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 20,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "🌧",
+   "start": 50,
+   "end": 50,
+   "len": 2,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 1,
+   "len": 17,
+   "slice": "「"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 2,
+   "len": 17,
+   "slice": "「这"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 3,
+   "len": 17,
+   "slice": "「这不"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 4,
+   "len": 17,
+   "slice": "「这不是"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 5,
+   "len": 17,
+   "slice": "「这不是你"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 6,
+   "len": 17,
+   "slice": "「这不是你的"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 7,
+   "len": 17,
+   "slice": "「这不是你的剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 9,
+   "len": 17,
+   "slice": "「这不是你的剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 12,
+   "len": 17,
+   "slice": "「这不是你的剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 20,
+   "len": 17,
+   "slice": "「这不是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 0,
+   "end": 50,
+   "len": 17,
+   "slice": "「这不是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 2,
+   "len": 17,
+   "slice": "这"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 3,
+   "len": 17,
+   "slice": "这不"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 4,
+   "len": 17,
+   "slice": "这不是"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 5,
+   "len": 17,
+   "slice": "这不是你"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 6,
+   "len": 17,
+   "slice": "这不是你的"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 7,
+   "len": 17,
+   "slice": "这不是你的剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 9,
+   "len": 17,
+   "slice": "这不是你的剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 12,
+   "len": 17,
+   "slice": "这不是你的剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 20,
+   "len": 17,
+   "slice": "这不是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 1,
+   "end": 50,
+   "len": 17,
+   "slice": "这不是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 3,
+   "len": 17,
+   "slice": "不"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 4,
+   "len": 17,
+   "slice": "不是"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 5,
+   "len": 17,
+   "slice": "不是你"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 6,
+   "len": 17,
+   "slice": "不是你的"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 7,
+   "len": 17,
+   "slice": "不是你的剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 9,
+   "len": 17,
+   "slice": "不是你的剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 12,
+   "len": 17,
+   "slice": "不是你的剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 20,
+   "len": 17,
+   "slice": "不是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 2,
+   "end": 50,
+   "len": 17,
+   "slice": "不是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 4,
+   "len": 17,
+   "slice": "是"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 5,
+   "len": 17,
+   "slice": "是你"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 6,
+   "len": 17,
+   "slice": "是你的"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 7,
+   "len": 17,
+   "slice": "是你的剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 9,
+   "len": 17,
+   "slice": "是你的剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 12,
+   "len": 17,
+   "slice": "是你的剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 20,
+   "len": 17,
+   "slice": "是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 3,
+   "end": 50,
+   "len": 17,
+   "slice": "是你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 5,
+   "len": 17,
+   "slice": "你"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 6,
+   "len": 17,
+   "slice": "你的"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 7,
+   "len": 17,
+   "slice": "你的剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 9,
+   "len": 17,
+   "slice": "你的剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 12,
+   "len": 17,
+   "slice": "你的剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 20,
+   "len": 17,
+   "slice": "你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 4,
+   "end": 50,
+   "len": 17,
+   "slice": "你的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 6,
+   "len": 17,
+   "slice": "的"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 7,
+   "len": 17,
+   "slice": "的剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 9,
+   "len": 17,
+   "slice": "的剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 12,
+   "len": 17,
+   "slice": "的剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 20,
+   "len": 17,
+   "slice": "的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 5,
+   "end": 50,
+   "len": 17,
+   "slice": "的剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 6,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 7,
+   "len": 17,
+   "slice": "剑"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 9,
+   "len": 17,
+   "slice": "剑。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 12,
+   "len": 17,
+   "slice": "剑。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 20,
+   "len": 17,
+   "slice": "剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 6,
+   "end": 50,
+   "len": 17,
+   "slice": "剑。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 6,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 7,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 9,
+   "len": 17,
+   "slice": "。」"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 12,
+   "len": 17,
+   "slice": "。」他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 20,
+   "len": 17,
+   "slice": "。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 7,
+   "end": 50,
+   "len": 17,
+   "slice": "。」他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 6,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 7,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 9,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 12,
+   "len": 17,
+   "slice": "他低声"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 20,
+   "len": 17,
+   "slice": "他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 9,
+   "end": 50,
+   "len": 17,
+   "slice": "他低声说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 6,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 7,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 9,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 12,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 20,
+   "len": 17,
+   "slice": "说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 12,
+   "end": 50,
+   "len": 17,
+   "slice": "说🌧😀"
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 6,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 7,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 9,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 12,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 20,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 20,
+   "end": 50,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 0,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 1,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 2,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 3,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 4,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 5,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 6,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 7,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 9,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 12,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 20,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "「这不是你的剑。」他低声说🌧😀",
+   "start": 50,
+   "end": 50,
+   "len": 17,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 0,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 1,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 2,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 3,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 4,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 5,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 6,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 7,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 9,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 12,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 20,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 0,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 1,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 2,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 3,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 4,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 5,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 6,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 7,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 9,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 12,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 20,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "",
+   "start": 50,
+   "end": 50,
+   "len": 0,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 1,
+   "len": 7,
+   "slice": "第"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 2,
+   "len": 7,
+   "slice": "第一"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 3,
+   "len": 7,
+   "slice": "第一段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 4,
+   "len": 7,
+   "slice": "第一段\n"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 5,
+   "len": 7,
+   "slice": "第一段\n第"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 6,
+   "len": 7,
+   "slice": "第一段\n第二"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 7,
+   "len": 7,
+   "slice": "第一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 9,
+   "len": 7,
+   "slice": "第一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 12,
+   "len": 7,
+   "slice": "第一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 20,
+   "len": 7,
+   "slice": "第一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 0,
+   "end": 50,
+   "len": 7,
+   "slice": "第一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 2,
+   "len": 7,
+   "slice": "一"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 3,
+   "len": 7,
+   "slice": "一段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 4,
+   "len": 7,
+   "slice": "一段\n"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 5,
+   "len": 7,
+   "slice": "一段\n第"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 6,
+   "len": 7,
+   "slice": "一段\n第二"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 7,
+   "len": 7,
+   "slice": "一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 9,
+   "len": 7,
+   "slice": "一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 12,
+   "len": 7,
+   "slice": "一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 20,
+   "len": 7,
+   "slice": "一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 1,
+   "end": 50,
+   "len": 7,
+   "slice": "一段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 3,
+   "len": 7,
+   "slice": "段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 4,
+   "len": 7,
+   "slice": "段\n"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 5,
+   "len": 7,
+   "slice": "段\n第"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 6,
+   "len": 7,
+   "slice": "段\n第二"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 7,
+   "len": 7,
+   "slice": "段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 9,
+   "len": 7,
+   "slice": "段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 12,
+   "len": 7,
+   "slice": "段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 20,
+   "len": 7,
+   "slice": "段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 2,
+   "end": 50,
+   "len": 7,
+   "slice": "段\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 4,
+   "len": 7,
+   "slice": "\n"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 5,
+   "len": 7,
+   "slice": "\n第"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 6,
+   "len": 7,
+   "slice": "\n第二"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 7,
+   "len": 7,
+   "slice": "\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 9,
+   "len": 7,
+   "slice": "\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 12,
+   "len": 7,
+   "slice": "\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 20,
+   "len": 7,
+   "slice": "\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 3,
+   "end": 50,
+   "len": 7,
+   "slice": "\n第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 5,
+   "len": 7,
+   "slice": "第"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 6,
+   "len": 7,
+   "slice": "第二"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 7,
+   "len": 7,
+   "slice": "第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 9,
+   "len": 7,
+   "slice": "第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 12,
+   "len": 7,
+   "slice": "第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 20,
+   "len": 7,
+   "slice": "第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 4,
+   "end": 50,
+   "len": 7,
+   "slice": "第二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 6,
+   "len": 7,
+   "slice": "二"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 7,
+   "len": 7,
+   "slice": "二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 9,
+   "len": 7,
+   "slice": "二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 12,
+   "len": 7,
+   "slice": "二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 20,
+   "len": 7,
+   "slice": "二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 5,
+   "end": 50,
+   "len": 7,
+   "slice": "二段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 6,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 7,
+   "len": 7,
+   "slice": "段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 9,
+   "len": 7,
+   "slice": "段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 12,
+   "len": 7,
+   "slice": "段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 20,
+   "len": 7,
+   "slice": "段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 6,
+   "end": 50,
+   "len": 7,
+   "slice": "段"
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 6,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 7,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 9,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 12,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 20,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 7,
+   "end": 50,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 6,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 7,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 9,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 12,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 20,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 9,
+   "end": 50,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 6,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 7,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 9,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 12,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 20,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 12,
+   "end": 50,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 6,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 7,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 9,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 12,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 20,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 20,
+   "end": 50,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 0,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 1,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 2,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 3,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 4,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 5,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 6,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 7,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 9,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 12,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 20,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "第一段\n第二段",
+   "start": 50,
+   "end": 50,
+   "len": 7,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 1,
+   "len": 24,
+   "slice": "顾"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 2,
+   "len": 24,
+   "slice": "顾青"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 3,
+   "len": 24,
+   "slice": "顾青抬"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 4,
+   "len": 24,
+   "slice": "顾青抬头"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 5,
+   "len": 24,
+   "slice": "顾青抬头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 6,
+   "len": 24,
+   "slice": "顾青抬头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 7,
+   "len": 24,
+   "slice": "顾青抬头👀看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 9,
+   "len": 24,
+   "slice": "顾青抬头👀看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 12,
+   "len": 24,
+   "slice": "顾青抬头👀看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 20,
+   "len": 24,
+   "slice": "顾青抬头👀看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 0,
+   "end": 50,
+   "len": 24,
+   "slice": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 2,
+   "len": 24,
+   "slice": "青"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 3,
+   "len": 24,
+   "slice": "青抬"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 4,
+   "len": 24,
+   "slice": "青抬头"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 5,
+   "len": 24,
+   "slice": "青抬头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 6,
+   "len": 24,
+   "slice": "青抬头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 7,
+   "len": 24,
+   "slice": "青抬头👀看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 9,
+   "len": 24,
+   "slice": "青抬头👀看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 12,
+   "len": 24,
+   "slice": "青抬头👀看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 20,
+   "len": 24,
+   "slice": "青抬头👀看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 1,
+   "end": 50,
+   "len": 24,
+   "slice": "青抬头👀看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 3,
+   "len": 24,
+   "slice": "抬"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 4,
+   "len": 24,
+   "slice": "抬头"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 5,
+   "len": 24,
+   "slice": "抬头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 6,
+   "len": 24,
+   "slice": "抬头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 7,
+   "len": 24,
+   "slice": "抬头👀看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 9,
+   "len": 24,
+   "slice": "抬头👀看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 12,
+   "len": 24,
+   "slice": "抬头👀看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 20,
+   "len": 24,
+   "slice": "抬头👀看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 2,
+   "end": 50,
+   "len": 24,
+   "slice": "抬头👀看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 4,
+   "len": 24,
+   "slice": "头"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 5,
+   "len": 24,
+   "slice": "头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 6,
+   "len": 24,
+   "slice": "头👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 7,
+   "len": 24,
+   "slice": "头👀看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 9,
+   "len": 24,
+   "slice": "头👀看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 12,
+   "len": 24,
+   "slice": "头👀看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 20,
+   "len": 24,
+   "slice": "头👀看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 3,
+   "end": 50,
+   "len": 24,
+   "slice": "头👀看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 5,
+   "len": 24,
+   "slice": "👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 6,
+   "len": 24,
+   "slice": "👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 7,
+   "len": 24,
+   "slice": "👀看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 9,
+   "len": 24,
+   "slice": "👀看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 12,
+   "len": 24,
+   "slice": "👀看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 20,
+   "len": 24,
+   "slice": "👀看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 4,
+   "end": 50,
+   "len": 24,
+   "slice": "👀看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 6,
+   "len": 24,
+   "slice": "👀"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 7,
+   "len": 24,
+   "slice": "👀看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 9,
+   "len": 24,
+   "slice": "👀看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 12,
+   "len": 24,
+   "slice": "👀看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 20,
+   "len": 24,
+   "slice": "👀看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 5,
+   "end": 50,
+   "len": 24,
+   "slice": "👀看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 6,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 7,
+   "len": 24,
+   "slice": "看"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 9,
+   "len": 24,
+   "slice": "看了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 12,
+   "len": 24,
+   "slice": "看了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 20,
+   "len": 24,
+   "slice": "看了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 6,
+   "end": 50,
+   "len": 24,
+   "slice": "看了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 6,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 7,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 9,
+   "len": 24,
+   "slice": "了他"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 12,
+   "len": 24,
+   "slice": "了他一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 20,
+   "len": 24,
+   "slice": "了他一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 7,
+   "end": 50,
+   "len": 24,
+   "slice": "了他一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 6,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 7,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 9,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 12,
+   "len": 24,
+   "slice": "一眼，"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 20,
+   "len": 24,
+   "slice": "一眼，认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 9,
+   "end": 50,
+   "len": 24,
+   "slice": "一眼，认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 6,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 7,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 9,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 12,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 20,
+   "len": 24,
+   "slice": "认出了剑身上的「"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 12,
+   "end": 50,
+   "len": 24,
+   "slice": "认出了剑身上的「砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 6,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 7,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 9,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 12,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 20,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 20,
+   "end": 50,
+   "len": 24,
+   "slice": "砚」字。"
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 0,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 1,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 2,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 3,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 4,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 5,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 6,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 7,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 9,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 12,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 20,
+   "len": 24,
+   "slice": ""
+  },
+  {
+   "text": "顾青抬头👀看了他一眼，认出了剑身上的「砚」字。",
+   "start": 50,
+   "end": 50,
+   "len": 24,
+   "slice": ""
+  }
+ ]
+}

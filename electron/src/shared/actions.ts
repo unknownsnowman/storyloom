@@ -1,0 +1,218 @@
+/**
+ * IPC 动作表：**按动作开放**，渲染层永远拿不到 URL、方法名和凭据。
+ *
+ * 设计要点（对应迁移清单 E0「IPC 按动作开放」）：
+ *
+ * 1. 动作是**白名单常量**，不是一个"任意路径代理"。渲染层只能请求表里有的东西，
+ *    所以即使渲染进程被注入脚本，也构造不出 `DELETE /api/projects/...` 这种请求
+ * 2. id 一律先按 UUID 校验再拼路径（既防路径穿越，也让"传错了什么"在边界即报错）
+ * 3. 每个动作只接受自己声明的参数；多余字段直接拒绝（不静默忽略）
+ *
+ * 校验和拼路径放在 `shared/`：主进程与测试共用同一份实现，
+ * 不会出现"测试通过、主进程另一套"的情况。
+ */
+
+import { BridgeError } from './errors.ts';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface ResolvedAction {
+  method: HttpMethod;
+  path: string;
+  body?: unknown;
+  query?: Record<string, string | number>;
+}
+
+/** 渲染层可用的动作（按域分组；后续阶段在这里追加，别处不出现裸路径）。 */
+export type ActionRequest =
+  | { action: 'healthz' }
+  | { action: 'projects.list' }
+  | { action: 'projects.get'; projectId: string }
+  | { action: 'projects.create'; title: string; description?: string }
+  | { action: 'projects.tree'; projectId: string }
+  | { action: 'volumes.create'; projectId: string; title: string }
+  | { action: 'volumes.patch'; volumeId: string; title: string }
+  | { action: 'chapters.create'; projectId: string; title: string; volumeId?: string }
+  | { action: 'chapters.get'; chapterId: string }
+  | { action: 'chapters.patch'; chapterId: string; title: string }
+  | { action: 'chapters.move'; chapterId: string; volumeId: string; index: number }
+  | { action: 'chapters.save'; chapterId: string; content: string; expectedRevision: number }
+  | { action: 'chapters.revisions'; chapterId: string }
+  | { action: 'chapters.revision'; chapterId: string; revision: number }
+  | { action: 'chapters.diff'; chapterId: string; fromRevision: number; toRevision: number }
+  | { action: 'chapters.restore'; chapterId: string; revision: number; expectedRevision: number }
+  | { action: 'chapters.finalize'; chapterId: string }
+  | { action: 'chapters.reopen'; chapterId: string };
+
+export type ActionName = ActionRequest['action'];
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
+function requireUuid(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  if (!isUuid(value)) {
+    throw new BridgeError('INVALID_REQUEST', `参数 ${key} 必须是 UUID`, { key, value: String(value) });
+  }
+  return value;
+}
+
+function requireText(args: Record<string, unknown>, key: string, max = 200): string {
+  const value = args[key];
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > max) {
+    throw new BridgeError('INVALID_REQUEST', `参数 ${key} 必须是非空字符串（≤${max} 字）`, { key });
+  }
+  return value;
+}
+
+function requireInt(args: Record<string, unknown>, key: string, min: number, max: number): number {
+  const value = args[key];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new BridgeError('INVALID_REQUEST', `参数 ${key} 必须是 ${min}–${max} 的整数`, { key });
+  }
+  return value;
+}
+
+function optionalText(args: Record<string, unknown>, key: string, max = 200): string | undefined {
+  if (args[key] === undefined || args[key] === null) return undefined;
+  return requireText(args, key, max);
+}
+
+/** 正文不做长度上限（长章本来就能很长），但必须是字符串。 */
+function requireContent(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  if (typeof value !== 'string') {
+    throw new BridgeError('INVALID_REQUEST', `参数 ${key} 必须是字符串`, { key });
+  }
+  return value;
+}
+
+const MAX_REVISION = 1_000_000;
+
+/**
+ * 把动作请求翻成真正的 HTTP 调用；不合法直接抛 `BridgeError('INVALID_REQUEST')`。
+ * **唯一**允许拼路径的地方。
+ */
+export function resolveAction(request: ActionRequest): ResolvedAction {
+  const args = request as unknown as Record<string, unknown>;
+  switch (request.action) {
+    case 'healthz':
+      return { method: 'GET', path: '/healthz' };
+    case 'projects.list':
+      return { method: 'GET', path: '/api/projects' };
+    case 'projects.get':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}` };
+    case 'projects.create': {
+      const title = requireText(args, 'title');
+      return {
+        method: 'POST',
+        path: '/api/projects',
+        body: { title, description: optionalText(args, 'description', 2000) ?? '' },
+      };
+    }
+    case 'projects.tree':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/tree` };
+    case 'volumes.create': {
+      const projectId = requireUuid(args, 'projectId');
+      return { method: 'POST', path: `/api/projects/${projectId}/volumes`, body: { title: requireText(args, 'title') } };
+    }
+    case 'volumes.patch': {
+      const volumeId = requireUuid(args, 'volumeId');
+      return { method: 'PATCH', path: `/api/volumes/${volumeId}`, body: { title: requireText(args, 'title') } };
+    }
+    case 'chapters.create': {
+      const projectId = requireUuid(args, 'projectId');
+      const volumeId = args['volumeId'];
+      const body: Record<string, unknown> = { title: requireText(args, 'title') };
+      if (volumeId !== undefined) body['volume_id'] = requireUuid(args, 'volumeId');
+      return { method: 'POST', path: `/api/projects/${projectId}/chapters`, body };
+    }
+    case 'chapters.get':
+      return { method: 'GET', path: `/api/chapters/${requireUuid(args, 'chapterId')}` };
+    case 'chapters.patch': {
+      const chapterId = requireUuid(args, 'chapterId');
+      return { method: 'PATCH', path: `/api/chapters/${chapterId}`, body: { title: requireText(args, 'title') } };
+    }
+    case 'chapters.move': {
+      const chapterId = requireUuid(args, 'chapterId');
+      const volumeId = requireUuid(args, 'volumeId');
+      return {
+        method: 'POST',
+        path: `/api/chapters/${chapterId}/move`,
+        body: { volume_id: volumeId, index: requireInt(args, 'index', 1, 100_000) },
+      };
+    }
+    case 'chapters.save': {
+      const chapterId = requireUuid(args, 'chapterId');
+      return {
+        method: 'PUT',
+        path: `/api/chapters/${chapterId}/content`,
+        body: {
+          content: requireContent(args, 'content'),
+          expected_revision: requireInt(args, 'expectedRevision', 0, MAX_REVISION),
+        },
+      };
+    }
+    case 'chapters.revisions':
+      return { method: 'GET', path: `/api/chapters/${requireUuid(args, 'chapterId')}/revisions` };
+    case 'chapters.revision': {
+      const chapterId = requireUuid(args, 'chapterId');
+      const revision = requireInt(args, 'revision', 0, MAX_REVISION);
+      return { method: 'GET', path: `/api/chapters/${chapterId}/revisions/${revision}` };
+    }
+    case 'chapters.diff': {
+      const chapterId = requireUuid(args, 'chapterId');
+      const from = requireInt(args, 'fromRevision', 0, MAX_REVISION);
+      const to = requireInt(args, 'toRevision', 0, MAX_REVISION);
+      return {
+        method: 'GET',
+        path: `/api/chapters/${chapterId}/diff`,
+        query: { from_revision: from, to_revision: to },
+      };
+    }
+    case 'chapters.restore': {
+      const chapterId = requireUuid(args, 'chapterId');
+      return {
+        method: 'POST',
+        path: `/api/chapters/${chapterId}/restore`,
+        body: {
+          revision: requireInt(args, 'revision', 1, MAX_REVISION),
+          expected_revision: requireInt(args, 'expectedRevision', 0, MAX_REVISION),
+        },
+      };
+    }
+    case 'chapters.finalize':
+      return { method: 'POST', path: `/api/chapters/${requireUuid(args, 'chapterId')}/finalize` };
+    case 'chapters.reopen':
+      return { method: 'POST', path: `/api/chapters/${requireUuid(args, 'chapterId')}/reopen` };
+    default: {
+      const unknown = (request as { action?: string }).action ?? '(空)';
+      throw new BridgeError('INVALID_REQUEST', `未知动作：${unknown}`, { action: unknown });
+    }
+  }
+}
+
+/** 供测试与界面列出"当前开放了哪些动作"。 */
+export const ACTION_NAMES: readonly ActionName[] = [
+  'healthz',
+  'projects.list',
+  'projects.get',
+  'projects.create',
+  'projects.tree',
+  'volumes.create',
+  'volumes.patch',
+  'chapters.create',
+  'chapters.get',
+  'chapters.patch',
+  'chapters.move',
+  'chapters.save',
+  'chapters.revisions',
+  'chapters.revision',
+  'chapters.diff',
+  'chapters.restore',
+  'chapters.finalize',
+  'chapters.reopen',
+];

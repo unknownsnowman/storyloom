@@ -1,0 +1,245 @@
+"""生成 Electron ↔ 后端的**真实 API 契约**用例（Electron 侧 `tests/contract.test.ts` 读这份 JSON）。
+
+用法（在仓库根执行）：
+
+    .venv\\Scripts\\python.exe electron\\scripts\\verify-api-contract.py
+
+做两件事：
+
+1. 用真实的 FastAPI 应用（TestClient，走真实路由/校验/序列化）把 Electron **开放的动作**
+   逐条打一遍，记录：HTTP 方法、路径模板、请求体键、响应字段、状态码
+2. 顺带验证冲突契约：过期的 `expected_revision` 必须回 `409 STALE_REVISION`
+   且 `context.current_revision` 是最新版本（Electron 靠它把草稿挂到新基准上）
+
+Electron 侧的测试再拿这份记录去对账 `resolveAction()` 生成的请求，
+所以"前端以为的接口"与"后端真实接口"不会各说各话。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("JOBS_AUTOSTART", "0")
+os.environ.setdefault("EMBEDDING_BACKEND", "fake")
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import delete  # noqa: E402
+
+from wenmo.api.app import app  # noqa: E402
+from wenmo.storage.models.writing import Project  # noqa: E402
+from wenmo.storage.session import SessionLocal  # noqa: E402
+
+OUT = ROOT / "electron" / "tests" / "fixtures" / "api-contract.json"
+
+
+def fields_of(payload: Any) -> list[str]:
+    """响应字段清单：对象取键，数组取第一个元素的键（空数组就没有字段）。"""
+    if isinstance(payload, dict):
+        return sorted(payload.keys())
+    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+        return sorted(payload[0].keys())
+    return []
+
+
+def main() -> int:
+    calls: list[dict[str, Any]] = []
+    problems: list[str] = []
+
+    with TestClient(app) as client:
+        project = client.post("/api/projects", json={"title": "Electron 契约作品"}).json()
+        project_id = project["id"]
+        volume = client.post(f"/api/projects/{project_id}/volumes", json={"title": "第一卷"}).json()
+        chapter = client.post(
+            f"/api/projects/{project_id}/chapters", json={"title": "第一章 雨夜", "volume_id": volume["id"]}
+        ).json()
+        chapter_id = chapter["id"]
+        empty_chapter = client.post(
+            f"/api/projects/{project_id}/chapters", json={"title": "第二章 空稿", "volume_id": volume["id"]}
+        ).json()
+
+        def record(
+            action: str,
+            method: str,
+            response: Any,
+            *,
+            path_template: str | None = None,
+            request_body: dict[str, Any] | None = None,
+            expected_status: int = 200,
+            note: str = "",
+        ) -> None:
+            status = response.status_code
+            if status != expected_status:
+                problems.append(f"{action}: 期望 {expected_status}，实际 {status}：{response.text[:160]}")
+                return
+            calls.append(
+                {
+                    "action": action,
+                    "method": method,
+                    "path_template": path_template,
+                    "request_body": request_body,
+                    "status": status,
+                    "fields": fields_of(response.json()),
+                    **({"note": note} if note else {}),
+                }
+            )
+
+        # ---- 读：健康、作品、目录、章节
+        record("healthz", "GET", client.get("/healthz"), path_template="/healthz")
+        record("projects.list", "GET", client.get("/api/projects"), path_template="/api/projects")
+        record("projects.get", "GET", client.get(f"/api/projects/{project_id}"), path_template="/api/projects/{projectId}")
+        record(
+            "projects.tree",
+            "GET",
+            client.get(f"/api/projects/{project_id}/tree"),
+            path_template="/api/projects/{projectId}/tree",
+        )
+        record("chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}")
+
+        # ---- 写：正文（首次写入 → 冲突 → 再写）
+        first_save = client.put(
+            f"/api/chapters/{chapter_id}/content",
+            json={"content": "雨夜里，顾青推门进来。\n\n他把断剑放在桌上。\n", "expected_revision": 0},
+        )
+        record(
+            "chapters.save",
+            "PUT",
+            first_save,
+            path_template="/api/chapters/{chapterId}/content",
+            request_body={"content": "…", "expected_revision": 0},
+            note="首次写入 r0 → r1",
+        )
+        stale = client.put(
+            f"/api/chapters/{chapter_id}/content",
+            json={"content": "冲突写入", "expected_revision": 0},
+        )
+        if stale.status_code != 409 or stale.json().get("code") != "STALE_REVISION":
+            problems.append(f"冲突契约不成立：{stale.status_code} {stale.text[:160]}")
+        else:
+            context = stale.json().get("context") or {}
+            if context.get("current_revision") != 1:
+                problems.append(f"冲突上下文缺 current_revision：{context}")
+            calls.append(
+                {
+                    "action": "chapters.save",
+                    "method": "PUT",
+                    "path_template": "/api/chapters/{chapterId}/content",
+                    "request_body": {"content": "…", "expected_revision": 0},
+                    "status": 409,
+                    "fields": sorted(stale.json().keys()),
+                    "error_code": "STALE_REVISION",
+                    "error_context_keys": sorted(context.keys()),
+                    "note": "过期修订必须 409，且带 current_revision",
+                }
+            )
+
+        second_save = client.put(
+            f"/api/chapters/{chapter_id}/content",
+            json={"content": "雨夜里，顾青推门进来。\n\n他把断剑放在桌上。\n\n没人说话。\n", "expected_revision": 1},
+        )
+        record("chapters.save", "PUT", second_save, path_template="/api/chapters/{chapterId}/content", note="r1 → r2")
+
+        # ---- 修订：列表、单版、差异、恢复、定稿、取消定稿
+        record(
+            "chapters.revisions",
+            "GET",
+            client.get(f"/api/chapters/{chapter_id}/revisions"),
+            path_template="/api/chapters/{chapterId}/revisions",
+        )
+        record(
+            "chapters.revision",
+            "GET",
+            client.get(f"/api/chapters/{chapter_id}/revisions/1"),
+            path_template="/api/chapters/{chapterId}/revisions/{revision}",
+        )
+        record(
+            "chapters.diff",
+            "GET",
+            client.get(f"/api/chapters/{chapter_id}/diff", params={"from_revision": 1, "to_revision": 2}),
+            path_template="/api/chapters/{chapterId}/diff",
+            note="查询串 from_revision/to_revision",
+        )
+        record(
+            "chapters.restore",
+            "POST",
+            client.post(f"/api/chapters/{chapter_id}/restore", json={"revision": 1, "expected_revision": 2}),
+            path_template="/api/chapters/{chapterId}/restore",
+            request_body={"revision": 1, "expected_revision": 2},
+            note="恢复旧稿 = 再写一版（历史不回改）",
+        )
+        record(
+            "chapters.finalize",
+            "POST",
+            client.post(f"/api/chapters/{chapter_id}/finalize"),
+            path_template="/api/chapters/{chapterId}/finalize",
+        )
+        record(
+            "chapters.reopen",
+            "POST",
+            client.post(f"/api/chapters/{chapter_id}/reopen"),
+            path_template="/api/chapters/{chapterId}/reopen",
+        )
+        record(
+            "chapters.get",
+            "GET",
+            client.get(f"/api/chapters/{empty_chapter['id']}"),
+            path_template="/api/chapters/{chapterId}",
+            note="空章：current_revision=0、content 为空串",
+        )
+
+        # ---- 目录维护（E1 需要）
+        record(
+            "volumes.create",
+            "POST",
+            client.post(f"/api/projects/{project_id}/volumes", json={"title": "第二卷"}),
+            path_template="/api/projects/{projectId}/volumes",
+            request_body={"title": "…"},
+            expected_status=201,
+        )
+        record(
+            "chapters.create",
+            "POST",
+            client.post(f"/api/projects/{project_id}/chapters", json={"title": "第三章", "volume_id": volume["id"]}),
+            path_template="/api/projects/{projectId}/chapters",
+            request_body={"title": "…", "volume_id": "…"},
+            expected_status=201,
+        )
+        record("chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}")
+
+        # 清理
+        with SessionLocal() as db:
+            db.execute(delete(Project).where(Project.id == uuid.UUID(project_id)))
+            db.commit()
+
+    fixture = {
+        "generated_by": "electron/scripts/verify-api-contract.py",
+        "note": "由真实 FastAPI 应用生成；Electron 侧用它对齐动作表与响应字段",
+        "ids": {"projectId": "11111111-1111-4111-8111-111111111111",
+                "volumeId": "33333333-3333-4333-8333-333333333333",
+                "chapterId": "22222222-2222-4222-8222-222222222222"},
+        "calls": calls,
+        "problems": problems,
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(fixture, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"写入 {OUT.relative_to(ROOT)}：{len(calls)} 条契约记录")
+    if problems:
+        print("契约问题：")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+    print("契约自检通过：所有动作都与真实后端一致，409 STALE_REVISION 含 current_revision")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

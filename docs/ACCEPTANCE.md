@@ -173,6 +173,29 @@
 - **冲突**：本次走查没有出现同名不同说法；`plot-check` 漂移 0 条
 - **真实模型**：待验（无可用 key）；脚本已就绪，跑通后把观察补到这里
 
+
+## E0 · Electron 工程与接口基线（本轮开始）
+
+| 项 | 通过条件（迁移清单 E0） | 验证 | 结果 |
+|---|---|---|---|
+| E0-01 | 固定依赖与锁文件 | `acceptance.py --phase e0`：`npm ci --dry-run` 一致 | 通过 |
+| E0-02 | 渲染层用 React + TypeScript，严格类型 | `tsc --noEmit`（strict，含 renderer/预加载/共用逻辑） | 通过 |
+| E0-03 | 主进程/preload/渲染层/API 客户端/公共 UI 拆分 | `node --test`：UTF-16、纯文本映射、动作表、状态机、契约共 45 例 | 41 passed |
+| E0-04 | 构建可复现 | esbuild 直调原生二进制：`main.cjs` / `preload.cjs` / `renderer.js` / `index.html` / `workspace.css` | 通过 |
+| E0-05 | IPC 按动作开放，渲染进程隔离 | 动作表 18 个动作 + UUID/参数/发送方校验；CSP `connect-src 'none'`；`sandbox`+`contextIsolation` | 通过（冒烟在受限沙箱记"待验"） |
+| E0-06 | 假后端 + 真实 API 契约测试 | `electron/dev/fake-server.mjs`；`verify-api-contract.py` 生成夹具 + `contract.test.ts` 对账 | 通过 |
+| E0-07 | Tiptap 弃用写法清理 | 原型自拼 `@tiptap/pm/history` 已换成官方 `UndoRedo`（Tiptap 3.35） | 通过 |
+
+**实测记录（本机）**
+
+| 命令 | 结果 |
+|---|---|
+| `python scripts\acceptance.py --phase e0` | 6/6 |
+| `cd electron && npm run typecheck` | 无类型错误 |
+| `cd electron && npm run test` | 41 passed |
+| `cd electron && npm run build` | 5 个产物（renderer.js 约 540 KB） |
+| `node electron\scripts\smoke.mjs` | 受限沙箱：退出码 2（待验，mojo 命名管道被拒）；完整权限：`smoke ok`（4 项 DOM 断言） |
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |

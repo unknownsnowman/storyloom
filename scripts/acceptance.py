@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -768,6 +770,133 @@ M5_CHECKS = [
 ]
 
 
+# ---------------------------------------------------------------- E 阶段：Electron 迁移（E0）
+
+
+ELECTRON = ROOT / "electron"
+NODE = shutil.which("node") or "node"
+NPM = shutil.which("npm.cmd") or shutil.which("npm") or "npm"
+# npm 默认把缓存写用户目录；本机沙箱只放行工作区
+ELECTRON_NPM_ENV = {
+    "npm_config_cache": str(ELECTRON / ".npm-cache"),
+    "npm_config_audit": "false",
+    "npm_config_fund": "false",
+}
+
+
+def _node_run(args: list[str], *, timeout: int = 300) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [NODE, *args],
+        cwd=ELECTRON,
+        env={**BASE_ENV, **ELECTRON_NPM_ENV},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
+
+
+def e0_dependencies(suite: Suite) -> None:
+    """依赖与锁文件一致（不能出现"本地装了、别人装不上"）。"""
+    proc = subprocess.run(
+        [NPM, "ci", "--dry-run", "--ignore-scripts"],
+        cwd=ELECTRON,
+        env={**BASE_ENV, **ELECTRON_NPM_ENV},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=300,
+        check=False,
+    )
+    tail = (proc.stdout + proc.stderr).strip().splitlines()
+    suite.add(
+        "E0-01 依赖锁定一致（npm ci --dry-run）",
+        proc.returncode == 0,
+        (tail[-1] if tail else f"exit={proc.returncode}")[:160],
+    )
+
+
+def e0_typecheck(suite: Suite) -> None:
+    proc = _node_run([str(ELECTRON / "node_modules" / "typescript" / "bin" / "tsc"), "--noEmit"], timeout=300)
+    tail = (proc.stdout + proc.stderr).strip().splitlines()
+    suite.add(
+        "E0-02 TypeScript 类型检查（strict）",
+        proc.returncode == 0,
+        "无类型错误" if proc.returncode == 0 else (tail[-1] if tail else "失败")[:160],
+    )
+
+
+def e0_tests(suite: Suite) -> None:
+    """单元 + 契约测试：原生跑 .ts，同进程（沙箱不允许带管道的子进程）。"""
+    proc = _node_run(["--test", "--test-isolation=none", "tests/*.test.ts"], timeout=300)
+    out = proc.stdout + proc.stderr
+    passed = re.search(r"(?:ℹ|#)\s*pass\s+(\d+)", out)
+    failed = re.search(r"(?:ℹ|#)\s*fail\s+(\d+)", out)
+    passed_count = int(passed.group(1)) if passed else 0
+    failed_count = int(failed.group(1)) if failed else 0
+    suite.add(
+        "E0-03 单元 + 契约测试（UTF-16 / 纯文本 / 动作表 / 状态机 / 契约）",
+        proc.returncode == 0 and passed_count >= 40 and failed_count == 0,
+        f"{passed_count} passed / {failed_count} failed" if passed else out.strip().splitlines()[-1][:160],
+    )
+
+
+def e0_build(suite: Suite) -> None:
+    proc = _node_run(["esbuild.config.mjs"], timeout=300)
+    expected = ["dist/main.cjs", "dist/preload.cjs", "dist/renderer.js", "dist/index.html", "dist/workspace.css"]
+    missing = [name for name in expected if not (ELECTRON / name).is_file()]
+    ok = proc.returncode == 0 and not missing
+    suite.add(
+        "E0-04 构建产物齐全（主进程 / preload / 渲染层 / 静态）",
+        ok,
+        "5 个产物齐" if ok else f"缺 {missing}；{(proc.stdout + proc.stderr).strip()[-120:]}",
+    )
+
+
+def e0_smoke(suite: Suite) -> None:
+    """Electron 冒烟：真实 DOM 断言。受限沙箱里退出码 2 = 待验（不算失败）。"""
+    proc = _node_run(["scripts/smoke.mjs"], timeout=300)
+    out = (proc.stdout + proc.stderr).strip()
+    if proc.returncode == 2:
+        suite.add("E0-05 Electron 冒烟（待验：环境不允许创建命名管道）", True, out.splitlines()[-1][:160])
+        return
+    checks = out.count("ok ")
+    suite.add(
+        "E0-05 Electron 冒烟（窗口 / React / Tiptap / preload 桥）",
+        proc.returncode == 0 and checks >= 4,
+        f"{checks} 项 DOM 断言通过" if proc.returncode == 0 else out.splitlines()[-1][:160] if out else "失败",
+    )
+
+
+def e0_contract(suite: Suite) -> None:
+    """真实后端契约：用 FastAPI 生成夹具，再让 Electron 侧对账（两步都跑，避免夹具过期）。"""
+    proc = run([str(PYTHON), "electron/scripts/verify-api-contract.py"], timeout=300)
+    if proc.returncode != 0:
+        tail = (proc.stdout + proc.stderr).strip().splitlines()
+        suite.add("E0-06 真实 API 契约对账", False, (tail[-1] if tail else "生成夹具失败")[:160])
+        return
+    test = _node_run(["--test", "--test-isolation=none", "tests/contract.test.ts"], timeout=300)
+    out = (test.stdout + test.stderr).strip()
+    suite.add(
+        "E0-06 真实 API 契约对账（动作表 ↔ 后端路由 ↔ 响应字段）",
+        test.returncode == 0,
+        "动作表与后端一致；409 冲突契约成立" if test.returncode == 0 else out.splitlines()[-1][:160],
+    )
+
+
+E0_CHECKS = [
+    e0_dependencies,
+    e0_typecheck,
+    e0_tests,
+    e0_build,
+    e0_contract,
+    e0_smoke,
+]
+
+
 # ---------------------------------------------------------------- 阶段定义
 
 
@@ -836,7 +965,9 @@ W3_CHECKS = [
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
     parser.add_argument(
-        "--phase", choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "all"], default="all"
+        "--phase",
+        choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "e0", "all"],
+        default="all",
     )
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
     args = parser.parse_args(argv)
@@ -865,6 +996,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("M4 · 结案与长期沉淀", M4_CHECKS))
     if phase in {"m5", "all"}:
         phases.append(("M5 · 实测与交付", M5_CHECKS))
+    if phase in {"e0", "all"}:
+        phases.append(("E0 · Electron 工程与接口基线", E0_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

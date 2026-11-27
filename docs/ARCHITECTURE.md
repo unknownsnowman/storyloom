@@ -10,6 +10,7 @@
 ```
 desktop/  ──HTTP──▶  api/  ──▶  writing / agent / models / jobs  ──▶  storage/
 （Qt 工作区）        （编解码）    （业务规则 + 事务边界）              （连接与模型）
+electron/ ──IPC───▶  主进程 ──HTTP──▶（同一条 HTTP 路径，与 Qt 端共用后端与正文数据）
 ```
 
 | 层 | 职责 | 不做什么 |
@@ -18,6 +19,7 @@ desktop/  ──HTTP──▶  api/  ──▶  writing / agent / models / jobs 
 | `writing/` `agent/` `models/` `jobs/` | 业务规则与事务（自己 commit） | 不 import FastAPI、不 import Qt |
 | `storage/` | 连接、会话、ORM 模型 | 不含业务判断 |
 | `desktop/` | HTTP 客户端 + 展示纯函数 + Qt 面板 | 不直连数据库/服务层 |
+| `electron/` | 主进程（唯一持有服务地址/令牌）+ preload（只暴露动作）+ React 渲染层 | 渲染层不直连网络、不知道 URL |
 
 为什么桌面端走 HTTP 而不是同进程直调：规格要求"桌面端通过 HTTP 提交命令、通过 SSE 接收过程"，
 且服务必须是**唯一**写入入口——两条并行写路径迟早会漂移。

@@ -1,0 +1,45 @@
+/**
+ * 渲染层的 API 客户端：`window.wenmo.call(action)` 的薄封装。
+ *
+ * 这里**没有 URL**（渲染层根本不知道后端在哪），只有动作名与类型。
+ * 失败统一成 `{ok:false, code}`，界面按 code 分支（`shared/errors.ts` 负责翻译人话）。
+ */
+
+import type { ActionRequest } from '../../shared/actions.ts';
+import type { ApiErrorBody } from '../../shared/types.ts';
+
+export interface WenmoBridgeLike {
+  call: (request: ActionRequest) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  actions: readonly string[];
+}
+
+export type Result<T> =
+  | { ok: true; data: T }
+  | { ok: false; code: string; message: string; context: Record<string, unknown> };
+
+function bridge(): WenmoBridgeLike {
+  const value = (globalThis as { wenmo?: WenmoBridgeLike }).wenmo;
+  if (!value) {
+    throw new Error('preload 桥未注入：window.wenmo 不存在（界面应在 Electron 里运行）');
+  }
+  return value;
+}
+
+export async function call<T>(request: ActionRequest): Promise<Result<T>> {
+  const response = await bridge().call(request);
+  if (response.ok) {
+    return { ok: true, data: response.data as T };
+  }
+  const body = (response.data ?? {}) as Partial<ApiErrorBody>;
+  return {
+    ok: false,
+    code: typeof body.code === 'string' ? body.code : 'INTERNAL_ERROR',
+    message: typeof body.message === 'string' ? body.message : '请求失败',
+    context: (body.context as Record<string, unknown> | undefined) ?? {},
+  };
+}
+
+/** 供自检/调试：当前 preload 暴露了哪些动作。 */
+export function availableActions(): readonly string[] {
+  return bridge().actions;
+}

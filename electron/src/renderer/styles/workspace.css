@@ -1,0 +1,218 @@
+/* 文墨 Electron 工作区样式：暖白表面 + 舒适行宽 + 深青主操作色（沿用 Qt 端观感）。 */
+:root {
+  --paper: #f3efe7;
+  --surface: #fffcf5;
+  --line: #ded8cd;
+  --ink: #282521;
+  --muted: #5a5149;
+  --accent: #245c53;
+  --danger: #a4402f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.5 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+}
+
+#root,
+.workspace {
+  height: 100%;
+}
+
+.workspace {
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr) 32px;
+}
+
+.topbar,
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.statusbar {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.brand {
+  font: 700 20px 'Microsoft YaHei', sans-serif;
+  color: var(--accent);
+}
+
+.project-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.grow {
+  flex: 1;
+}
+
+.health {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.health-ok {
+  color: var(--accent);
+}
+
+.health-down {
+  color: var(--danger);
+}
+
+button,
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid #ccc5ba;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#save:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.tree {
+  overflow: auto;
+  padding: 16px;
+  border-right: 1px solid var(--line);
+}
+
+.tree h2 {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+.volume-title {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chapter {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.chapter:hover {
+  background: #f6f1e7;
+}
+
+.chapter.current {
+  background: #e8efe9;
+  border-color: #b9cfc2;
+  color: var(--accent);
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.writing {
+  overflow: auto;
+  padding: 20px 28px 48px;
+  background: var(--surface);
+}
+
+.chapter-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 46em;
+  margin: 0 auto 12px;
+}
+
+.chapter-head h1 {
+  font-size: 20px;
+  margin: 0;
+  flex: 1;
+}
+
+.dirty-yes {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.dirty-no {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#editor-host {
+  max-width: 46em;
+  margin: 0 auto;
+}
+
+.tiptap {
+  min-height: 60vh;
+  outline: none;
+  font: 18px/1.85 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  white-space: pre-wrap;
+}
+
+.tiptap p {
+  margin: 0;
+  min-height: 1.85em;
+}
+
+.error-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 70vw;
+  padding: 10px 16px;
+  border: 1px solid #e3b7a8;
+  border-radius: 8px;
+  background: #fdf1ec;
+  color: #7c2f21;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 8%);
+}

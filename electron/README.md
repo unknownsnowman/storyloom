@@ -1,0 +1,81 @@
+# 文墨 Electron 客户端
+
+Qt 桌面端仍在，作为功能对照与回退入口；两者共用同一套后端（FastAPI + PostgreSQL + Agent +
+RAG + 记忆 + 后台任务）与同一份正文修订数据。本目录是 Electron 客户端（React + TypeScript + Tiptap）。
+
+## 目录结构
+
+```
+electron/
+  src/main/            主进程：窗口、安全策略、IPC、后端 HTTP 客户端（唯一知道服务地址与令牌的地方）
+  src/preload/         contextBridge：只暴露 window.wenmo.call(action)
+  src/renderer/        渲染层：React + Tiptap（无网络权限；所有数据经 IPC）
+  src/shared/          两端共用：动作表（IPC 白名单）、UTF-16 口径、纯文本映射、错误码、API 类型
+  tests/               node --test 单元/契约测试（原生跑 .ts）
+  dev/fake-server.mjs  假后端（界面开发，不需要数据库）
+  scripts/             smoke、接口契约夹具生成（Python 侧）
+  dist/                构建产物（git 忽略）
+```
+
+## 常用命令
+
+```cmd
+cd /d D:\文墨\wenmo\electron
+set npm_config_cache=D:\文墨\wenmo\electron\.npm-cache   :: 沙箱环境必须；否则 npm 写 AppData 会被拒
+npm ci --ignore-scripts                                  :: 依赖按锁文件安装（原因见"沙箱限制"）
+npm run typecheck                                        :: tsc --noEmit（strict）
+npm run test                                             :: node --test（41 例）
+npm run build                                            :: esbuild 三产物 + 静态文件
+npm start                                                :: 构建并启动（需要 Electron 能启动）
+
+:: 假后端（不连数据库）
+npm run dev:fake
+set WENMO_API_BASE=http://127.0.0.1:8761
+npm start
+
+:: 自检（真实 DOM 断言）
+node scripts/smoke.mjs
+node scripts/smoke.mjs --api http://127.0.0.1:8761
+```
+
+后端默认地址 `http://127.0.0.1:8760`；若后端配置了访问令牌，用环境变量 `WENMO_API_TOKEN`
+提供（只在主进程读取，渲染层拿不到）。
+
+## 契约测试（真实后端）
+
+```cmd
+cd /d D:\文墨\wenmo
+.venv\Scripts\python.exe electron\scripts\verify-api-contract.py   :: 用真实 FastAPI 生成夹具
+cd electron && npm run test                                        :: contract.test.ts 对账动作表与响应字段
+```
+
+`tests/fixtures/api-contract.json` 由真实应用生成，Electron 侧据此断言：动作表生成的请求路径/方法与
+后端一致、前端依赖的响应字段真的存在、过期修订确实回 `409 STALE_REVISION` 且带 `current_revision`。
+
+`tests/fixtures/utf16-cases.json` 由后端 `utf16_slice` 真实实现生成（1296 条），
+保证选区/证据区间在两端逐字一致。
+
+## 设计约定（改代码前请先读）
+
+- **渲染层不出网**：CSP 里 `connect-src 'none'`，服务地址与令牌只在主进程；渲染层只能 `call(action)`
+- **动作表是唯一契约**：加能力就加动作，不出现裸路径；动作在边界校验 id（UUID）与参数
+- **纯文本持久化**：文档模型只有 `paragraph + text (+hardBreak)`，不加格式——
+  纯文本存不下格式，装上去只会让作者以为排版丢了
+- **偏移一律 UTF-16**：与后端 `core/text.py` 同口径；切片不切开代理对
+- **错误只按 code 分支**：`{code, message, context}`，人话在 `shared/errors.ts`
+
+## 沙箱限制（本机开发环境）
+
+| 现象 | 原因 | 处置 |
+|---|---|---|
+| `npm install` 报 `EPERM spawn` | 沙箱禁止"带管道的 spawn"，npm 生命周期脚本用管道 | 用 `npm ci --ignore-scripts`（electron/esbuild 二进制已在 `node_modules` 里） |
+| `npm --version` 报 PowerShell 拒绝执行 `npm.ps1` | 执行策略 | 用 `npm.cmd`，或直接 `node <npm-cli.js>` |
+| 跑测试报 `EPERM spawn` | `node --test` 默认每个文件起子进程并捕获输出 | 已改用 `--test-isolation=none`（同进程跑，也更快） |
+| Electron 启动 `FATAL: mojo platform_channel` | Chromium 进程间通信需要命名管道，沙箱拒绝 | `node scripts/smoke.mjs` 会识别并退出码 2（待验）；需要完整权限时再跑 |
+| npm 缓存写 `AppData` 被拒 | 沙箱只放行工作区 | `set npm_config_cache=<repo>\.npm-cache` |
+
+## 当前进度
+
+见 `docs/ELECTRON-MATRIX.md`（功能矩阵）与 `docs/ELECTRON-MIGRATION.md`（任务清单）。
+E0（工程与接口基线）已完成；E2 已打通"打开 → 编辑 → 保存 → 冲突保留草稿 → 纯文本往返"，
+下一步是选区映射与修订历史/差异/恢复，再接 E3 最小改稿闭环。

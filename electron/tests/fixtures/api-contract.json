@@ -1,0 +1,343 @@
+{
+ "generated_by": "electron/scripts/verify-api-contract.py",
+ "note": "由真实 FastAPI 应用生成；Electron 侧用它对齐动作表与响应字段",
+ "ids": {
+  "projectId": "11111111-1111-4111-8111-111111111111",
+  "volumeId": "33333333-3333-4333-8333-333333333333",
+  "chapterId": "22222222-2222-4222-8222-222222222222"
+ },
+ "calls": [
+  {
+   "action": "healthz",
+   "method": "GET",
+   "path_template": "/healthz",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "env",
+    "status",
+    "version"
+   ]
+  },
+  {
+   "action": "projects.list",
+   "method": "GET",
+   "path_template": "/api/projects",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "created_at",
+    "description",
+    "id",
+    "local_only",
+    "title",
+    "updated_at"
+   ]
+  },
+  {
+   "action": "projects.get",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "created_at",
+    "description",
+    "id",
+    "local_only",
+    "title",
+    "updated_at"
+   ]
+  },
+  {
+   "action": "projects.tree",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/tree",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chapter_count",
+    "project",
+    "total_word_count",
+    "volumes"
+   ]
+  },
+  {
+   "action": "chapters.get",
+   "method": "GET",
+   "path_template": "/api/chapters/{chapterId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ]
+  },
+  {
+   "action": "chapters.save",
+   "method": "PUT",
+   "path_template": "/api/chapters/{chapterId}/content",
+   "request_body": {
+    "content": "…",
+    "expected_revision": 0
+   },
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ],
+   "note": "首次写入 r0 → r1"
+  },
+  {
+   "action": "chapters.save",
+   "method": "PUT",
+   "path_template": "/api/chapters/{chapterId}/content",
+   "request_body": {
+    "content": "…",
+    "expected_revision": 0
+   },
+   "status": 409,
+   "fields": [
+    "code",
+    "context",
+    "message"
+   ],
+   "error_code": "STALE_REVISION",
+   "error_context_keys": [
+    "current_revision",
+    "expected_revision"
+   ],
+   "note": "过期修订必须 409，且带 current_revision"
+  },
+  {
+   "action": "chapters.save",
+   "method": "PUT",
+   "path_template": "/api/chapters/{chapterId}/content",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ],
+   "note": "r1 → r2"
+  },
+  {
+   "action": "chapters.revisions",
+   "method": "GET",
+   "path_template": "/api/chapters/{chapterId}/revisions",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "created_at",
+    "created_by",
+    "diff",
+    "revision",
+    "word_count"
+   ]
+  },
+  {
+   "action": "chapters.revision",
+   "method": "GET",
+   "path_template": "/api/chapters/{chapterId}/revisions/{revision}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "created_at",
+    "created_by",
+    "diff",
+    "revision",
+    "word_count"
+   ]
+  },
+  {
+   "action": "chapters.diff",
+   "method": "GET",
+   "path_template": "/api/chapters/{chapterId}/diff",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "from_revision",
+    "hunks",
+    "stats",
+    "to_revision"
+   ],
+   "note": "查询串 from_revision/to_revision"
+  },
+  {
+   "action": "chapters.restore",
+   "method": "POST",
+   "path_template": "/api/chapters/{chapterId}/restore",
+   "request_body": {
+    "revision": 1,
+    "expected_revision": 2
+   },
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ],
+   "note": "恢复旧稿 = 再写一版（历史不回改）"
+  },
+  {
+   "action": "chapters.finalize",
+   "method": "POST",
+   "path_template": "/api/chapters/{chapterId}/finalize",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chapter",
+    "job_created",
+    "job_id"
+   ]
+  },
+  {
+   "action": "chapters.reopen",
+   "method": "POST",
+   "path_template": "/api/chapters/{chapterId}/reopen",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ]
+  },
+  {
+   "action": "chapters.get",
+   "method": "GET",
+   "path_template": "/api/chapters/{chapterId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ],
+   "note": "空章：current_revision=0、content 为空串"
+  },
+  {
+   "action": "volumes.create",
+   "method": "POST",
+   "path_template": "/api/projects/{projectId}/volumes",
+   "request_body": {
+    "title": "…"
+   },
+   "status": 201,
+   "fields": [
+    "chapter_count",
+    "id",
+    "order_index",
+    "project_id",
+    "title"
+   ]
+  },
+  {
+   "action": "chapters.create",
+   "method": "POST",
+   "path_template": "/api/projects/{projectId}/chapters",
+   "request_body": {
+    "title": "…",
+    "volume_id": "…"
+   },
+   "status": 201,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ]
+  },
+  {
+   "action": "chapters.get",
+   "method": "GET",
+   "path_template": "/api/chapters/{chapterId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "content",
+    "content_hash",
+    "current_revision",
+    "finalized_revision",
+    "global_index",
+    "id",
+    "order_index",
+    "project_id",
+    "status",
+    "title",
+    "volume_id",
+    "word_count"
+   ]
+  }
+ ],
+ "problems": []
+}
