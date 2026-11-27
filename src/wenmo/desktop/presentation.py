@@ -286,10 +286,124 @@ def format_args(args: dict[str, Any] | None) -> str:
     return "\n".join(parts)
 
 
+# ---------------------------------------------------------------- 故事线（M1–M4）
+
+STORYLINE_STATUS_LABELS = {"active": "进行中", "closed": "已结案"}
+
+ARCHIVE_STATUS_LABELS = {
+    "pending": "排队中",
+    "running": "生成候选中",
+    "needs_review": "待审核",
+    "applied": "已归档",
+    "stale": "基础快照已过期",
+    "failed": "失败",
+}
+
+SECTION_LABELS = {
+    "happened": "已发生",
+    "decided": "已决定待写",
+    "alternative": "备选",
+    "discarded": "已废弃",
+    "open": "未解决",
+    "next_step": "下一步",
+}
+
+OMIT_REASON_LABELS = {
+    "missing_plot_position": "缺少剧情坐标",
+    "after_target": "发生在目标章之后",
+    "revealed_after_target": "目标章之后才揭晓",
+    "budget_exceeded": "超出上下文预算",
+    "discarded": "已废弃",
+    "empty_snapshot": "还没有任何进度",
+}
+
+
+def storyline_status_text(status: str | None) -> str:
+    return STORYLINE_STATUS_LABELS.get(str(status or ""), str(status or "未知"))
+
+
+def archive_status_text(status: str | None) -> str:
+    return ARCHIVE_STATUS_LABELS.get(str(status or ""), str(status or "未知"))
+
+
+def section_label(section: str | None) -> str:
+    return SECTION_LABELS.get(str(section or ""), str(section or ""))
+
+
+def plot_label(plot: dict[str, Any] | None) -> str:
+    """剧情坐标 → 人话（"第 8 章" / "第 8 章，计划第 11 章揭晓" / "坐标待补"）。"""
+    data = plot or {}
+    index = data.get("chapter_index")
+    if index is None:
+        return "坐标待补"
+    text = f"第 {index} 章"
+    reveal = data.get("reveal_at_chapter_index")
+    if reveal is not None and reveal != index:
+        text += f"，计划第 {reveal} 章揭晓"
+    return text
+
+
+def omitted_reason_text(reason: str | None) -> str:
+    if not reason:
+        return ""
+    return OMIT_REASON_LABELS.get(str(reason), str(reason))
+
+
+def storyline_headline(storyline: dict[str, Any]) -> str:
+    """列表里一行说明：状态 + 章节范围 + 快照版本 + 待审核批次数。"""
+    pieces = [storyline_status_text(storyline.get("status"))]
+    indexes = storyline.get("chapter_indexes") or []
+    if indexes:
+        pieces.append(f"第 {min(indexes)}–{max(indexes)} 章" if len(indexes) > 1 else f"第 {min(indexes)} 章")
+    else:
+        pieces.append("未关联章节")
+    pieces.append(f"快照 v{int(storyline.get('current_snapshot_version') or 0)}")
+    pending = int(storyline.get("pending_archive_count") or 0)
+    if pending:
+        pieces.append(f"{pending} 个批次待处理")
+    return " · ".join(pieces)
+
+
+def archive_diff_text(diff: dict[str, Any] | None) -> str:
+    """归档差异摘要：新增 / 修正 / 废弃 / 未变。"""
+    data = diff or {}
+    return (
+        f"新增 {int(data.get('added_count') or 0)} · "
+        f"修正 {int(data.get('updated_count') or 0)} · "
+        f"废弃 {int(data.get('discarded_count') or 0)} · "
+        f"未变 {int(data.get('unchanged') or 0)}"
+    )
+
+
+def can_apply_archive(batch: dict[str, Any] | None) -> bool:
+    """只有"待审核/过期/失败"的批次能确认（已归档的重复确认是幂等的，界面不给按）。"""
+    status = str((batch or {}).get("status") or "")
+    return status in {"needs_review", "stale", "failed"}
+
+
+def archive_blocked_hint(batch: dict[str, Any] | None) -> str:
+    """不能确认时给一句人话原因（含"基础快照过期"该怎么办）。"""
+    batch = batch or {}
+    status = str(batch.get("status") or "")
+    if status == "applied":
+        return f"这个批次已经归档为 v{int(batch.get('applied_snapshot_version') or 0)}"
+    if status == "pending":
+        return "归档任务还在排队"
+    if status == "running":
+        return "正在生成候选，稍等"
+    if status == "stale":
+        return "基础快照已过期，请先「重新生成」再确认"
+    if status == "failed":
+        return f"上一次失败：{batch.get('error') or '未知原因'}；可以重新生成"
+    return ""
+
+
 __all__ = [
+    "ARCHIVE_STATUS_LABELS",
     "CANDIDATE_STATUS_LABELS",
     "EVENT_KIND",
     "FAILURE_TEXT",
+    "OMIT_REASON_LABELS",
     "RUN_STATUS_LABELS",
     "SAVE_DIRTY",
     "SAVE_FAILED",
@@ -297,12 +411,18 @@ __all__ = [
     "SAVE_LABELS",
     "SAVE_SAVED",
     "SAVE_SAVING",
+    "SECTION_LABELS",
     "STATE_DONE",
     "STATE_FAILED",
     "STATE_LABELS",
     "STATE_PREPARING",
     "STATE_RUNNING",
+    "STORYLINE_STATUS_LABELS",
+    "archive_blocked_hint",
+    "archive_diff_text",
+    "archive_status_text",
     "build_run_request",
+    "can_apply_archive",
     "candidate_actions",
     "candidate_state",
     "candidate_status_text",
@@ -315,9 +435,14 @@ __all__ = [
     "failure_text",
     "format_args",
     "layout_mode",
+    "omitted_reason_text",
+    "plot_label",
     "run_status_text",
     "save_label",
+    "section_label",
     "state_label",
+    "storyline_headline",
+    "storyline_status_text",
     "target_badge",
     "target_label",
     "tool_state",

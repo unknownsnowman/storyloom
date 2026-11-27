@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from typing import Any
 
 from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, Signal
@@ -38,6 +39,8 @@ from wenmo.desktop import presentation
 from wenmo.desktop.client import ApiClient, ApiError, new_request_key
 from wenmo.desktop.qt.panels import (
     AgentPanel,
+    ArchiveDialog,
+    ArchiveReviewDialog,
     CandidateDialog,
     CatalogPanel,
     EditorPanel,
@@ -47,6 +50,7 @@ from wenmo.desktop.qt.panels import (
     ReaderWindow,
     ReviewPanel,
     RevisionDialog,
+    StorylinePanel,
 )
 from wenmo.desktop.qt.settings_dialog import SettingsDialog
 from wenmo.desktop.qt.workers import CallWorker, StreamWorker
@@ -59,6 +63,7 @@ DOCK_EDITOR = "dock.editor"
 DOCK_READER = "dock.reader"
 DOCK_REVIEW = "dock.review"
 DOCK_JOBS = "dock.jobs"
+DOCK_STORYLINE = "dock.storyline"
 
 DOCK_TITLES = {
     DOCK_CATALOG: "作品目录",
@@ -67,6 +72,7 @@ DOCK_TITLES = {
     DOCK_READER: "资料库",
     DOCK_REVIEW: "资产审核",
     DOCK_JOBS: "任务状态",
+    DOCK_STORYLINE: "作品记忆",
 }
 
 # 规格 §3.1：目录 180px，对话约剩余宽度的 36%，其余给正文
@@ -126,6 +132,7 @@ class MainWindow(QMainWindow):
         self.reader_panel = ReaderPanel()
         self.review_panel = ReviewPanel()
         self.jobs_panel = JobsPanel()
+        self.storyline_panel = StorylinePanel()
 
         self._docks[DOCK_CATALOG] = self._make_dock(DOCK_CATALOG, self.catalog_panel)
         self._docks[DOCK_AGENT] = self._make_dock(DOCK_AGENT, self.agent_panel)
@@ -133,6 +140,7 @@ class MainWindow(QMainWindow):
         self._docks[DOCK_READER] = self._make_dock(DOCK_READER, self.reader_panel)
         self._docks[DOCK_REVIEW] = self._make_dock(DOCK_REVIEW, self.review_panel)
         self._docks[DOCK_JOBS] = self._make_dock(DOCK_JOBS, self.jobs_panel)
+        self._docks[DOCK_STORYLINE] = self._make_dock(DOCK_STORYLINE, self.storyline_panel)
 
         self._wire_catalog()
         self._wire_editor()
@@ -140,6 +148,7 @@ class MainWindow(QMainWindow):
         self._wire_jobs()
         self._wire_review()
         self._wire_reader()
+        self._wire_storyline()
 
     def _make_dock(self, name: str, widget: QWidget) -> QDockWidget:
         dock = QDockWidget(DOCK_TITLES[name], self)
@@ -280,15 +289,16 @@ class MainWindow(QMainWindow):
         self.splitDockWidget(agent, editor, Qt.Orientation.Horizontal)
 
         bottom = Qt.DockWidgetArea.BottomDockWidgetArea
-        for name in (DOCK_READER, DOCK_REVIEW, DOCK_JOBS):
+        for name in (DOCK_READER, DOCK_REVIEW, DOCK_JOBS, DOCK_STORYLINE):
             dock = self._docks[name]
             dock.setFloating(False)
             self.addDockWidget(bottom, dock)
         self.tabifyDockWidget(self._docks[DOCK_READER], self._docks[DOCK_REVIEW])
         self.tabifyDockWidget(self._docks[DOCK_REVIEW], self._docks[DOCK_JOBS])
+        self.tabifyDockWidget(self._docks[DOCK_JOBS], self._docks[DOCK_STORYLINE])
         self._docks[DOCK_READER].raise_()
 
-        for name in (DOCK_READER, DOCK_REVIEW, DOCK_JOBS):
+        for name in (DOCK_READER, DOCK_REVIEW, DOCK_JOBS, DOCK_STORYLINE):
             self._docks[name].setVisible(DEFAULT_BOTTOM_VISIBLE)
         for name in (DOCK_CATALOG, DOCK_AGENT, DOCK_EDITOR):
             self._docks[name].setVisible(True)
@@ -1207,6 +1217,330 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ 通用调用
 
+    # ------------------------------------------------------------ 接线：故事线（M1–M4）
+
+    def _wire_storyline(self) -> None:
+        self.storyline_panel.refresh_requested.connect(self._reload_storylines)
+        self.storyline_panel.create_requested.connect(self._new_storyline)
+        self.storyline_panel.storyline_selected.connect(self._load_storyline)
+        self.storyline_panel.archive_requested.connect(lambda: self._open_archive_dialog())
+        self.storyline_panel.review_requested.connect(self._open_archive_review)
+        self.storyline_panel.close_preview_requested.connect(self._preview_close_storyline)
+        self.storyline_panel.close_requested.connect(self._close_storyline)
+        self.storyline_panel.reopen_requested.connect(self._reopen_storyline)
+        self.storyline_panel.snapshot_view_requested.connect(self._view_snapshot)
+        self.agent_panel.storyline_select_requested.connect(self._choose_storyline_for_session)
+        self.agent_panel.storyline_clear_requested.connect(self._clear_storyline_for_session)
+        self.agent_panel.archive_requested.connect(lambda: self._open_archive_dialog())
+
+    def _reload_storylines(self) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        self._call(lambda: self._client.storylines(project_id), on_ok=self.storyline_panel.set_storylines)
+
+    def _load_storyline(self, storyline_id: str) -> None:
+        def _ok(detail: dict[str, Any]) -> None:
+            self.storyline_panel.set_detail(detail)
+            self._call(
+                lambda: self._client.storyline_snapshots(storyline_id),
+                on_ok=self.storyline_panel.set_snapshots,
+            )
+
+        self._call(
+            lambda: self._client.storyline_detail(storyline_id),
+            on_ok=_ok,
+            on_error=lambda error: self.storyline_panel.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _new_storyline(self) -> None:
+        if not self._project:
+            return
+        from PySide6.QtWidgets import QInputDialog
+
+        project_id = str(self._project["id"])
+        title, ok = QInputDialog.getText(self, "新建故事线", "标题（同一作品内唯一）")
+        if not ok or not str(title).strip():
+            return
+        self._call(
+            lambda: self._client.create_storyline(project_id, str(title).strip()),
+            on_ok=lambda _row: (self._reload_storylines(), self.statusBar().showMessage("故事线已创建", 4000)),
+        )
+
+    def _choose_storyline_for_session(self) -> None:
+        if not self._project or not self._session:
+            return
+        from PySide6.QtWidgets import QInputDialog
+
+        project_id = str(self._project["id"])
+        session_id = str(self._session["id"])
+
+        def _pick(storylines: list[dict[str, Any]]) -> None:
+            if not storylines:
+                QMessageBox.information(self, "还没有故事线", "先在「作品记忆」面板建一条故事线。")
+                return
+            labels = [
+                f"{row.get('title')}（{presentation.storyline_status_text(row.get('status'))}）" for row in storylines
+            ]
+            label, ok = QInputDialog.getItem(self, "选择故事线", "这个会话使用哪条线：", labels, 0, False)
+            if not ok:
+                return
+            index = labels.index(label)
+            storyline_id = str(storylines[index]["id"])
+
+            def _attached(session: dict[str, Any]) -> None:
+                self._set_session(session)
+                self.statusBar().showMessage("已指定故事线：显式选中的线优先于目标章自动加载", 5000)
+
+            self._call(lambda: self._client.attach_storyline(session_id, storyline_id), on_ok=_attached)
+
+        self._call(lambda: self._client.storylines(project_id), on_ok=_pick)
+
+    def _clear_storyline_for_session(self) -> None:
+        if not self._session:
+            return
+        session_id = str(self._session["id"])
+
+        def _attached(session: dict[str, Any]) -> None:
+            self._set_session(session)
+            self.statusBar().showMessage("已移除显式故事线：回到按目标章自动加载", 5000)
+
+        self._call(lambda: self._client.attach_storyline(session_id, None), on_ok=_attached)
+
+    def _chapters_flat(self, callback: Any) -> None:
+        """取这个作品的全部章节（拍平），给归档对话框选"附带章节修订"。"""
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+
+        def _flatten(tree: dict[str, Any]) -> None:
+            chapters = [chapter for volume in tree.get("volumes") or [] for chapter in volume.get("chapters") or []]
+            callback(chapters)
+
+        self._call(lambda: self._client.tree(project_id), on_ok=_flatten)
+
+    def _open_archive_dialog(self, storyline_id: str | None = None) -> None:
+        if not self._project:
+            return
+        if not self._session:
+            QMessageBox.information(self, "还没有会话", "先在对话面板发一句话，再归档这次讨论。")
+            return
+        project_id = str(self._project["id"])
+        session_id = str(self._session["id"])
+        default_storyline = storyline_id or self.storyline_panel.current_storyline_id()
+        if default_storyline is None and self._session.get("storyline_id"):
+            default_storyline = str(self._session["storyline_id"])
+
+        def _open(payload: tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]) -> None:
+            messages, storylines, chapters = payload
+            if not messages:
+                QMessageBox.information(self, "没有可归档的消息", "这个会话还没有消息。")
+                return
+            dialog = ArchiveDialog(
+                session_title=str(self._session.get("title") or "当前会话"),
+                messages=messages,
+                storylines=storylines,
+                chapters=chapters,
+                default_storyline_id=default_storyline,
+                parent=self,
+            )
+            dialog.archive_requested.connect(lambda data: self._submit_archive(dialog, data))
+            dialog.exec()
+
+        def _collect(messages: list[dict[str, Any]]) -> None:
+            def _with_storylines(storylines: list[dict[str, Any]]) -> None:
+                self._chapters_flat(lambda chapters: _open((messages, storylines, chapters)))
+
+            self._call(lambda: self._client.storylines(project_id), on_ok=_with_storylines)
+
+        self._call(lambda: self._client.messages(session_id), on_ok=_collect)
+
+    def _submit_archive(self, dialog: ArchiveDialog, payload: dict[str, Any]) -> None:
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+        storyline_id = payload.get("storyline_id")
+        new_title = str(payload.get("new_title") or "").strip()
+
+        def _create_batch(target_id: str) -> None:
+            def _ok(body: dict[str, Any]) -> None:
+                dialog.accept()
+                self._reload_storylines()
+                self._show_dock(DOCK_STORYLINE)
+                self._reload_jobs()
+                state = "已在排队" if body.get("created") else "复用了已有批次"
+                self.statusBar().showMessage(f"归档任务{state}：生成候选后到「作品记忆」审核", 7000)
+
+            self._call(
+                lambda: self._client.create_archive(
+                    target_id,
+                    message_ids=list(payload.get("message_ids") or []),
+                    chapter_revisions=list(payload.get("chapter_revisions") or []),
+                    request_key=uuid.uuid4().hex,
+                ),
+                on_ok=_ok,
+                on_error=lambda error: dialog.show_error(presentation.failure_text(error.code)),
+            )
+
+        if storyline_id:
+            _create_batch(str(storyline_id))
+            return
+        if not new_title:
+            dialog.show_error("新故事线需要标题")
+            return
+
+        self._call(
+            lambda: self._client.create_storyline(project_id, new_title),
+            on_ok=lambda row: _create_batch(str(row["id"])),
+            on_error=lambda error: dialog.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _open_archive_review(self, batch_id: str) -> None:
+        def _show(batch: dict[str, Any]) -> None:
+            dialog = ArchiveReviewDialog(batch, self)
+            dialog.apply_requested.connect(lambda data: self._apply_archive(dialog, batch_id, data))
+            dialog.retry_requested.connect(lambda: self._retry_archive(dialog, batch_id))
+            dialog.exec()
+
+        self._call(
+            lambda: self._client.archive_batch(batch_id),
+            on_ok=_show,
+            on_error=lambda error: self.statusBar().showMessage(presentation.failure_text(error.code), 6000),
+        )
+
+    def _apply_archive(self, dialog: ArchiveReviewDialog, batch_id: str, payload: dict[str, Any]) -> None:
+        def _ok(body: dict[str, Any]) -> None:
+            dialog.accept()
+            version = body.get("applied_snapshot_version")
+            self.statusBar().showMessage(f"已归档为快照 v{version}（拒绝了 {body.get('rejected', 0)} 条）", 6000)
+            storyline_id = self.storyline_panel.current_storyline_id()
+            if storyline_id:
+                self._load_storyline(storyline_id)
+            self._reload_storylines()
+
+        self._call(
+            lambda: self._client.apply_archive(
+                batch_id,
+                decisions=list(payload.get("decisions") or []),
+                note=str(payload.get("note") or ""),
+            ),
+            on_ok=_ok,
+            on_error=lambda error: dialog.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _retry_archive(self, dialog: ArchiveReviewDialog, batch_id: str) -> None:
+        def _ok(_body: dict[str, Any]) -> None:
+            dialog.accept()
+            self._reload_jobs()
+            self.statusBar().showMessage("已重新登记归档任务（基于最新快照）", 5000)
+
+        self._call(
+            lambda: self._client.retry_archive(batch_id),
+            on_ok=_ok,
+            on_error=lambda error: dialog.show_error(presentation.failure_text(error.code)),
+        )
+
+    def _preview_close_storyline(self) -> None:
+        storyline_id = self.storyline_panel.current_storyline_id()
+        if not storyline_id:
+            return
+
+        def _show(preview: dict[str, Any]) -> None:
+            lines = [
+                f"{preview.get('title')}　冻结在 v{int(preview.get('version') or 0)}",
+                "",
+                "冻结内容：",
+            ]
+            counts = preview.get("counts") or {}
+            lines.extend(f"  · {presentation.section_label(key)} {value}" for key, value in counts.items() if value)
+            promotable = preview.get("promotable") or []
+            if promotable:
+                lines.append("")
+                lines.append("可提成全书资产候选：")
+                for item in promotable:
+                    mark = "有证据" if item.get("has_evidence") else "缺证据（进待补证据队列）"
+                    lines.append(f"  · {item.get('title')}（{mark}）")
+            drifted = preview.get("drifted") or []
+            if drifted:
+                lines.append("")
+                lines.append("⚠ 这些条目的剧情坐标已经对不上现在的章序，建议先复核：")
+                lines.extend(
+                    f"  · {item.get('title')}：记的第 {item.get('recorded_chapter_index')} 章，现在是第 {item.get('current_chapter_index')} 章"
+                    for item in drifted
+                )
+            QMessageBox.information(self, "结案预览", "\n".join(lines))
+
+        self._call(lambda: self._client.storyline_close_preview(storyline_id), on_ok=_show)
+
+    def _close_storyline(self) -> None:
+        storyline_id = self.storyline_panel.current_storyline_id()
+        if not storyline_id:
+            return
+        answer = QMessageBox.question(
+            self,
+            "结案",
+            "结案会冻结当前快照并停止自动更新与默认召回（作者仍可查阅或显式引用）。\n"
+            "是否同时把可长期留着的条目提成全书资产候选？（仍需在资产审核里独立确认）",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel,
+        )
+        if answer == QMessageBox.StandardButton.Cancel:
+            return
+        promote = answer == QMessageBox.StandardButton.Yes
+
+        def _ok(body: dict[str, Any]) -> None:
+            promoted = body.get("promoted") or {}
+            extra = f"，提了 {promoted.get('created', 0)} 条资产候选" if promote else ""
+            self.statusBar().showMessage(f"已结案：冻结在 v{body.get('frozen_version')}{extra}", 6000)
+            self._load_storyline(storyline_id)
+            self._reload_storylines()
+            if promote:
+                self._reload_review_queue()
+
+        self._call(
+            lambda: self._client.close_storyline(storyline_id, promote=promote),
+            on_ok=_ok,
+            on_error=lambda error: QMessageBox.warning(self, "结案失败", presentation.failure_text(error.code)),
+        )
+
+    def _reopen_storyline(self) -> None:
+        storyline_id = self.storyline_panel.current_storyline_id()
+        if not storyline_id:
+            return
+
+        def _ok(body: dict[str, Any]) -> None:
+            self.statusBar().showMessage(f"已重新开启：从冻结版派生 v{body.get('snapshot_version')}", 6000)
+            self._load_storyline(storyline_id)
+            self._reload_storylines()
+
+        self._call(
+            lambda: self._client.reopen_storyline(storyline_id),
+            on_ok=_ok,
+            on_error=lambda error: QMessageBox.warning(self, "重新开启失败", presentation.failure_text(error.code)),
+        )
+
+    def _view_snapshot(self, version: int) -> None:
+        storyline_id = self.storyline_panel.current_storyline_id()
+        if not storyline_id:
+            return
+
+        def _show(snapshot: dict[str, Any]) -> None:
+            lines = [f"快照 v{snapshot.get('version')}（{snapshot.get('created_by')}）"]
+            if snapshot.get("base_version"):
+                lines.append(f"派生自 v{snapshot.get('base_version')}")
+            if snapshot.get("note"):
+                lines.append(f"备注：{snapshot.get('note')}")
+            lines.append("")
+            for entry in snapshot.get("entries") or []:
+                lines.append(
+                    f"· [{presentation.section_label(entry.get('section'))}] {entry.get('title')}"
+                    f"（{presentation.plot_label(entry.get('plot'))}）"
+                )
+                if entry.get("detail"):
+                    lines.append(f"    {entry.get('detail')}")
+            QMessageBox.information(self, f"快照 v{snapshot.get('version')}", "\n".join(lines[:120]))
+
+        self._call(lambda: self._client.storyline_snapshot(storyline_id, version), on_ok=_show)
+
     def _call(self, fn: Any, *, on_ok: Any = None, on_error: Any = None) -> None:
         """在后台线程跑一个调用，回到 UI 线程处理结果。"""
         worker = CallWorker(fn, self)
@@ -1241,6 +1575,7 @@ __all__ = [
     "DOCK_JOBS",
     "DOCK_READER",
     "DOCK_REVIEW",
+    "DOCK_STORYLINE",
     "DOCK_TITLES",
     "MainWindow",
 ]

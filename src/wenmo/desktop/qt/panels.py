@@ -433,6 +433,9 @@ class AgentPanel(QWidget):
     resume_requested = Signal()  # 从此处继续：把当前会话做成交接快照
     target_update_requested = Signal()
     model_changed = Signal(str, str)  # credential_id, model_name
+    storyline_select_requested = Signal()
+    storyline_clear_requested = Signal()
+    archive_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -467,6 +470,25 @@ class AgentPanel(QWidget):
         self.auth_label = QLabel("")
         self.auth_label.setObjectName("metaText")
         layout.addWidget(_soften_width(self.auth_label))
+
+        # 当前使用的故事线（M3）：任务目标旁边要能看见"这次带着哪条线写"
+        storyline_row = QHBoxLayout()
+        self.storyline_label = QLabel("故事线：未选择")
+        self.storyline_label.setObjectName("metaText")
+        self.storyline_select_button = QPushButton("选线")
+        self.storyline_select_button.setToolTip("显式指定这个会话使用哪条故事线")
+        self.storyline_select_button.clicked.connect(self.storyline_select_requested.emit)
+        self.storyline_clear_button = QPushButton("移除")
+        self.storyline_clear_button.setVisible(False)
+        self.storyline_clear_button.clicked.connect(self.storyline_clear_requested.emit)
+        self.archive_button = QPushButton("归档到故事线")
+        self.archive_button.setToolTip("选中要归档的消息，把这次讨论沉淀进故事线")
+        self.archive_button.clicked.connect(self.archive_requested.emit)
+        storyline_row.addWidget(self.storyline_label, 1)
+        storyline_row.addWidget(self.storyline_select_button)
+        storyline_row.addWidget(self.storyline_clear_button)
+        storyline_row.addWidget(self.archive_button)
+        layout.addLayout(storyline_row)
 
         self.scroll = QScrollArea()
         self.scroll.setObjectName("messageArea")
@@ -542,6 +564,11 @@ class AgentPanel(QWidget):
     def set_handoff_label(self, text: str | None) -> None:
         self.handoff_label.setText(f"交接：{text}" if text else "")
         self.handoff_label.setVisible(bool(text))
+
+    def set_storyline_label(self, text: str | None) -> None:
+        """显示当前故事线（None = 按目标章自动加载）。"""
+        self.storyline_label.setText(f"故事线：{text}" if text else "故事线：按目标章自动加载")
+        self.storyline_clear_button.setVisible(bool(text))
 
     def set_target(self, chapter_title: str | None) -> None:
         self.target_label.setText(presentation.target_badge(chapter_title))
@@ -1395,8 +1422,567 @@ class JobsPanel(QWidget):
             self.retry_requested.emit(str(job_id))
 
 
+# ---------------------------------------------------------------- 故事线（M1–M4）
+
+
+class ArchiveDialog(QDialog):
+    """会话归档：选消息 →（可选）选章节修订 → 选目标故事线 → 确认提交。
+
+    两步式（方案 §6「确认页展示选中的来源、目标故事线和章节范围」）：
+    先选，再确认；确认页把"要归档什么、到哪条线、涉及哪几章"写清楚才允许提交。
+    """
+
+    archive_requested = Signal(object)
+
+    def __init__(
+        self,
+        *,
+        session_title: str,
+        messages: list[dict[str, Any]],
+        storylines: list[dict[str, Any]],
+        chapters: list[dict[str, Any]],
+        default_storyline_id: str | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("归档到故事线")
+        self.resize(820, 560)
+        self._messages = messages
+        self._chapters = chapters
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(_soften_width(QLabel(f"会话：{session_title}　勾选要归档的消息")))
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+
+        self.message_list = QListWidget()
+        for message in messages:
+            preview = (message.get("text") or "").strip().replace("\n", " ")
+            if len(preview) > 60:
+                preview = preview[:60] + "…"
+            role = "作者" if message.get("role") == "user" else "助手"
+            item = QListWidgetItem(f"[{role}] {preview or '（无文字）'}")
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            item.setData(Qt.ItemDataRole.UserRole, message.get("id"))
+            self.message_list.addItem(item)
+        splitter.addWidget(self.message_list)
+
+        side = QWidget()
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.addWidget(QLabel("目标故事线"))
+        self.storyline_combo = QComboBox()
+        for storyline in storylines:
+            label = f"{storyline.get('title')}（{presentation.storyline_status_text(storyline.get('status'))}）"
+            self.storyline_combo.addItem(label, storyline.get("id"))
+        self.storyline_combo.addItem("＋ 新建故事线…", "__new__")
+        if default_storyline_id:
+            index = self.storyline_combo.findData(default_storyline_id)
+            if index >= 0:
+                self.storyline_combo.setCurrentIndex(index)
+        self.storyline_combo.currentIndexChanged.connect(self._on_storyline_changed)
+        side_layout.addWidget(self.storyline_combo)
+
+        self.new_title = QLineEdit()
+        self.new_title.setPlaceholderText("新故事线标题（如：断剑线）")
+        self.new_title.setVisible(self.storyline_combo.currentData() == "__new__")
+        side_layout.addWidget(self.new_title)
+
+        side_layout.addWidget(QLabel("附带章节修订（可选，作为证据）"))
+        self.chapter_list = QListWidget()
+        for chapter in chapters:
+            label = f"第 {chapter.get('global_index')} 章 {chapter.get('title')}"
+            if chapter.get("status") == "final":
+                label += "（已定稿）"
+            item = QListWidgetItem(label)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            item.setData(Qt.ItemDataRole.UserRole, chapter.get("id"))
+            item.setData(
+                Qt.ItemDataRole.UserRole + 1, chapter.get("finalized_revision") or chapter.get("current_revision") or 0
+            )
+            self.chapter_list.addItem(item)
+        side_layout.addWidget(self.chapter_list, 1)
+        splitter.addWidget(side)
+        splitter.setSizes([480, 320])
+        layout.addWidget(splitter, 1)
+
+        self.summary = QTextEdit()
+        self.summary.setReadOnly(True)
+        self.summary.setPlaceholderText("点「检查并确认」先看一眼要归档什么")
+        layout.addWidget(self.summary, 1)
+
+        buttons = QHBoxLayout()
+        self.preview_button = QPushButton("检查并确认")
+        self.preview_button.clicked.connect(self._build_preview)
+        self.submit_button = QPushButton("提交归档")
+        self.submit_button.setObjectName("primaryAction")
+        self.submit_button.setEnabled(False)
+        self.submit_button.clicked.connect(self._submit)
+        close_button = QPushButton("取消")
+        close_button.clicked.connect(self.reject)
+        buttons.addWidget(self.preview_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close_button)
+        buttons.addWidget(self.submit_button)
+        layout.addLayout(buttons)
+
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("metaText")
+        layout.addWidget(_soften_width(self.status_label))
+
+    def _on_storyline_changed(self, _index: int) -> None:
+        self.new_title.setVisible(self.storyline_combo.currentData() == "__new__")
+        self.submit_button.setEnabled(False)
+
+    def _selected_messages(self) -> list[str]:
+        return [
+            str(item.data(Qt.ItemDataRole.UserRole))
+            for index in range(self.message_list.count())
+            if (item := self.message_list.item(index)).checkState() == Qt.CheckState.Checked
+        ]
+
+    def _selected_chapters(self) -> list[dict[str, Any]]:
+        picked: list[dict[str, Any]] = []
+        for index in range(self.chapter_list.count()):
+            item = self.chapter_list.item(index)
+            if item.checkState() != Qt.CheckState.Checked:
+                continue
+            picked.append(
+                {
+                    "chapter_id": str(item.data(Qt.ItemDataRole.UserRole)),
+                    "revision": int(item.data(Qt.ItemDataRole.UserRole + 1) or 0) or None,
+                }
+            )
+        return picked
+
+    def _build_preview(self) -> None:
+        message_ids = self._selected_messages()
+        chapters = self._selected_chapters()
+        storyline_id = self.storyline_combo.currentData()
+        new_title = self.new_title.text().strip()
+        lines: list[str] = []
+        ok = True
+        if not message_ids and not chapters:
+            lines.append("还没有选任何来源：至少勾一条消息或一章修订。")
+            ok = False
+        if storyline_id == "__new__":
+            if not new_title:
+                lines.append("选了「新建故事线」，但标题是空的。")
+                ok = False
+            target = f"新建「{new_title}」"
+        else:
+            target = str(self.storyline_combo.currentText())
+        indexes = []
+        for chapter in chapters:
+            index = next(
+                (item.get("global_index") for item in self._chapters if item.get("id") == chapter["chapter_id"]), None
+            )
+            if index is not None:
+                indexes.append(int(index))
+        lines.insert(0, f"目标故事线：{target}")
+        lines.insert(1, f"来源：{len(message_ids)} 条消息" + (f" + {len(chapters)} 章修订" if chapters else ""))
+        if indexes:
+            lines.append(f"章节范围：第 {min(indexes)}–{max(indexes)} 章")
+        lines.append("提交后后台会生成进度候选，**审核通过才会写进故事线**。")
+        self.summary.setPlainText("\n".join(lines))
+        self.submit_button.setEnabled(ok)
+        self._pending_storyline_id = None if storyline_id == "__new__" else str(storyline_id)
+        self._pending_new_title = new_title
+
+    def _submit(self) -> None:
+        payload = {
+            "storyline_id": getattr(self, "_pending_storyline_id", None),
+            "new_title": getattr(self, "_pending_new_title", ""),
+            "message_ids": self._selected_messages(),
+            "chapter_revisions": self._selected_chapters(),
+        }
+        self.submit_button.setEnabled(False)
+        self.archive_requested.emit(payload)
+
+    def show_error(self, text: str) -> None:
+        self.status_label.setText(text)
+        self.submit_button.setEnabled(True)
+
+
+class ArchiveReviewDialog(QDialog):
+    """快照审核（差异比对）：左变更 / 中条目（可改可拒）/ 右来源。"""
+
+    apply_requested = Signal(object)  # {"decisions": [...], "note": str}
+    retry_requested = Signal()
+
+    def __init__(self, batch: dict[str, Any], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("故事线归档 · 候选审核")
+        self.resize(980, 620)
+        self._batch = batch
+        self._entries = list(batch.get("entries") or [])
+        self._edited: dict[str, dict[str, Any]] = {}
+
+        layout = QVBoxLayout(self)
+        header = QLabel(
+            f"{presentation.archive_status_text(batch.get('status'))} · 基础 v{int(batch.get('base_snapshot_version') or 0)}"
+            f" · {presentation.archive_diff_text(batch.get('diff'))}"
+        )
+        header.setObjectName("metaText")
+        layout.addWidget(_soften_width(header))
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+
+        self.change_list = QTreeWidget()
+        self.change_list.setHeaderHidden(True)
+        self._fill_changes()
+        splitter.addWidget(self.change_list)
+
+        middle = QWidget()
+        middle_layout = QVBoxLayout(middle)
+        middle_layout.setContentsMargins(0, 0, 0, 0)
+        self.entry_list = QListWidget()
+        self.entry_list.currentRowChanged.connect(self._on_entry_selected)
+        for entry in self._entries:
+            item = QListWidgetItem(
+                f"{presentation.section_label(entry.get('section'))}｜{entry.get('title')}"
+                f"（{presentation.plot_label(entry.get('plot'))}）"
+            )
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            item.setData(Qt.ItemDataRole.UserRole, entry.get("key"))
+            self.entry_list.addItem(item)
+        middle_layout.addWidget(self.entry_list, 1)
+        self.detail = QPlainTextEdit()
+        self.detail.setPlaceholderText("勾选=接受；取消勾选=拒绝；改这里=按你写的版本入库")
+        middle_layout.addWidget(self.detail, 1)
+        middle_layout.addWidget(_soften_width(QLabel("取消勾选的条目不会进新快照。")))
+        splitter.addWidget(middle)
+
+        self.sources = QListWidget()
+        for source in batch.get("sources") or []:
+            label = f"[{source.get('kind')}] {source.get('ref')}（{source.get('chars')} 字）"
+            item = QListWidgetItem(label)
+            item.setToolTip((source.get("excerpt") or "")[:400])
+            self.sources.addItem(item)
+        splitter.addWidget(self.sources)
+        splitter.setSizes([260, 420, 300])
+        layout.addWidget(splitter, 1)
+
+        self.problems = QListWidget()
+        problems = batch.get("problems") or []
+        if problems:
+            for problem in problems:
+                self.problems.addItem(f"⚠ {problem}")
+        else:
+            self.problems.addItem("没有发现缺坐标、重复或冲突。")
+        self.problems.setMaximumHeight(90)
+        layout.addWidget(self.problems)
+
+        buttons = QHBoxLayout()
+        self.retry_button = QPushButton("重新生成候选")
+        self.retry_button.clicked.connect(self.retry_requested.emit)
+        self.apply_button = QPushButton("确认并追加快照")
+        self.apply_button.setObjectName("primaryAction")
+        self.apply_button.clicked.connect(self._submit)
+        close_button = QPushButton("关闭")
+        close_button.clicked.connect(self.reject)
+        self.can_apply = presentation.can_apply_archive(batch)
+        self.apply_button.setEnabled(self.can_apply)
+        buttons.addWidget(self.retry_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close_button)
+        buttons.addWidget(self.apply_button)
+        layout.addLayout(buttons)
+
+        self.status_label = QLabel(presentation.archive_blocked_hint(batch))
+        self.status_label.setObjectName("metaText")
+        layout.addWidget(_soften_width(self.status_label))
+
+    def _fill_changes(self) -> None:
+        diff = self._batch.get("diff") or {}
+        groups = (
+            ("新增", diff.get("added") or []),
+            ("修正", diff.get("updated") or []),
+            ("废弃", diff.get("discarded") or []),
+        )
+        for label, items in groups:
+            group = QTreeWidgetItem([f"{label}（{len(items)}）"])
+            group.setData(0, Qt.ItemDataRole.UserRole, None)
+            self.change_list.addTopLevelItem(group)
+            group.setExpanded(True)
+            for item in items:
+                child = QTreeWidgetItem([f"{presentation.section_label(item.get('section'))}｜{item.get('title')}"])
+                child.setToolTip(0, str(item.get("detail") or ""))
+                group.addChild(child)
+
+    def _on_entry_selected(self, row: int) -> None:
+        if row < 0 or row >= len(self._entries):
+            return
+        entry = self._entries[row]
+        self.detail.setPlainText(
+            f"{entry.get('title')}\n\n{entry.get('detail')}\n\n坐标：{presentation.plot_label(entry.get('plot'))}"
+        )
+        self._current_row = row
+        self.detail.textChanged.connect(self._remember_edit)
+
+    def _remember_edit(self) -> None:
+        row = getattr(self, "_current_row", -1)
+        if 0 <= row < len(self._entries):
+            key = str(self._entries[row].get("key"))
+            self._edited[key] = {"title": None, "text": self.detail.toPlainText()}
+
+    def _submit(self) -> None:
+        decisions: list[dict[str, Any]] = []
+        for index in range(self.entry_list.count()):
+            item = self.entry_list.item(index)
+            key = str(item.data(Qt.ItemDataRole.UserRole))
+            entry = next((row for row in self._entries if str(row.get("key")) == key), {})
+            if item.checkState() != Qt.CheckState.Checked:
+                decisions.append({"key": key, "action": "reject"})
+                continue
+            edited = self._edited.get(key)
+            if edited and edited.get("text"):
+                lines = [line for line in str(edited["text"]).splitlines() if line.strip()]
+                if lines:
+                    title = lines[0].strip()
+                    detail = "\n".join(lines[1:]).strip()
+                    if title != str(entry.get("title") or "") or detail != str(entry.get("detail") or ""):
+                        decisions.append({"key": key, "action": "edit", "entry": {"title": title, "detail": detail}})
+                        continue
+            decisions.append({"key": key, "action": "accept"})
+        self.apply_button.setEnabled(False)
+        self.apply_requested.emit({"decisions": decisions, "note": ""})
+
+    def show_error(self, text: str) -> None:
+        self.status_label.setText(text)
+        self.apply_button.setEnabled(self.can_apply)
+
+
+class StorylinePanel(QWidget):
+    """作品记忆 · 故事线：左列表 / 中详情 / 右归档批次 + 结案操作。"""
+
+    storyline_selected = Signal(str)
+    refresh_requested = Signal()
+    create_requested = Signal()
+    archive_requested = Signal()
+    review_requested = Signal(str)  # batch_id
+    close_preview_requested = Signal()
+    close_requested = Signal()
+    reopen_requested = Signal()
+    snapshot_view_requested = Signal(int)  # version
+
+    GROUP_LABELS: ClassVar[dict[str, str]] = {"active": "进行中", "closed": "已结案"}
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        root, layout = _panel_root()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(root)
+
+        header = QHBoxLayout()
+        self.summary_label = QLabel("尚未加载作品")
+        self.summary_label.setObjectName("metaText")
+        create_button = QPushButton("新建故事线")
+        create_button.clicked.connect(self.create_requested.emit)
+        refresh_button = QPushButton("刷新")
+        refresh_button.clicked.connect(self.refresh_requested.emit)
+        header.addWidget(self.summary_label, 1)
+        header.addWidget(create_button)
+        header.addWidget(refresh_button)
+        layout.addLayout(header)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.currentItemChanged.connect(self._on_selected)
+        splitter.addWidget(self.tree)
+
+        middle = QWidget()
+        middle_layout = QVBoxLayout(middle)
+        middle_layout.setContentsMargins(0, 0, 0, 0)
+        self.detail = QTextEdit()
+        self.detail.setReadOnly(True)
+        self.detail.setPlaceholderText("选择左边的故事线")
+        middle_layout.addWidget(self.detail, 1)
+        actions = QHBoxLayout()
+        self.archive_button = QPushButton("归档到此线")
+        self.archive_button.setObjectName("primaryAction")
+        self.archive_button.clicked.connect(self.archive_requested.emit)
+        self.preview_button = QPushButton("结案预览")
+        self.preview_button.clicked.connect(self.close_preview_requested.emit)
+        self.close_button = QPushButton("结案")
+        self.close_button.clicked.connect(self.close_requested.emit)
+        self.reopen_button = QPushButton("重新开启")
+        self.reopen_button.clicked.connect(self.reopen_requested.emit)
+        for button in (self.archive_button, self.preview_button, self.close_button, self.reopen_button):
+            button.setEnabled(False)
+            actions.addWidget(button)
+        actions.addStretch(1)
+        middle_layout.addLayout(actions)
+        splitter.addWidget(middle)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addWidget(QLabel("归档批次"))
+        self.batch_list = QListWidget()
+        self.batch_list.itemDoubleClicked.connect(self._on_batch_activated)
+        right_layout.addWidget(self.batch_list, 1)
+        self.review_button = QPushButton("审核选中批次")
+        self.review_button.setEnabled(False)
+        self.review_button.clicked.connect(self._review_current)
+        right_layout.addWidget(self.review_button)
+        right_layout.addWidget(QLabel("快照历史"))
+        self.snapshot_list = QListWidget()
+        self.snapshot_list.itemDoubleClicked.connect(self._on_snapshot_activated)
+        right_layout.addWidget(self.snapshot_list, 1)
+        splitter.addWidget(right)
+        splitter.setSizes([240, 400, 260])
+        layout.addWidget(splitter, 1)
+
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("metaText")
+        layout.addWidget(_soften_width(self.status_label))
+
+        self._storylines: list[dict[str, Any]] = []
+        self._current_id: str | None = None
+        self._batches: list[dict[str, Any]] = []
+
+    # ------------------------------------------------------------ 数据
+
+    def set_storylines(self, storylines: list[dict[str, Any]]) -> None:
+        self._storylines = storylines
+        self.tree.clear()
+        counts = {key: 0 for key in self.GROUP_LABELS}
+        for status, label in self.GROUP_LABELS.items():
+            items = [row for row in storylines if str(row.get("status") or "active") == status]
+            group = QTreeWidgetItem([f"{label}（{len(items)}）"])
+            group.setData(0, Qt.ItemDataRole.UserRole, None)
+            group.setExpanded(True)
+            self.tree.addTopLevelItem(group)
+            for row in items:
+                child = QTreeWidgetItem([f"{row.get('title')} · {presentation.storyline_headline(row)}"])
+                child.setToolTip(0, presentation.storyline_headline(row))
+                child.setData(0, Qt.ItemDataRole.UserRole, str(row.get("id")))
+                group.addChild(child)
+            counts[status] = len(items)
+        self.summary_label.setText(
+            f"进行中 {counts.get('active', 0)} 条 · 已结案 {counts.get('closed', 0)} 条"
+            if storylines
+            else "还没有故事线：选一条线开始归档会话消息"
+        )
+
+    def set_detail(self, detail: dict[str, Any]) -> None:
+        self._current_id = str(detail.get("id") or "")
+        snapshot = detail.get("current_snapshot") or {}
+        entries = snapshot.get("entries") or []
+        lines = [
+            f"{detail.get('title')}　[{presentation.storyline_status_text(detail.get('status'))}]",
+            str(detail.get("description") or "（没有说明）"),
+            "",
+            f"关联章节：{'、'.join(f'第 {index} 章' for index in detail.get('chapter_indexes') or []) or '未关联'}",
+            f"当前快照：v{int(detail.get('current_snapshot_version') or 0)}（共 {int(detail.get('snapshot_count') or 0)} 版）",
+        ]
+        frozen = detail.get("closed_snapshot_version")
+        if detail.get("status") == "closed":
+            lines.append(f"结案时冻结在 v{int(frozen or 0)}，不再自动更新与默认召回")
+        for section in ("open", "next_step", "decided"):
+            rows = [entry for entry in entries if entry.get("section") == section]
+            if not rows:
+                continue
+            lines.append("")
+            lines.append(f"— {presentation.section_label(section)}")
+            for entry in rows[:8]:
+                lines.append(f"   · {entry.get('title')}（{presentation.plot_label(entry.get('plot'))}）")
+        counts = snapshot.get("counts") or {}
+        if counts:
+            lines.append("")
+            lines.append(
+                "条目："
+                + "、".join(f"{presentation.section_label(key)} {value}" for key, value in counts.items() if value)
+            )
+        self.detail.setPlainText("\n".join(lines))
+
+        self.batch_list.clear()
+        self._batches = list(detail.get("batches") or [])
+        for batch in self._batches:
+            label = (
+                f"{presentation.archive_status_text(batch.get('status'))}"
+                f" · 基础 v{int(batch.get('base_snapshot_version') or 0)}"
+                f" · {batch.get('created_at', '')[:16].replace('T', ' ')}"
+            )
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, str(batch.get("id")))
+            if batch.get("error"):
+                item.setToolTip(str(batch.get("error")))
+            self.batch_list.addItem(item)
+
+        is_active = detail.get("status") == "active"
+        self.archive_button.setEnabled(is_active)
+        self.preview_button.setEnabled(bool(snapshot) or int(detail.get("current_snapshot_version") or 0) > 0)
+        self.close_button.setEnabled(is_active)
+        self.reopen_button.setEnabled(not is_active)
+        self.review_button.setEnabled(bool(self._batches))
+        self.status_label.setText(
+            "双击批次可打开审核；双击快照可查看历史版本。" if self._batches else "还没有归档批次：在对话里选消息归档。"
+        )
+
+    def set_snapshots(self, snapshots: list[dict[str, Any]]) -> None:
+        self.snapshot_list.clear()
+        for snapshot in snapshots:
+            counts = snapshot.get("counts") or {}
+            item = QListWidgetItem(
+                f"v{int(snapshot.get('version') or 0)} · {int(snapshot.get('entry_count') or 0)} 条"
+                f" · {snapshot.get('created_by')} · {str(snapshot.get('created_at') or '')[:10]}"
+            )
+            item.setToolTip(
+                "、".join(f"{presentation.section_label(key)} {value}" for key, value in counts.items() if value)
+            )
+            item.setData(Qt.ItemDataRole.UserRole, int(snapshot.get("version") or 0))
+            self.snapshot_list.addItem(item)
+
+    def show_error(self, text: str) -> None:
+        self.status_label.setText(text)
+
+    # ------------------------------------------------------------ 交互
+
+    def current_storyline_id(self) -> str | None:
+        return self._current_id
+
+    def current_batch_id(self) -> str | None:
+        item = self.batch_list.currentItem()
+        if item is None:
+            return None
+        return str(item.data(Qt.ItemDataRole.UserRole) or "")
+
+    def _on_selected(self, current: QTreeWidgetItem | None, previous: QTreeWidgetItem | None) -> None:
+        if current is None:
+            return
+        payload = current.data(0, Qt.ItemDataRole.UserRole)
+        if not payload:
+            return
+        self._current_id = str(payload)
+        self.storyline_selected.emit(str(payload))
+
+    def _on_batch_activated(self, item: QListWidgetItem) -> None:
+        batch_id = item.data(Qt.ItemDataRole.UserRole)
+        if batch_id:
+            self.review_requested.emit(str(batch_id))
+
+    def _review_current(self) -> None:
+        batch_id = self.current_batch_id()
+        if batch_id:
+            self.review_requested.emit(batch_id)
+
+    def _on_snapshot_activated(self, item: QListWidgetItem) -> None:
+        version = int(item.data(Qt.ItemDataRole.UserRole) or 0)
+        if version:
+            self.snapshot_view_requested.emit(version)
+
+
 __all__ = [
     "AgentPanel",
+    "ArchiveDialog",
+    "ArchiveReviewDialog",
     "CandidateDialog",
     "CatalogPanel",
     "EditorPanel",
@@ -1406,4 +1992,5 @@ __all__ = [
     "ReaderWindow",
     "ReviewPanel",
     "RevisionDialog",
+    "StorylinePanel",
 ]

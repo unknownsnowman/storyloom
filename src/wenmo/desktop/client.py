@@ -390,6 +390,96 @@ class ApiClient:
         params = {"project_id": project_id} if project_id else None
         return self._request("GET", "/jobs", params=params)["jobs"]
 
+    # ---------------------------------------------------------------- 故事线（M1–M4）
+
+    def storylines(self, project_id: str, *, status: str | None = None) -> list[dict[str, Any]]:
+        params = {"status": status} if status else None
+        return self._request("GET", f"/projects/{project_id}/storylines", params=params)
+
+    def create_storyline(self, project_id: str, title: str, description: str = "") -> dict[str, Any]:
+        return self._request(
+            "POST", f"/projects/{project_id}/storylines", json={"title": title, "description": description}
+        )
+
+    def storyline_detail(self, storyline_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/storylines/{storyline_id}")
+
+    def patch_storyline(self, storyline_id: str, **fields: Any) -> dict[str, Any]:
+        return self._request("PATCH", f"/storylines/{storyline_id}", json=fields)
+
+    def link_storyline_chapter(self, storyline_id: str, chapter_id: str, **fields: Any) -> dict[str, Any]:
+        return self._request("POST", f"/storylines/{storyline_id}/chapters", json={"chapter_id": chapter_id, **fields})
+
+    def unlink_storyline_chapter(self, storyline_id: str, chapter_id: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/storylines/{storyline_id}/chapters/{chapter_id}")
+
+    def storyline_snapshots(self, storyline_id: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/storylines/{storyline_id}/snapshots")
+
+    def storyline_snapshot(self, storyline_id: str, version: int) -> dict[str, Any]:
+        return self._request("GET", f"/storylines/{storyline_id}/snapshots/{version}")
+
+    def create_archive(
+        self,
+        storyline_id: str,
+        *,
+        message_ids: list[str] | None = None,
+        chapter_revisions: list[dict[str, Any]] | None = None,
+        request_key: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "message_ids": message_ids or [],
+            "chapter_revisions": chapter_revisions or [],
+        }
+        if request_key:
+            payload["request_key"] = request_key
+        return self._request("POST", f"/storylines/{storyline_id}/archives", json=payload)
+
+    def storyline_archives(self, storyline_id: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/storylines/{storyline_id}/archives")
+
+    def archive_batch(self, batch_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/archive-batches/{batch_id}")
+
+    def apply_archive(
+        self,
+        batch_id: str,
+        *,
+        decisions: list[dict[str, Any]] | None = None,
+        note: str = "",
+        summary: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"decisions": decisions or [], "note": note}
+        if summary is not None:
+            payload["summary"] = summary
+        return self._request("POST", f"/archive-batches/{batch_id}/apply", json=payload)
+
+    def retry_archive(self, batch_id: str) -> dict[str, Any]:
+        return self._request("POST", f"/archive-batches/{batch_id}/retry")
+
+    def storyline_close_preview(self, storyline_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/storylines/{storyline_id}/close-preview")
+
+    def close_storyline(
+        self,
+        storyline_id: str,
+        *,
+        note: str = "",
+        promote: bool = False,
+        entry_keys: list[str] | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"note": note, "promote": promote, "entry_keys": entry_keys or []}
+        return self._request("POST", f"/storylines/{storyline_id}/close", json=payload)
+
+    def reopen_storyline(self, storyline_id: str, note: str = "") -> dict[str, Any]:
+        return self._request("POST", f"/storylines/{storyline_id}/reopen", json={"note": note})
+
+    def storyline_plot_check(self, storyline_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/storylines/{storyline_id}/plot-check")
+
+    def attach_storyline(self, session_id: str, storyline_id: str | None) -> dict[str, Any]:
+        return self._request("POST", f"/agent/sessions/{session_id}/storyline", json={"storyline_id": storyline_id})
+
     def retry_job(self, job_id: str) -> dict[str, Any]:
         return self._request("POST", f"/jobs/{job_id}/retry")
 
