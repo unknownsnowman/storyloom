@@ -14,6 +14,12 @@ from sqlalchemy.orm import Session
 
 from wenmo.api.deps import SessionDep
 from wenmo.api.schemas.storyline import (
+    ArchiveAppliedOut,
+    ArchiveApplyIn,
+    ArchiveBatchOut,
+    ArchiveBatchSummaryOut,
+    ArchiveCreate,
+    ArchiveCreatedOut,
     SnapshotOut,
     SnapshotSummaryOut,
     StorylineChapterLinkIn,
@@ -25,12 +31,14 @@ from wenmo.api.schemas.storyline import (
 )
 from wenmo.core.errors import ApiError
 from wenmo.storage.models.storyline import (
+    ARCHIVE_STATUS_LABELS,
     STATUS_LABELS,
     ArchiveBatch,
     ArchiveStatus,
     Storyline,
     StorylineSnapshot,
 )
+from wenmo.storyline import archive as archive_service
 from wenmo.storyline import storylines as storyline_service
 
 router = APIRouter(tags=["storyline"])
@@ -215,6 +223,94 @@ def list_snapshots(storyline_id: str, session: SessionDep) -> list[SnapshotSumma
 def get_snapshot(storyline_id: str, version: int, session: SessionDep) -> SnapshotOut:
     storyline = storyline_service.get_storyline(session, _uuid(storyline_id, kind="故事线"))
     return _snapshot_out(storyline_service.get_snapshot(session, storyline_id=storyline.id, version=version))
+
+
+# ---------------------------------------------------------------- 归档批次（M2）
+
+
+@router.post(
+    "/storylines/{storyline_id}/archives",
+    response_model=ArchiveCreatedOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_archive(storyline_id: str, payload: ArchiveCreate, session: SessionDep) -> ArchiveCreatedOut:
+    result = archive_service.create_batch(
+        session,
+        storyline_id=_uuid(storyline_id, kind="故事线"),
+        message_ids=payload.message_ids,
+        chapter_revisions=[item.model_dump() for item in payload.chapter_revisions],
+        request_key=payload.request_key,
+    )
+    return ArchiveCreatedOut(
+        batch_id=str(result.batch.id),
+        storyline_id=str(result.batch.storyline_id),
+        status=result.batch.status,
+        created=result.created,
+        job_id=str(result.job.id) if result.job is not None else None,
+    )
+
+
+@router.get("/storylines/{storyline_id}/archives", response_model=list[ArchiveBatchSummaryOut])
+def list_archives(
+    storyline_id: str, session: SessionDep, status_filter: str | None = Query(default=None, alias="status")
+) -> list[ArchiveBatchSummaryOut]:
+    storyline = storyline_service.get_storyline(session, _uuid(storyline_id, kind="故事线"))
+    rows = archive_service.list_batches(session, storyline_id=storyline.id, status=status_filter)
+    return [_batch_summary(row) for row in rows]
+
+
+@router.get("/archive-batches/{batch_id}", response_model=ArchiveBatchOut)
+def get_archive(batch_id: str, session: SessionDep) -> ArchiveBatchOut:
+    batch = archive_service.get_batch(session, _uuid(batch_id, kind="归档批次"))
+    return ArchiveBatchOut(**archive_service.batch_detail(session, batch))
+
+
+@router.post("/archive-batches/{batch_id}/apply", response_model=ArchiveAppliedOut)
+def apply_archive(batch_id: str, payload: ArchiveApplyIn, session: SessionDep) -> ArchiveAppliedOut:
+    outcome = archive_service.apply_batch(
+        session,
+        batch_id=_uuid(batch_id, kind="归档批次"),
+        decisions=[item.model_dump() for item in payload.decisions],
+        note=payload.note,
+        summary=payload.summary,
+    )
+    return ArchiveAppliedOut(
+        batch_id=batch_id,
+        applied_snapshot_version=outcome.snapshot.version,
+        already_applied=outcome.already_applied,
+        accepted=outcome.accepted,
+        rejected=outcome.rejected,
+        edited=outcome.edited,
+    )
+
+
+@router.post("/archive-batches/{batch_id}/retry", response_model=ArchiveCreatedOut)
+def retry_archive(batch_id: str, session: SessionDep) -> ArchiveCreatedOut:
+    result = archive_service.retry_batch(session, batch_id=_uuid(batch_id, kind="归档批次"))
+    return ArchiveCreatedOut(
+        batch_id=str(result.batch.id),
+        storyline_id=str(result.batch.storyline_id),
+        status=result.batch.status,
+        created=result.created,
+        job_id=str(result.job.id) if result.job is not None else None,
+    )
+
+
+def _batch_summary(batch: ArchiveBatch) -> ArchiveBatchSummaryOut:
+    return ArchiveBatchSummaryOut(
+        id=str(batch.id),
+        storyline_id=str(batch.storyline_id),
+        status=batch.status,
+        status_label=ARCHIVE_STATUS_LABELS.get(batch.status, batch.status),
+        base_snapshot_version=batch.base_snapshot_version,
+        applied_snapshot_version=batch.applied_snapshot_version,
+        prompt_version=batch.prompt_version,
+        model_name=batch.model_name,
+        error=batch.error,
+        attempts=batch.attempts,
+        created_at=batch.created_at.isoformat(),
+        applied_at=batch.applied_at.isoformat() if batch.applied_at else None,
+    )
 
 
 __all__ = ["router"]

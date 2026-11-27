@@ -57,13 +57,14 @@ from wenmo.agent.tools.builtin import ToolArgumentError
 from wenmo.agent.tools.registry import ToolRegistry, assemble_registry
 from wenmo.agent.tools.spec import ToolContext, ToolResult, ToolSpec
 from wenmo.core.enums import LOCAL_USER_ID, RunStatus, ToolCallStatus
-from wenmo.core.errors import ApiError, local_only_policy
+from wenmo.core.errors import ApiError
 from wenmo.memory import handoff as handoff_service
 from wenmo.memory import recall as recall_service
 from wenmo.models.client import ChatReply, ToolCallRequest, chat_completion
 from wenmo.models.credentials import ResolvedModel, resolve_model
+from wenmo.models.policy import enforce_local_only
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
-from wenmo.storage.models.writing import Chapter, Project
+from wenmo.storage.models.writing import Chapter
 from wenmo.storage.session import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -480,12 +481,11 @@ def _resolve_run_model(session: Session, run: AgentRun) -> ResolvedModel:
 
 
 def _enforce_local_only(session: Session, agent_session: AgentSession, model: ResolvedModel) -> None:
-    """作品「仅本地模型」：外部端点一律在**发出之前**拦下（W2）。"""
-    if agent_session.project_id is None:
-        return
-    local_only = session.scalars(select(Project.local_only).where(Project.id == agent_session.project_id)).first()
-    if local_only and model.protocol.value != "local":
-        raise local_only_policy(tool="chat_completion")
+    """作品「仅本地模型」：外部端点一律在**发出之前**拦下（W2）。
+
+    判定规则集中在 `models/policy.py`，与故事线归档共用同一份，避免三处各写一遍。
+    """
+    enforce_local_only(session, project_id=agent_session.project_id, model=model, tool="chat_completion")
 
 
 # ---------------------------------------------------------------- 状态与消息

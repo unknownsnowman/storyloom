@@ -92,3 +92,72 @@ class StorylineDetailOut(StorylineSummaryOut):
     current_snapshot: SnapshotOut | None = None
     snapshot_count: int = 0
     batches: list[dict[str, Any]] = []
+
+
+# ---------------------------------------------------------------- 归档（M2）
+
+
+class ChapterRevisionRef(StrictModel):
+    chapter_id: str
+    revision: int | None = None
+
+
+class ArchiveCreate(StrictModel):
+    message_ids: list[str] = []
+    chapter_revisions: list[ChapterRevisionRef] = []
+    request_key: str | None = None
+
+
+class ArchiveDecision(StrictModel):
+    key: str
+    action: str = "accept"
+    entry: dict[str, Any] | None = None
+
+
+class ArchiveApplyIn(StrictModel):
+    decisions: list[ArchiveDecision] = []
+    note: str = ""
+    summary: str | None = None
+
+
+class ArchiveBatchSummaryOut(BaseModel):
+    id: str
+    storyline_id: str
+    status: str
+    status_label: str = ""
+    base_snapshot_version: int = 0
+    applied_snapshot_version: int | None = None
+    prompt_version: str = ""
+    model_name: str = ""
+    error: str = ""
+    attempts: int = 0
+    created_at: str
+    applied_at: str | None = None
+
+
+class ArchiveBatchOut(ArchiveBatchSummaryOut):
+    project_id: str = ""
+    summary: str = ""
+    entries: list[dict[str, Any]] = []
+    problems: list[str] = []
+    diff: dict[str, Any] = {}
+    ops_applied: int = 0
+    review: dict[str, Any] | None = None
+    sources: list[dict[str, Any]] = []
+
+
+class ArchiveCreatedOut(BaseModel):
+    batch_id: str
+    storyline_id: str
+    status: str
+    created: bool
+    job_id: str | None = None
+
+
+class ArchiveAppliedOut(BaseModel):
+    batch_id: str
+    applied_snapshot_version: int
+    already_applied: bool = False
+    accepted: int = 0
+    rejected: int = 0
+    edited: int = 0

@@ -38,6 +38,7 @@ class JobKind:
     extract_assets = "extract_assets"
     ingest_document = "ingest_document"
     cleanup_documents = "cleanup_documents"
+    archive_storyline = "archive_storyline"
 
 
 class Job(Base):

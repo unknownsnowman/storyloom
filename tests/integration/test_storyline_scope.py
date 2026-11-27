@@ -69,7 +69,7 @@ def test_same_title_in_two_projects_is_invisible(client: TestClient, created_pro
             storyline_service.get_storyline_in_project(
                 db, storyline_id=uuid.UUID(line_b["id"]), project_id=uuid.UUID(first["id"])
             )
-        except Exception as exc:  # noqa: BLE001 - 只关心错误码
+        except Exception as exc:
             assert getattr(exc, "code", None) == "STORYLINE_NOT_FOUND"
         else:  # pragma: no cover - 走不到
             raise AssertionError("跨作品取故事线应该 404")

@@ -7,6 +7,7 @@ W0 只带一个 `echo`（测试与联调用）；真正的实现按阶段补：
 | `extract_assets` | W3 | 定稿正文 → 短锚点 → 实体/关系/事件/规则/伏笔候选 |
 | `ingest_document` | W4 | 上传文档 → 解析 → 分块 → 向量化 |
 | `cleanup_documents` | W4 | 软删除到期 → 物理清理 → 删除回执 |
+| `archive_storyline` | M2 | 选中消息 + 章修订 → 故事线进度候选（等作者审核） |
 
 **没实现的 kind 不注册**：任务保持 `pending` 并记一句 `not implemented yet`。
 这是有意的——不能假装抽取成功，否则"资产待审"会凭空为空。
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 from wenmo.memory.extract import handle_extract_job
 from wenmo.references.documents import handle_cleanup_job, handle_ingest_job
 from wenmo.storage.models.jobs import Job, JobKind
+from wenmo.storyline.archive import handle_archive_job
 
 
 def echo_handler(session: Session, job: Job) -> Mapping[str, Any]:
@@ -37,6 +39,8 @@ HANDLERS: dict[str, Any] = {
     # W4：文档入库（解析 → 分块 → 向量化）与到期清理
     JobKind.ingest_document: handle_ingest_job,
     JobKind.cleanup_documents: handle_cleanup_job,
+    # M2：故事线归档（生成候选快照，审核通过才写入）
+    JobKind.archive_storyline: handle_archive_job,
 }
 
 
