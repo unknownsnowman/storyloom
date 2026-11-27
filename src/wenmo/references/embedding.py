@@ -21,6 +21,7 @@ import hashlib
 import math
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 
@@ -102,6 +103,11 @@ def embed_texts(texts: list[str], *, backend: str | None = None) -> EmbeddingRes
 
 def embed_query(text: str, *, backend: str | None = None) -> list[float]:
     return embed_texts([text], backend=backend).vectors[0]
+
+
+def active_backend() -> str:
+    """当前生效的后端名（不触发模型加载，检索阈值判断用它）。"""
+    return _backend(None)
 
 
 def model_signature(backend: str | None = None) -> str:
@@ -252,9 +258,41 @@ def _load_local_model() -> object:
                 "可以：① uv add sentence-transformers（并把模型放到 EMBEDDING_MODEL_DIR）"
                 "② 或把 EMBEDDING_BACKEND=openai 指向本地 vLLM/Ollama 的 /embeddings"
             ) from exc
-        path = settings.embedding_model_dir or settings.embedding_model
-        _LOCAL_MODEL = SentenceTransformer(path)
+        path = _resolve_local_model_path()
+        try:
+            _LOCAL_MODEL = SentenceTransformer(path)
+        except Exception as exc:  # 加载失败也要给可执行信息，而不是抛 HF 的原始报错
+            raise EmbeddingUnavailable(
+                f"加载本地向量模型失败（目录 {path}）：{type(exc).__name__}。"
+                "请确认该目录里有 config.json / model.safetensors / tokenizer 文件"
+            ) from exc
         return _LOCAL_MODEL
+
+
+def _resolve_local_model_path() -> str:
+    """本地模型路径：优先 EMBEDDING_MODEL_DIR，其次把 EMBEDDING_MODEL 当目录。
+
+    两者都不是已存在的目录时**直接报错**——否则 sentence-transformers 会把模型名当成
+    HuggingFace 仓库名去联网下载（离线环境会得到一个看不懂的 401）。
+    """
+    candidates = [settings.embedding_model_dir, settings.embedding_model]
+    for candidate in candidates:
+        if not candidate:
+            continue
+        path = Path(candidate)
+        if not path.is_dir():
+            continue
+        if (path / "config.json").is_file():
+            return str(path.resolve())
+        # HF 缓存式布局：<dir>/snapshots/<rev>/config.json（本机就是这种）
+        snapshots = sorted((path / "snapshots").glob("*/config.json")) if (path / "snapshots").is_dir() else []
+        if snapshots:
+            return str(snapshots[0].parent.resolve())
+    raise EmbeddingUnavailable(
+        "本地向量化需要模型目录：请在 .env 里设置 "
+        "EMBEDDING_MODEL_DIR=<bge-small-zh-v1.5 模型目录>（当前值为空或不是目录）。"
+        f"已尝试：{[c for c in candidates if c]}"
+    )
 
 
 # ---------------------------------------------------------------- 测试替身
@@ -279,6 +317,7 @@ __all__ = [
     "EmbeddingResult",
     "EmbeddingStatus",
     "EmbeddingUnavailable",
+    "active_backend",
     "call_stats",
     "embed_query",
     "embed_texts",

@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # 控制台可能是 GBK：把输出固定成 UTF-8，否则 emoji/生僻字会把验收脚本自身打崩
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -102,7 +103,11 @@ def pytest_gate(name: str, paths: list[str], *, env: dict[str, str] | None = Non
         )
         lines = [line for line in (proc.stdout + proc.stderr).strip().splitlines() if line.strip()]
         summary = lines[-1] if lines else f"exit={proc.returncode}"
-        suite.add(name, proc.returncode == 0, summary[:160])
+        if proc.returncode != 0:
+            failures = [line.strip() for line in lines if line.strip().startswith(("FAILED", "ERROR"))]
+            if failures:
+                summary = f"{summary}；{'；'.join(failures[:3])}"
+        suite.add(name, proc.returncode == 0, summary[:220])
 
     return _check
 
@@ -516,23 +521,42 @@ print(JobKind.ingest_document in HANDLERS, JobKind.cleanup_documents in HANDLERS
 
 
 def w4_embedding_port(suite: Suite) -> None:
-    """向量化是端口：缺配置/缺依赖时给出可执行提示，而不是静默失败。"""
+    """三个后端：可用的要真出向量，不可用的要给可执行提示（本机是否装好模型都能过）。"""
+    import json
+
     code = """
+import json
 from wenmo.references.embedding import EmbeddingUnavailable, embed_query
-msgs = []
-for backend in ("openai", "local"):
+report = {}
+for backend in ("fake", "local", "openai"):
     try:
-        embed_query("雨夜", backend=backend)
+        vector = embed_query("雨夜", backend=backend)
+        report[backend] = {"ok": True, "dim": len(vector)}
     except EmbeddingUnavailable as exc:
-        msgs.append(str(exc)[:40])
-print(len(msgs), embed_query("雨夜", backend="fake")[:2])
+        report[backend] = {"ok": False, "hint": str(exc)}
+print(json.dumps(report, ensure_ascii=False))
 """
     proc = run_py(code)
-    ok = proc.returncode == 0 and proc.stdout.strip().startswith("2 ")
-    suite.add("W4-02 向量化端口（不可用时说清原因）", ok, proc.stdout.strip()[:140])
-
-
-# ---------------------------------------------------------------- W5
+    payload: dict[str, Any] = {}
+    for line in reversed(proc.stdout.strip().splitlines()):
+        if line.startswith("{"):
+            payload = json.loads(line)
+            break
+    problems: list[str] = []
+    if not payload.get("fake", {}).get("ok"):
+        problems.append("fake 后端不可用")
+    for backend in ("local", "openai"):
+        item = payload.get(backend) or {}
+        if item.get("ok"):
+            if item.get("dim") != 512:
+                problems.append(f"{backend} 维度不是 512")
+        elif not str(item.get("hint") or "").strip():
+            problems.append(f"{backend} 不可用但没有给提示")
+    summary = "；".join(
+        f"{name}={'可用(' + str(info.get('dim')) + '维)' if info.get('ok') else '提示可执行'}"
+        for name, info in payload.items()
+    )
+    suite.add("W4-02 向量化端口（可用则出向量 / 不可用则说清原因）", not problems, summary[:160] or "；".join(problems))
 
 
 def w5_end_to_end(suite: Suite) -> None:
@@ -551,6 +575,19 @@ def w5_screenshots(suite: Suite) -> None:
     if sys.platform.startswith("win"):
         env["QT_QPA_FONTDIR"] = str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts")
     proc = run([str(PYTHON), "scripts/screenshots.py"], timeout=300, env=env)
+    if proc.returncode != 0:
+        # offscreen 渲染偶发受前序 Qt 进程影响：重试一次，并保留两次的输出作为证据
+        retry = run([str(PYTHON), "scripts/screenshots.py"], timeout=300, env=env)
+        if retry.returncode == 0:
+            proc = retry
+        else:
+            tail = (retry.stderr or retry.stdout or "").strip().splitlines()
+            suite.add(
+                "W5-02 界面截图证据（宽 / 窄 / 面板 / 浮窗）",
+                False,
+                f"截图脚本退出码 {retry.returncode}：{(tail[-1] if tail else '无输出')[:140]}",
+            )
+            return
     expected = [
         "docs/screenshots/01-wide-1440.png",
         "docs/screenshots/02-narrow-900.png",

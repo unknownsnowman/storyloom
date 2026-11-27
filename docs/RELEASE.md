@@ -83,6 +83,9 @@ EMBEDDING_MODEL_DIR=D:\文墨\novel-agent-infra\models\BAAI--bge-small-zh-v1.5
 .venv\Scripts\python.exe -m pytest -q                    :: 单元 + 集成（190 项）
 set RUN_QT_TESTS=1 && .venv\Scripts\python.exe -m pytest tests\desktop -q   :: Qt（16 项）
 .venv\Scripts\python.exe scripts\end_to_end.py           :: 端到端走查（22 步，出报告）
+.venv\Scripts\python.exe scripts\acceptance_run.py       :: 独立验收（空库 + 三套测试 + 真实模型探测）
+.venv\Scripts\python.exe scripts\verify_real_embedding.py :: 真实本地向量链路（11 项）
+.venv\Scripts\python.exe scripts\verify_real_chat_model.py :: 真实对话模型链路（需先配凭据）
 .venv\Scripts\python.exe scripts\screenshots.py          :: 界面截图（4 张）
 ```
 
@@ -107,7 +110,7 @@ set RUN_QT_TESTS=1 && .venv\Scripts\python.exe -m pytest tests\desktop -q   :: Q
 | 项 | 现状 | 影响 |
 |---|---|---|
 | PDF 解析 | 需要可选依赖 `pypdf`，未装时任务明确失败 | 上传 PDF 会提示"装 pypdf 或先转 txt" |
-| 本地 bge 向量化 | 需要 `sentence-transformers` + torch，本机未装 | 可用 OpenAI 兼容端点替代 |
+| 本地 bge 向量化 | 本机已装 `sentence-transformers` + torch，模型在 `novel-agent-infra\models\BAAI--bge-small-zh-v1.5\snapshots\master` | 首次加载约 15s（之后进程内缓存）；换机器需装 `uv sync --extra embeddings` 并配 `EMBEDDING_MODEL_DIR` |
 | 真流式输出 | 目前一次 `text.delta` | 契约已按多次设计，前端无需改 |
 | 桌面拖放排序 | 章树支持拖动与 `Alt+↑/↓`，但"拖到卷标题上"的视觉反馈还比较弱 | 用键盘移动更稳 |
 | HNSW 索引 | 未建（精确排序） | 10 万 chunk 以内够用；再大要评估 |

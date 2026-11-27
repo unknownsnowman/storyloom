@@ -211,7 +211,10 @@ def test_missing_local_model_reports_actionable_error(
 
     project = make_project(client, created_projects, title="缺少本地模型")
     monkeypatch.setattr(settings, "embedding_backend", "local")
-    monkeypatch.setattr(embedding, "_LOCAL_MODEL", None)  # 确保真的去尝试加载
+    # 显式模拟"没配模型目录"：不依赖开发机是否刚好装好模型
+    monkeypatch.setattr(settings, "embedding_model_dir", "")
+    monkeypatch.setattr(settings, "embedding_model", "不存在的模型目录")
+    monkeypatch.setattr(embedding, "_LOCAL_MODEL", None)
 
     uploaded = upload(client, project["id"], data=NOTE + b"\n\n(tag: missing-local)")
     assert uploaded["status"] == 201, uploaded
@@ -220,5 +223,5 @@ def test_missing_local_model_reports_actionable_error(
     assert result["stage"] == "failed", result
     document = client.get(f"/api/documents/{document_id}").json()
     assert document["status"] == "failed"
-    assert "sentence-transformers" in document["error"]
+    assert "EMBEDDING_MODEL_DIR" in document["error"]
     _ = make_chapter  # 保持导入语义清晰（本文件暂时不需要章节）

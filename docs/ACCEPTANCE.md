@@ -75,7 +75,7 @@
 | W4-02b | 入库与清理任务有 handler | `ingest_document` / `cleanup_documents` 均在 `HANDLERS` |
 | W4-02c | 解析 / 分块 / 向量端口（纯逻辑） | 14 项：TXT/GBK/MD/DOCX 解析、坏 zip 拒绝、PDF 缺依赖提示、分块区间 UTF-16 可逆与覆盖全文、段落边界优先、fake 向量有真语义 |
 | W4-01 | **重复上传只向量化一次** | 同一份 `.md` 二次上传 → `deduped=true`、`job_id=null`、embedding 调用计数不变、库里仍 1 篇 |
-| W4-03 | 检索：过滤 → 向量 + 词法 → RRF → 同文档限流 | 命中首条是相关文档、同文档 ≤2 条、无关查询返回空 |
+| W4-03 | 检索：过滤 → 向量 + 词法 → RRF → 同文档限流 | 命中首条是相关文档、同文档 ≤2 条、无关查询返回空；阈值按后端区分（真实 bge 0.35 / fake 0.12），由真实向量验收反向约束 |
 | W4-04 | 引用区间可回跳 | 引用落 `(document, chunk, revision, start, end, excerpt_hash)`；`verify` 返回 `ok` 且摘录含关键词；窗口化阅读返回 `highlight` 与 `chunk_bounds` |
 | W4-05 | **跨作品越权拒绝** | B 作品搜不到 A 的文档、读文档 → `403 DOCUMENT_NOT_IN_LIBRARY`、引用 → 同码 |
 | W4-06 | **删除一个共享关联后其他作品仍可读** | 同一文档共享给 A/B；从 A 解除关联后 A 列表为空、B 仍能搜到与读到、文档本身仍 `ready` |
@@ -90,6 +90,25 @@
 | W5-02 | 界面截图证据 | `docs/screenshots/` 四张：1440 三栏、窄窗口（目录自动折叠）、底部面板、阅读浮窗高亮 |
 | W5-03/04 | 发布文档与学习路径 | [`RELEASE.md`](RELEASE.md)（安装 / 备份 / 模型配置 / 验收报告 / 真机清单）、[`WALKTHROUGH.md`](WALKTHROUGH.md)（六段代码追踪）、[`ROADMAP-W3-W5.md`](ROADMAP-W3-W5.md)（后续工作包） |
 | W5-05 | 真机清单（人工） | `RELEASE.md` §5 的 10 条勾选项：多屏浮窗恢复、高 DPI、纯键盘、长文本、真实厂商连通性 |
+
+## NEXT-WORK 四工作包回归（本轮）
+
+| 工作包 | 状态 | 证据 |
+|---|---|---|
+| §1 写入目标漂移 | ✅ | `test_write_target.py` 4 项（浏览别章不改目标、写意图缺目标 422、显式目标只作用于本次、过期候选仍可看不可覆盖）；`test_run_request.py` 6 项锁死"不传浏览章"；`test_qt_targets.py` 4 项目标显示 |
+| §2 默认本地向量化 | ✅ | 默认 `local`（512 维）+ `embeddings` extra + `.env.example` + SETUP §6.5；`test_w4_local_embedding.py` 8 项（模型不一致提示重建、仅本地拦截上传/检索、重建后模型一致、缺依赖时错误可执行） |
+| §3 独立验收 | ✅ 自动 / ✅ 真实本地向量 / ⏳ 真实对话模型 | `scripts/acceptance_run.py`：空库 → 迁移 → 23 表 + `vector(512)` → 单元 177 / 集成 41 / Qt 23 全过；真实本地向量链路 11/11 通过（`verify_real_embedding.py`）；真实对话模型缺凭据，待验并给出 `verify_real_chat_model.py` 复现路径。详见 [ACCEPTANCE-RUN.md](ACCEPTANCE-RUN.md) |
+| §4 真机走查与文档 | ✅ 自动 / ☐ 真机 | `scripts/walkthrough_report.py`：长章节（2.6 万字）打开 17ms、1400 段差异 3ms（原 381ms，已用长文本 autojunk 修复）、修订历史 26ms、候选预览 7ms；真机 10 项勾选清单见 [WALKTHROUGH-REPORT.md](WALKTHROUGH-REPORT.md)；架构来源标注见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.1 |
+
+顺带修掉的真实缺陷（回归时暴露，不是猜测）：
+
+| 缺陷 | 表现 | 修法 |
+|---|---|---|
+| 长提示文案顶宽窗口 | 请求 900px 实际被撑到 1313px，窄窗口折叠策略根本不触发 | 信息类 QLabel 不参与最小宽度（`_soften_width`），目标文案分「短标签 + 完整 tooltip」 |
+| 长文本差异退化 | 1400 段、两版几乎相同要 381ms | 超过 800 行启用 `autojunk`（短文本仍精确），实测 3ms |
+| 入库偶发"返回 ready 但向量未写" | 检索随机空结果 | `with_for_update` 串行 + 收尾自检（不一致就抛错让任务重试） |
+| 测试跨用例串味 | 同一组合下失败用例随机变化 | 假模型端口进程内不复用 + 每用例强制清空运行线程 |
+| 残留进程抢占同一开发库 | 随机 1–2 项失败 | 识别并清理旧测试进程；验收改到空验收库 |
 
 ## 尚未覆盖（诚实的边界）
 

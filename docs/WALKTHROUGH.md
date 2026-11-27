@@ -106,6 +106,17 @@ worker（`jobs/scheduler.py::JobWorker`）领到后跑 `memory/extract.py::handl
 
 ---
 
+## 与清单关键词的对照（每一段都能落到代码入口）
+
+| 清单里的说法 | 在本文哪一段 | 首要代码入口 |
+|---|---|---|
+| 桌面请求 | ① 任务创建 | `desktop/qt/main_window.py::_send_message` → `presentation.build_run_request` |
+| 任务运行 | ① 任务创建（登记）+ ③ 工具循环（执行） | `agent/runs.py::start_run`、`jobs/runner.py::start_run` |
+| 工具 | ③ 工具循环 | `agent/loop.py::_handle_tool_call`、`agent/tools/builtin.py` |
+| 候选 | ③ 工具循环（提议）+ ④ 确认 | `writing/candidates.py::propose` / `apply` |
+| 修订 | ⑤ 数据库提交 | `writing/chapters.py::append_revision`（不可变修订，指针前移） |
+| 事件 | ⑥ SSE | `agent/events.py`（契约）、`agent/run_log.py`（落库与续读） |
+
 ## 想继续动手的三个入口
 
 | 想做什么 | 从哪开始 |

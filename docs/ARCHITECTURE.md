@@ -22,7 +22,37 @@ desktop/  ──HTTP──▶  api/  ──▶  writing / agent / models / jobs 
 为什么桌面端走 HTTP 而不是同进程直调：规格要求"桌面端通过 HTTP 提交命令、通过 SSE 接收过程"，
 且服务必须是**唯一**写入入口——两条并行写路径迟早会漂移。
 
-## 3. 数据模型（迁移 0001–0008）
+## 2.1 模块来源标注（迁移 vs 新增）
+
+本项目从旧项目 `novel-agent` **迁移**了一部分经过验证的实现（只搬代码，不做跨项目复制），
+其余为本次新增。标注规则：**迁移** = 逻辑与旧项目基本一致，仅改包路径与少量语义；
+**重写/新增** = 结构或行为在本项目中重新设计。
+
+| 模块 | 来源 | 说明 |
+|---|---|---|
+| `core/{config,crypto,enums,errors,text}` | 迁移 | AES-256-GCM、错误契约、文本口径（UTF-16 工具为新加） |
+| `storage/{base,session,vector}` | 迁移 + 新增 | 连接与 Base 迁移；`vector()` 列类型为新增（原项目未落地 pgvector） |
+| `storage/models/{writing,model_config,agent}` | 迁移 | 三批模型基本沿用；`write_target_chapter_id`、`request_key` 等为本项目新增 |
+| `storage/models/{candidates,runtime,jobs,memory,references}` | 新增 | 候选 / 运行事件 / 任务 / 记忆 / 资料域 |
+| `writing/{structure,chapters}` | 迁移 | 卷章序号与乐观并发沿用；定稿、恢复、移动重编号为新增 |
+| `writing/{candidates,diff,finalize}` | 新增 | 改稿候选、行级差异、定稿登记任务 |
+| `models/{credentials,providers,client,ssrf}` | 迁移 | BYOK、SSRF 分级、OpenAI 兼容客户端；`resolve_model` 的本次临时选择为新增 |
+| `agent/{intent,authorization}` | 迁移 | 意图规则与授权快照沿用 |
+| `agent/{loop,events}` | 迁移 + 重写 | 循环骨架与事件契约迁移；"先发 tool.call 再等确认"、上下文组装、候选工具为新增 |
+| `agent/{runs,context,run_log}` | 新增 | 幂等登记、冻结目标、上下文预算、事件落库与续读 |
+| `agent/tools/*` | 迁移 + 重写 | 工具契约与注册表迁移；工具集改为"读 + 提议 + 应用候选" |
+| `jobs/*` | 新增 | 后台任务调度、运行线程、handler 注册 |
+| `memory/*` | 新增 | 锚点协议、资产/版本/证据、召回、抽取、交接 |
+| `references/*` | 新增 | 解析、分块、向量化端口、检索（RRF）、阅读与引用 |
+| `api/*` | 迁移 + 重写 | 错误序列化与依赖迁移；路由/模型按新契约重写（候选、记忆、资料、任务） |
+| `desktop/client.py`、`desktop/qt/*` | 重写 | 旧项目是同进程直调；本项目改为 HTTP + SSE 客户端（规格 §1 要求） |
+| `desktop/presentation.py` | 迁移 + 新增 | 四态与文案迁移；目标解析、候选动作、向量化状态为新增 |
+| `scripts/*`、`migrations/0004–0011` | 新增 | 验收脚本与本项目迁移 |
+
+判断"该不该迁移"的标准：**验证过的纯逻辑优先迁移**（加密、SSRF、文本口径、意图规则），
+**涉及交互或契约的重写**（写入目标、候选流程、桌面通信、事件重连）。
+
+## 3. 数据模型（迁移 0001–0011）
 
 ```
 projects ─┬─ volumes ─┬─ chapters ─┬─ chapter_revisions   （不可变正文版本）

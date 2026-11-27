@@ -130,10 +130,30 @@ def test_openai_backend_without_endpoint_is_actionable(monkeypatch: pytest.Monke
     assert "EMBEDDING_BASE_URL" in str(info.value)
 
 
-def test_local_backend_without_dependency_is_actionable() -> None:
+def test_local_backend_without_dependency_is_actionable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """依赖缺失时的提示要能照着做（这里显式模拟缺依赖，与开发机是否装好无关）。"""
+    import sys
+
+    from wenmo.references import embedding as embedding_module
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    monkeypatch.setattr(embedding_module, "_LOCAL_MODEL", None)
     with pytest.raises(embedding.EmbeddingUnavailable) as info:
         embedding.embed_query("雨夜", backend="local")
     assert "sentence-transformers" in str(info.value)
+
+
+def test_local_backend_without_model_dir_is_actionable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """装了依赖但没有模型目录：要给"设 EMBEDDING_MODEL_DIR"，而不是去联网抓模型。"""
+    from wenmo.core.config import settings
+    from wenmo.references import embedding as embedding_module
+
+    monkeypatch.setattr(embedding_module, "_LOCAL_MODEL", None)
+    monkeypatch.setattr(settings, "embedding_model_dir", "")
+    monkeypatch.setattr(settings, "embedding_model", "不存在的模型目录")
+    with pytest.raises(embedding.EmbeddingUnavailable) as info:
+        embedding.embed_query("雨夜", backend="local")
+    assert "EMBEDDING_MODEL_DIR" in str(info.value)
 
 
 def test_embed_call_counter_tracks_batches() -> None:

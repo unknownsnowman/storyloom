@@ -39,11 +39,18 @@ def _split(text: str) -> list[str]:
     return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
+# 超过这个行数就启用 autojunk：长章节里重复段落极多，
+# 逐行精确匹配会退化（实测 1400 段、两版几乎相同要 380ms）。
+# 短文本保持 autojunk=False，保证"改了一个词也要精确指出来"。
+LONG_TEXT_LINES = 800
+
+
 def diff_payload(old: str, new: str, *, context: int = 3) -> dict[str, Any]:
     """算行级差异，返回可直接渲染的 payload。"""
     old_lines = _split(old)
     new_lines = _split(new)
-    matcher = difflib.SequenceMatcher(a=old_lines, b=new_lines, autojunk=False)
+    long_text = max(len(old_lines), len(new_lines)) > LONG_TEXT_LINES
+    matcher = difflib.SequenceMatcher(a=old_lines, b=new_lines, autojunk=long_text)
 
     added = 0
     removed = 0
@@ -145,6 +152,7 @@ __all__ = [
     "DELETE",
     "EQUAL",
     "INSERT",
+    "LONG_TEXT_LINES",
     "REPLACE",
     "diff_payload",
     "diff_stats",

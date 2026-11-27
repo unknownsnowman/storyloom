@@ -37,7 +37,19 @@ LEXICAL_CANDIDATES = 40
 DEFAULT_TOP_K = 8
 PER_DOCUMENT_LIMIT = 2
 MIN_SIMILARITY = 0.05  # 词法路的最低 trigram 相似度
-VECTOR_MIN_SIMILARITY = 0.12  # 向量路的最低余弦相似度（没有相关度就不该召回）
+
+# 向量路的最低余弦相似度：**按后端区分**。
+# 不同模型的余弦尺度不一样，用同一个阈值必然一边漏召回、一边召回垃圾：
+#   真实 bge-small-zh：无关中文短句约 0.14、相关约 0.6 → 取 0.35
+#   fake（测试替身）：词法哈希，无关≈0、相关 0.3+ → 取 0.12
+# 这个数值由 scripts/verify_real_embedding.py 的「无关查询无命中 / 语义查询命中」两项共同约束。
+VECTOR_MIN_SIMILARITY_BY_BACKEND = {"local": 0.35, "openai": 0.30, "fake": 0.12}
+VECTOR_MIN_SIMILARITY = 0.35
+
+
+def vector_threshold(backend: str) -> float:
+    """按后端给出向量召回的最低余弦阈值。"""
+    return VECTOR_MIN_SIMILARITY_BY_BACKEND.get(backend, VECTOR_MIN_SIMILARITY)
 
 
 @dataclass(frozen=True)
@@ -162,9 +174,10 @@ def search(
             base.where(Chunk.embedding.is_not(None)).add_columns(distance).order_by(distance).limit(VECTOR_CANDIDATES)
         ).all()
         rank = 0
+        threshold = vector_threshold(embedding.active_backend())
         for chunk, document, dist in vector_rows:
             similarity = 1.0 - float(dist)
-            if similarity < VECTOR_MIN_SIMILARITY:
+            if similarity < threshold:
                 continue  # 近邻里也有完全不相关的：没有相关度就不召回
             rank += 1
             vector_hits[chunk.id] = (rank, chunk, document)
@@ -236,7 +249,9 @@ __all__ = [
     "PER_DOCUMENT_LIMIT",
     "RRF_K",
     "VECTOR_MIN_SIMILARITY",
+    "VECTOR_MIN_SIMILARITY_BY_BACKEND",
     "SearchHit",
     "SearchResult",
     "search",
+    "vector_threshold",
 ]

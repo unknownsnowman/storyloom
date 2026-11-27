@@ -133,7 +133,17 @@ EMBEDDING_MODEL=bge-small-zh-v1.5
 EMBEDDING_MODEL_DIR=D:\文墨\novel-agent-infra\models\BAAI--bge-small-zh-v1.5
 ```
 
-本机已有的模型目录就是上面这个（`BAAI--bge-small-zh-v1.5`，512 维）。
+本机可用的真实路径（HF 缓存式布局，模型在 `snapshots/master/` 下）：
+
+```ini
+EMBEDDING_MODEL_DIR=D:\文墨\novel-agent-infra\models\BAAI--bge-small-zh-v1.5\snapshots\master
+```
+
+代码会自动识别这种布局：只给到 `...BAAI--bge-small-zh-v1.5` 这一层也行
+（它会往下找 `snapshots/*/config.json`）。两者都不是目录时**直接报错**，
+不会把模型名当 HuggingFace 仓库名去联网下载（离线环境那会得到一个看不懂的 401）。
+
+实测（本机，CPU）：加载约 15s，512 维；相关句余弦 0.64、无关句 0.14。
 
 ### 验证
 
@@ -144,6 +154,15 @@ EMBEDDING_MODEL_DIR=D:\文墨\novel-agent-infra\models\BAAI--bge-small-zh-v1.5
 
 期望：`{'backend': 'local', 'available': True, 'local_only': True, ...}`。
 `available: False` 时界面「资料库」顶部会显示"不可用"并把修复提示放在 tooltip 与状态行里。
+
+### 真实模型两条验收
+
+```cmd
+.venv\Scripts\python.exe scripts\verify_real_embedding.py     :: 真实本地向量（11 项）
+.venv\Scripts\python.exe scripts\verify_real_chat_model.py    :: 真实对话模型（需先配凭据）
+```
+
+第一个不依赖外网；第二个会在没有可用模型时返回退出码 2 并打印修法（不算失败）。
 
 ### 想改用远程 / 本地服务端点
 
