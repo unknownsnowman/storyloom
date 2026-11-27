@@ -23,7 +23,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if sys.platform.startswith("win"):
     os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
 os.environ.setdefault("JOBS_AUTOSTART", "0")
-os.environ.setdefault("EMBEDDING_BACKEND", "fake")
+import importlib.util
+
+# 装了本地模型就按 local 探测（走 find_spec，不导入 torch）；否则退回测试替身
+os.environ.setdefault("EMBEDDING_BACKEND", "local" if importlib.util.find_spec("sentence_transformers") else "fake")
 os.environ.setdefault("APP_ENV", "test")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -179,13 +182,77 @@ def main() -> int:
     target_unset_ok = "未设置" in window.agent_panel.target_label.text()
     results.append(("写入目标显示", f"设置={target_ok} 未设={target_unset_ok}", "有目标显示章名，无目标显示未设置"))
 
+    # 10) 向量模型状态探测：不能因为"打开资料库"就加载 15s 的权重
+    from wenmo.references import embedding
+
+    elapsed_status, status = measure("向量模型状态探测（快速）", lambda: embedding.status())
+    results.append(
+        (
+            "资料库打开时的模型状态探测",
+            f"{elapsed_status:.0f} ms（{status.signature}，可用={status.available}）",
+            "低于 200ms 视为不阻塞界面（真加载只在首次向量化时发生）",
+        )
+    )
+
+    # 11) 未保存草稿时定稿按钮应禁用（定稿冻的是已保存的那一版）
+    window.editor_panel.load_chapter(
+        {"id": "c-guard", "title": "未保存检查", "current_revision": 1, "status": "draft", "content": "原文。"}
+    )
+    fresh_enabled = window.editor_panel.finalize_button.isEnabled()
+    window.editor_panel.body.setPlainText("原文。作者刚改的一句。")
+    app.processEvents()
+    dirty_blocked = not window.editor_panel.finalize_button.isEnabled()
+    results.append(
+        (
+            "未保存草稿时定稿被拦",
+            f"干净时可点={fresh_enabled}；改动后禁用={dirty_blocked}",
+            "两项都应为 True（否则会把旧版正文当成定稿内容）",
+        )
+    )
+
+    # 12) 对话：加载停在最新 + 上翻时不被流式抢回
+    from wenmo.desktop.qt.panels import AgentPanel
+
+    probe = AgentPanel()
+    probe.resize(420, 320)
+    probe.show()
+    app.processEvents()
+    probe.load_messages(
+        [{"role": "assistant", "parts": [{"type": "text", "text": f"第{index}条历史。" * 30}]} for index in range(30)]
+    )
+    for _ in range(6):
+        app.processEvents()
+    bar = probe.scroll.verticalScrollBar()
+    lands_at_bottom = bar.value() >= bar.maximum() - 2
+    bar.setValue(0)
+    app.processEvents()
+    before = bar.value()
+    probe.handle_event({"type": "text.delta", "text": "流式新增。"})
+    app.processEvents()
+    scroll_kept = bar.value() == before
+    probe.close()
+    probe.deleteLater()
+    results.append(
+        (
+            "对话滚动行为",
+            f"载入停在最新={'是' if lands_at_bottom else '否'}；上翻不被抢={'是' if scroll_kept else '否'}",
+            "两项都应为「是」",
+        )
+    )
+
     window.close()
 
-    # 10) 文本测量（用于人工比对字号/行宽）
+    # 13) 文本测量（用于人工比对字号/行宽）
     document = QTextDocument()
     document.setPlainText("雨" * 40)
     width = document.idealWidth()
-    results.append(("40 字行宽（当前正文字号）", f"{width:.0f} px", "设计目标是 36–42 个汉字/行"))
+    results.append(
+        (
+            "40 字行宽（当前正文字号）",
+            f"{width:.0f} px",
+            "设计目标是 36–42 个汉字/行（此处按默认字体测量，仅作量级参考）",
+        )
+    )
 
     _write_report(results)
     print("\n走查报告已生成", flush=True)

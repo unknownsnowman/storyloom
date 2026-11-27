@@ -151,18 +151,50 @@ def endpoint_is_local(base_url: str) -> bool:
     return address.is_loopback or address.is_private
 
 
-def status() -> EmbeddingStatus:
-    """当前向量化是否可用 + 不可用时給什么可执行提示（界面直接显示）。"""
+_MISSING_DEPENDENCY_HINT = (
+    "本地向量化需要 sentence-transformers + bge-small-zh-v1.5；本机没装。"
+    "可以：① uv sync --extra embeddings（推荐）"
+    "② 或把 EMBEDDING_BACKEND=openai 指向本地 vLLM/Ollama 的 /embeddings"
+)
+
+
+def dependency_installed() -> bool:
+    """依赖装没装——用 `find_spec` 只查存在性，**不导入**（导入 torch 要十几秒）。"""
+    import importlib.util
+
+    return importlib.util.find_spec("sentence_transformers") is not None
+
+
+def _ensure_dependency() -> None:
+    if not dependency_installed():
+        raise EmbeddingUnavailable(_MISSING_DEPENDENCY_HINT)
+
+
+def status(*, deep: bool = False) -> EmbeddingStatus:
+    """当前向量化是否可用 + 不可用时给什么可执行提示（界面直接显示）。
+
+    `deep=False`（默认）**只做快速探测**：依赖能否导入 + 模型目录能否解析。
+    真加载权重约 15s，只在 `deep=True`（显式自检）或首次真正向量化时发生。
+    """
     chosen = _backend(None)
     signature = model_signature()
     hint = ""
     available = True
     if chosen == "local":
         try:
-            _load_local_model()
+            _ensure_dependency()
+            path = _resolve_local_model_path()
+            hint = "" if not deep else hint
+            _ = path
         except EmbeddingUnavailable as exc:
             available = False
             hint = str(exc)
+        if deep and available:
+            try:
+                _load_local_model()
+            except EmbeddingUnavailable as exc:
+                available = False
+                hint = str(exc)
     elif chosen == "openai" and not (settings.embedding_base_url or "").strip():
         available = False
         hint = (
@@ -319,6 +351,7 @@ __all__ = [
     "EmbeddingUnavailable",
     "active_backend",
     "call_stats",
+    "dependency_installed",
     "embed_query",
     "embed_texts",
     "endpoint_is_local",

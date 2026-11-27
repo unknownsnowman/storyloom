@@ -145,7 +145,7 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/settings/embedding` | 后端 / 模型 / 签名 / 是否仅本地 / 是否可用 / 修复提示 |
+| GET | `/api/settings/embedding[?deep=true]` | 后端 / 模型 / 签名 / 是否仅本地 / 是否可用 / 修复提示；默认**快速探测**（1ms，不加载权重），`deep=true` 才真加载自检（约十几秒） |
 | POST | `/api/projects/{id}/documents/{id}/reindex` | 重建索引（换模型或索引损坏时），返回 job |
 
 - 检索响应的 `mode` 可能是 `model_mismatch`：库里的向量由别的模型生成，

@@ -578,6 +578,15 @@ class MainWindow(QMainWindow):
         chapter = self._chapter
         if not chapter:
             return
+        if self.editor_panel.is_dirty():
+            # 定稿冻结的是"已保存的修订"；屏幕上的草稿还没落库，先保存
+            QMessageBox.information(
+                self,
+                "先保存再定稿",
+                "编辑器里还有未保存的修改。定稿冻结的是已保存的那一版正文，因此请先保存。",
+            )
+            self.editor_panel.setFocus()
+            return
         chapter_id = str(chapter["id"])
         if chapter.get("status") == "final":
             self._call(lambda: self._client.reopen(chapter_id), on_ok=self._set_chapter)

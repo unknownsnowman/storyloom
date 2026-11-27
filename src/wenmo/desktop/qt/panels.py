@@ -9,7 +9,7 @@ from __future__ import annotations
 import html as html_lib
 from typing import Any, ClassVar
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QComboBox,
@@ -319,6 +319,9 @@ class EditorPanel(QWidget):
         self.body.blockSignals(True)
         self.body.setPlainText(str(chapter.get("content") or ""))
         self.body.blockSignals(False)
+        # 换章后不再"脏"：否则切到新章还会被当成有未保存修改（定稿按钮会被误禁用）
+        self._dirty = False
+        self._sync_finalize_state()
         self.title_label.setText(str(chapter.get("title") or "未命名"))
         revision = int(chapter.get("current_revision") or 0)
         status = str(chapter.get("status") or "draft")
@@ -326,10 +329,15 @@ class EditorPanel(QWidget):
         self.finalize_button.setText("撤销定稿" if status == "final" else "定稿")
         self._set_save_state(presentation.SAVE_IDLE)
         self._update_word_count()
+        self._sync_finalize_state()
         self.status_label.setVisible(False)
 
     def chapter_id(self) -> str | None:
         return str(self._chapter.get("id")) if self._chapter else None
+
+    def is_dirty(self) -> bool:
+        """有没有未保存的修改（定稿前必须确认为 False，见 main_window._toggle_finalize）。"""
+        return self._dirty
 
     def current_revision(self) -> int:
         return int((self._chapter or {}).get("current_revision") or 0)
@@ -342,12 +350,14 @@ class EditorPanel(QWidget):
         self.status_label.setVisible(bool(text))
 
     def apply_saved(self, chapter: dict[str, Any]) -> None:
+        self._dirty = False
         self._chapter = chapter
         revision = int(chapter.get("current_revision") or 0)
         status = str(chapter.get("status") or "draft")
         self.revision_label.setText(f"r{revision} · {'已定稿' if status == 'final' else '草稿'}")
         self._set_save_state(presentation.SAVE_SAVED)
         self._update_word_count()
+        self._sync_finalize_state()
         self.status_label.setVisible(False)
 
     # ------------------------------------------------------------ 内部
@@ -373,7 +383,14 @@ class EditorPanel(QWidget):
             self._dirty = True
             self.dirty_changed.emit(True)
         self._set_save_state(presentation.SAVE_DIRTY)
+        self._sync_finalize_state()
         self._update_word_count()
+
+    def _sync_finalize_state(self) -> None:
+        """未保存时禁用「定稿」：定稿冻的是**已保存**的那一版，不是屏幕上的草稿。"""
+        blocked = self._dirty
+        self.finalize_button.setEnabled(not blocked)
+        self.finalize_button.setToolTip("先保存再定稿：定稿冻结的是已保存的修订" if blocked else "把当前修订标记为定稿")
 
     def _update_word_count(self) -> None:
         text = self.body.toPlainText()
@@ -600,7 +617,7 @@ class AgentPanel(QWidget):
             card.candidate_requested.connect(self.candidate_requested.emit)
             self._tool_cards[str(payload.get("call_id"))] = card
             self.message_layout.insertWidget(self.message_layout.count() - 1, card)
-            self._scroll_to_bottom()
+            self._maybe_scroll_to_bottom()
         elif kind == "tool.result":
             card = self._tool_cards.get(str(payload.get("call_id")))
             if card is not None:
@@ -615,14 +632,14 @@ class AgentPanel(QWidget):
             self._stream_label.setText(text if kind == "text.final" else (self._stream_label.text() + text))
             if kind == "text.final":
                 self._stream_label = None
-            self._scroll_to_bottom()
+            self._maybe_scroll_to_bottom()
         elif kind == "run.finished":
             self.set_running(False)
             self.stop_button.setEnabled(True)
             self.status_label.setText(
                 presentation.run_status_text(str(payload.get("status") or ""), payload.get("note"))
             )
-            self._scroll_to_bottom()
+            self._maybe_scroll_to_bottom()
 
     def show_error(self, message: str) -> None:
         self.status_label.setText(message)
@@ -642,7 +659,7 @@ class AgentPanel(QWidget):
 
     def _append_user_text(self, text: str) -> None:
         self.message_layout.insertWidget(self.message_layout.count() - 1, user_bubble(text))
-        self._scroll_to_bottom()
+        self._scroll_to_bottom()  # 自己刚发的话：一定跟到底部
 
     def _on_model_combo(self, index: int) -> None:
         credential_id, model_name = self.current_model()
@@ -653,10 +670,27 @@ class AgentPanel(QWidget):
         bar = self.scroll.verticalScrollBar()
         self.jump_button.setVisible(value < bar.maximum() - 24)
 
-    def _scroll_to_bottom(self) -> None:
+    def _maybe_scroll_to_bottom(self) -> None:
+        """只在作者本来就在底部附近时才自动跟随；否则保留阅读位置并提示"跳到最新"。"""
+        bar = self.scroll.verticalScrollBar()
+        near_bottom = bar.maximum() - bar.value() <= 48
+        if near_bottom:
+            self._scroll_to_bottom()
+        else:
+            self.jump_button.setVisible(True)
+
+    def _scroll_to_bottom(self, attempts: int = 3) -> None:
+        """滚到最新。
+
+        必须**延迟再滚**：刚插入控件时布局还没算完，`maximum()` 仍是旧值（实测为 0），
+        只滚一次的结果就是"打开对话看到最旧的消息"；一次延迟也不一定够，
+        所以往后再链式补几次（每次仅一次事件循环，开销可忽略）。
+        """
         bar = self.scroll.verticalScrollBar()
         bar.setValue(bar.maximum())
         self.jump_button.setVisible(False)
+        if attempts > 0:
+            QTimer.singleShot(0, lambda: self._scroll_to_bottom(attempts - 1))
 
 
 # ---------------------------------------------------------------- 修订历史 / 候选对比

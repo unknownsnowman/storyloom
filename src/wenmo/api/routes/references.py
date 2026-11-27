@@ -174,9 +174,13 @@ def unlink_document(project_id: str, document_id: str, session: SessionDep) -> D
 
 
 @router.get("/settings/embedding", response_model=EmbeddingStatusOut)
-def embedding_status() -> EmbeddingStatusOut:
-    """向量化配置与可用性（资料库面板用它显示"本地模型是否就绪"）。"""
-    return EmbeddingStatusOut(**embedding_service.status().to_dict())
+def embedding_status(deep: bool = Query(default=False)) -> EmbeddingStatusOut:
+    """向量化配置与可用性。
+
+    默认**快速探测**（依赖能否导入、模型目录能否解析），不加载权重；
+    `?deep=true` 才真正加载模型自检（约十几秒），用于"配置完点一下确认"。
+    """
+    return EmbeddingStatusOut(**embedding_service.status(deep=deep).to_dict())
 
 
 @router.post("/projects/{project_id}/documents/{document_id}/reindex", response_model=UploadOut)

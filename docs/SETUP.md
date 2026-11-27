@@ -148,8 +148,11 @@ EMBEDDING_MODEL_DIR=D:\文墨\novel-agent-infra\models\BAAI--bge-small-zh-v1.5\s
 ### 验证
 
 ```cmd
-:: 看当前后端与可用性（不可用会直接给"装什么/怎么切"）
+:: 快速探测（1ms，不加载权重；界面用的就是这条）
 .venv\Scripts\python.exe -c "from wenmo.references.embedding import status; print(status().to_dict())"
+
+:: 深度自检（真加载模型，约十几秒；配置完想确认一次时用）
+.venv\Scripts\python.exe -c "from wenmo.references.embedding import status; print(status(deep=True).to_dict())"
 ```
 
 期望：`{'backend': 'local', 'available': True, 'local_only': True, ...}`。
