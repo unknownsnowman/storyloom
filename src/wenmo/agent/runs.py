@@ -227,9 +227,7 @@ def set_run_status(session: Session, run_id: uuid.UUID, status: RunStatus, *, no
     return run
 
 
-def try_mark_running(
-    session: Session, *, run_id: uuid.UUID, context_sources: dict[str, Any] | None = None
-) -> bool:
+def try_mark_running(session: Session, *, run_id: uuid.UUID, context_sources: dict[str, Any] | None = None) -> bool:
     """把 `pending` 原子地推进到 `running`；返回 False 表示这次运行已经不该再跑。
 
     为什么要条件更新而不是 `run.status = running`：停止请求可能比循环启动更早到达
