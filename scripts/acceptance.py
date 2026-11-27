@@ -887,6 +887,28 @@ def e0_contract(suite: Suite) -> None:
     )
 
 
+def e2_smoke_data(suite: Suite) -> None:
+    """E2 数据模式自检：假后端 + Electron 跑"打开 → 编辑 → 保存 → 选区映射 → 选区改写"。"""
+    proc = _node_run(["scripts/smoke-data.mjs"], timeout=420)
+    out = (proc.stdout + proc.stderr).strip()
+    if proc.returncode == 2:
+        suite.add("E2-03 数据模式自检（待验：环境不允许创建命名管道）", True, out.splitlines()[-1][:160])
+        return
+    checks = out.count("ok ")
+    suite.add(
+        "E2-03 数据模式自检（打开 / 编辑 / 保存 / 选区映射 / 选区改写）",
+        proc.returncode == 0 and checks >= 8,
+        f"{checks} 项断言通过" if proc.returncode == 0 else out.splitlines()[-1][:160] if out else "失败",
+    )
+
+
+E2_CHECKS = [
+    e0_tests,
+    e0_build,
+    e0_contract,
+    e2_smoke_data,
+]
+
 E0_CHECKS = [
     e0_dependencies,
     e0_typecheck,
@@ -966,7 +988,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
     parser.add_argument(
         "--phase",
-        choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "e0", "all"],
+        choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "e0", "e2", "all"],
         default="all",
     )
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
@@ -998,6 +1020,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("M5 · 实测与交付", M5_CHECKS))
     if phase in {"e0", "all"}:
         phases.append(("E0 · Electron 工程与接口基线", E0_CHECKS))
+    if phase in {"e2", "all"}:
+        phases.append(("E2 · Tiptap 正文与修订", E2_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

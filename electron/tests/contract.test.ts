@@ -41,6 +41,7 @@ const fixture: Fixture = JSON.parse(
 ) as Fixture;
 
 const { projectId, volumeId, chapterId } = fixture.ids;
+const candidateId = '44444444-4444-4444-8444-444444444444';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -58,12 +59,34 @@ const SAMPLES: Record<string, ActionRequest> = {
   'chapters.reopen': { action: 'chapters.reopen', chapterId },
   'volumes.create': { action: 'volumes.create', projectId, title: '第二卷' },
   'chapters.create': { action: 'chapters.create', projectId, title: '第三章', volumeId },
+  'candidates.list': { action: 'candidates.list', chapterId },
+  'candidates.get': { action: 'candidates.get', candidateId },
+  'candidates.create': {
+    action: 'candidates.create',
+    chapterId,
+    baseRevision: 0,
+    selectionStart: 0,
+    selectionEnd: 4,
+    replacement: '雨夜更深了',
+    title: '选区改写',
+  },
+  'candidates.apply': { action: 'candidates.apply', candidateId },
+  'candidates.reject': { action: 'candidates.reject', candidateId },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
 const substitute = (template: string, sample: Record<string, unknown>): string =>
   template.replace(/\{(\w+)\}/g, (_match, key: string) => {
-    const value = key === 'projectId' ? projectId : key === 'volumeId' ? volumeId : key === 'chapterId' ? chapterId : sample[key];
+    const value =
+      key === 'projectId'
+        ? projectId
+        : key === 'volumeId'
+          ? volumeId
+          : key === 'chapterId'
+            ? chapterId
+            : key === 'candidateId'
+              ? candidateId
+              : sample[key];
     return String(value ?? '');
   });
 
@@ -117,6 +140,10 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'chapters.reopen': ['id', 'status'],
     'volumes.create': ['id', 'title', 'order_index'],
     'chapters.create': ['id', 'global_index', 'current_revision'],
+    'candidates.list': ['id', 'chapter_id', 'status', 'base_revision', 'can_apply', 'stale'],
+    'candidates.get': ['id', 'chapter_id', 'status', 'base_revision', 'current_revision', 'selection_start', 'can_apply'],
+    'candidates.create': ['id', 'chapter_id', 'kind', 'base_revision', 'selection_start', 'selection_end'],
+    'candidates.reject': ['id', 'status'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测
@@ -142,4 +169,19 @@ test('冲突契约：过期修订 → 409 STALE_REVISION 且带 current_revision
 test('恢复旧稿是"再写一版"：返回的修订号高于被恢复的那一版', () => {
   const restore = fixture.calls.find((call) => call.action === 'chapters.restore');
   assert.ok(restore?.note?.includes('不回改'), '契约记录应说明恢复语义');
+});
+
+test('候选过期契约：改过正文之后应用候选必须 409', () => {
+  const stale = fixture.calls.find((call) => call.action === 'candidates.apply' && call.status === 409);
+  assert.ok(stale, '夹具里应记录"过期候选 409"的用例');
+  assert.equal(stale.error_code, 'CANDIDATE_STALE');
+});
+
+test('选区候选契约：带 selection_start/selection_end 与 replacement', () => {
+  const created = fixture.calls.find((call) => call.action === 'candidates.create');
+  assert.ok(created?.request_body, '夹具应记录候选创建的请求体');
+  const keys = Object.keys(created.request_body);
+  for (const key of ['selection_start', 'selection_end', 'replacement', 'base_revision']) {
+    assert.ok(keys.includes(key), `候选创建请求体缺 ${key}`);
+  }
 });

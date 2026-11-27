@@ -44,7 +44,24 @@ export type ActionRequest =
   | { action: 'chapters.diff'; chapterId: string; fromRevision: number; toRevision: number }
   | { action: 'chapters.restore'; chapterId: string; revision: number; expectedRevision: number }
   | { action: 'chapters.finalize'; chapterId: string }
-  | { action: 'chapters.reopen'; chapterId: string };
+  | { action: 'chapters.reopen'; chapterId: string }
+  | { action: 'candidates.list'; chapterId: string }
+  | { action: 'candidates.get'; candidateId: string }
+  | {
+      action: 'candidates.create';
+      chapterId: string;
+      baseRevision: number;
+      /** 整章替换：给 content；选区替换：给 selectionStart/End + replacement（二选一） */
+      content?: string;
+      selectionStart?: number;
+      selectionEnd?: number;
+      replacement?: string;
+      title?: string;
+      note?: string;
+    }
+  | { action: 'candidates.apply'; candidateId: string; expectedChapterRevision?: number }
+  | { action: 'candidates.reject'; candidateId: string }
+  | { action: 'candidates.merge'; candidateId: string; content: string };
 
 export type ActionName = ActionRequest['action'];
 
@@ -188,6 +205,55 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       return { method: 'POST', path: `/api/chapters/${requireUuid(args, 'chapterId')}/finalize` };
     case 'chapters.reopen':
       return { method: 'POST', path: `/api/chapters/${requireUuid(args, 'chapterId')}/reopen` };
+    case 'candidates.list':
+      return { method: 'GET', path: `/api/chapters/${requireUuid(args, 'chapterId')}/candidates` };
+    case 'candidates.get':
+      return { method: 'GET', path: `/api/candidates/${requireUuid(args, 'candidateId')}` };
+    case 'candidates.create': {
+      const chapterId = requireUuid(args, 'chapterId');
+      const baseRevision = requireInt(args, 'baseRevision', 0, MAX_REVISION);
+      const body: Record<string, unknown> = { base_revision: baseRevision };
+      const hasContent = args['content'] !== undefined;
+      const hasSelection = args['selectionStart'] !== undefined || args['selectionEnd'] !== undefined;
+      if (hasContent && hasSelection) {
+        throw new BridgeError('INVALID_REQUEST', '整章候选与选区候选只能二选一', {});
+      }
+      if (hasContent) {
+        body['content'] = requireContent(args, 'content');
+      } else if (hasSelection) {
+        const start = requireInt(args, 'selectionStart', 0, 10_000_000);
+        const end = requireInt(args, 'selectionEnd', 0, 10_000_000);
+        if (end <= start) {
+          throw new BridgeError('INVALID_REQUEST', '选区必须非空（end > start）', { start, end });
+        }
+        body['selection_start'] = start;
+        body['selection_end'] = end;
+        body['replacement'] = requireContent(args, 'replacement');
+      } else {
+        throw new BridgeError('INVALID_REQUEST', '候选要么给 content，要么给选区与替代文本', {});
+      }
+      if (args['title'] !== undefined) body['title'] = optionalText(args, 'title') ?? '';
+      if (args['note'] !== undefined) body['note'] = optionalText(args, 'note', 2000) ?? '';
+      return { method: 'POST', path: `/api/chapters/${chapterId}/candidates`, body };
+    }
+    case 'candidates.apply': {
+      const candidateId = requireUuid(args, 'candidateId');
+      const body: Record<string, unknown> = {};
+      if (args['expectedChapterRevision'] !== undefined) {
+        body['expected_chapter_revision'] = requireInt(args, 'expectedChapterRevision', 0, MAX_REVISION);
+      }
+      return { method: 'POST', path: `/api/candidates/${candidateId}/apply`, body };
+    }
+    case 'candidates.reject':
+      return { method: 'POST', path: `/api/candidates/${requireUuid(args, 'candidateId')}/reject` };
+    case 'candidates.merge': {
+      const candidateId = requireUuid(args, 'candidateId');
+      return {
+        method: 'POST',
+        path: `/api/candidates/${candidateId}/merge`,
+        body: { content: requireContent(args, 'content') },
+      };
+    }
     default: {
       const unknown = (request as { action?: string }).action ?? '(空)';
       throw new BridgeError('INVALID_REQUEST', `未知动作：${unknown}`, { action: unknown });
@@ -215,4 +281,10 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'chapters.restore',
   'chapters.finalize',
   'chapters.reopen',
+  'candidates.list',
+  'candidates.get',
+  'candidates.create',
+  'candidates.apply',
+  'candidates.reject',
+  'candidates.merge',
 ];

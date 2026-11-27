@@ -17,9 +17,18 @@ import { UndoRedo } from '@tiptap/extensions';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 import { docToPlainText, plainTextToDoc } from '../../shared/plaintext.ts';
+import { pmPosForOffset, selectionToUtf16, type Utf16Range } from '../../shared/selection.ts';
 
 export interface EditorHandle {
   getPlainText: () => string;
+  /** 当前选区（编辑器坐标）；空选区返回 null */
+  getSelection: () => { from: number; to: number } | null;
+  /** 当前选区映射到正文 UTF-16 区间（传入当前纯文本以便吸附码点边界） */
+  getSelectionUtf16: (text: string) => Utf16Range | null;
+  /** 在末尾追加文本（自检与快速录入用；等同作者把光标放到末尾打字） */
+  insertText: (text: string) => void;
+  /** 按正文 UTF-16 区间选中（自检与"引用回跳"用；E3 会用它高亮证据） */
+  selectPlainTextRange: (start: number, end: number) => void;
   /** 用后端正文替换编辑器内容（不触发"变脏"） */
   setPlainText: (text: string) => void;
   focus: () => void;
@@ -81,12 +90,38 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
         const instance = editor.current;
         return instance ? docToPlainText(instance.state.doc) : '';
       },
+      getSelection: () => {
+        const instance = editor.current;
+        if (!instance) return null;
+        const { from, to } = instance.state.selection;
+        return to > from ? { from, to } : null;
+      },
+      getSelectionUtf16: (text: string) => {
+        const instance = editor.current;
+        if (!instance) return null;
+        const { from, to } = instance.state.selection;
+        if (to <= from) return null;
+        return selectionToUtf16(instance.state.doc as never, from, to, text);
+      },
       setPlainText: (text: string) => {
         const instance = editor.current;
         if (!instance) return;
         applying.current = true;
         instance.commands.setContent(plainTextToDoc(text) as Content, { emitUpdate: false });
         applying.current = false;
+      },
+      insertText: (text: string) => {
+        const instance = editor.current;
+        if (!instance) return;
+        const end = instance.state.doc.content.size;
+        instance.view.dispatch(instance.state.tr.insertText(text, end).scrollIntoView());
+      },
+      selectPlainTextRange: (start: number, end: number) => {
+        const instance = editor.current;
+        if (!instance) return;
+        const from = pmPosForOffset(instance.state.doc as never, start);
+        const to = pmPosForOffset(instance.state.doc as never, end);
+        instance.commands.setTextSelection({ from, to: Math.max(from, to) });
       },
       focus: () => editor.current?.commands.focus('end'),
       undo: () => editor.current?.commands.undo(),

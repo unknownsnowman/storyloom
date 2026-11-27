@@ -216,3 +216,186 @@ button:disabled {
   color: #7c2f21;
   box-shadow: 0 6px 20px rgb(0 0 0 / 8%);
 }
+
+/* ---------------------------------------------------------------- 对话框（修订 / 候选 / 未保存守卫） */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(40 37 33 / 45%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+
+.modal {
+  width: min(1080px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 24%);
+}
+
+.modal.narrow {
+  width: min(680px, 92vw);
+}
+
+.modal h2 {
+  margin: 0;
+  padding: 16px 20px;
+  font-size: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-body {
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+.modal-body.two-col {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.modal-body.three-col {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.modal-foot .grow {
+  flex: 1;
+}
+
+.modal button.primary,
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.danger {
+  border-color: #e3b7a8;
+  color: var(--danger);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.list .row {
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.list .row.current {
+  background: #e8efe9;
+  border-color: #b9cfc2;
+  color: var(--accent);
+}
+
+.diff,
+.candidate-detail,
+.candidate-current {
+  min-width: 0;
+  overflow: auto;
+}
+
+.hunk {
+  margin: 0 0 8px;
+  padding: 8px;
+  background: #f7f3ea;
+  border-radius: 6px;
+  font: 12px/1.6 'Cascadia Mono', Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.line-add {
+  color: #1f6f4a;
+  background: #e7f4ec;
+}
+
+.line-del {
+  color: #94402f;
+  background: #fbeae5;
+}
+
+.content-box {
+  margin: 0 0 12px;
+  padding: 10px;
+  max-height: 34vh;
+  overflow: auto;
+  background: #f7f3ea;
+  border-radius: 6px;
+  font: 13px/1.7 'Microsoft YaHei UI', sans-serif;
+  white-space: pre-wrap;
+}
+
+.field {
+  display: block;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field input,
+.field textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #ccc5ba;
+  border-radius: 6px;
+  background: #fffdf7;
+  color: var(--ink);
+  font: 14px/1.6 'Microsoft YaHei UI', sans-serif;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.warn-text {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.ok-text {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.badge-final,
+.badge-draft {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.badge-final {
+  border-color: #b9cfc2;
+  color: var(--accent);
+}

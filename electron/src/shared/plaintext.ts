@@ -22,9 +22,14 @@ export interface DocJSON {
   content: DocNode[];
 }
 
-/** 只依赖 ProseMirror 节点很少的几个成员，便于 node 测试用假节点覆盖。 */
+/**
+ * 只依赖 ProseMirror 节点很少的几个成员，便于 node 测试用假节点覆盖。
+ * `offset`/`index` 做成可选参数：ProseMirror 会给，假节点可以只给子节点。
+ */
+export type ChildVisitor = (child: DocChildLike, offset?: number, index?: number) => void;
+
 export interface DocLike {
-  forEach: (callback: (child: DocChildLike) => void) => void;
+  forEach: (visit: ChildVisitor) => void;
 }
 
 export interface DocChildLike {
@@ -32,7 +37,7 @@ export interface DocChildLike {
   text?: string | null;
   type: { name: string };
   content: { size: number };
-  forEach?: (callback: (child: DocChildLike) => void) => void;
+  forEach?: (visit: ChildVisitor) => void;
 }
 
 /** 纯文本 → 行数组（保留空行与尾部换行）。 */

@@ -196,6 +196,98 @@ def main() -> int:
             note="空章：current_revision=0、content 为空串",
         )
 
+        # ---- 候选（E2 的选区改写闭环）
+        chapters_before = client.get(f"/api/chapters/{chapter_id}").json()
+        base_revision = chapters_before["current_revision"]
+        created = client.post(
+            f"/api/chapters/{chapter_id}/candidates",
+            json={
+                "base_revision": base_revision,
+                "selection_start": 0,
+                "selection_end": 4,
+                "replacement": "雨夜更深了",
+                "title": "选区改写",
+            },
+        )
+        record(
+            "candidates.create",
+            "POST",
+            created,
+            path_template="/api/chapters/{chapterId}/candidates",
+            request_body={
+                "base_revision": 0,
+                "selection_start": 0,
+                "selection_end": 4,
+                "replacement": "…",
+                "title": "…",
+            },
+            expected_status=201,
+            note="选区候选：只替换 [start,end)",
+        )
+        candidate_id = created.json().get("id") if created.status_code == 201 else None
+
+        record(
+            "candidates.list",
+            "GET",
+            client.get(f"/api/chapters/{chapter_id}/candidates"),
+            path_template="/api/chapters/{chapterId}/candidates",
+        )
+        if candidate_id:
+            record(
+                "candidates.get",
+                "GET",
+                client.get(f"/api/candidates/{candidate_id}"),
+                path_template="/api/candidates/{candidateId}",
+            )
+            # 正文在候选之后被改过 → 应用必须 409（候选过期）
+            client.put(
+                f"/api/chapters/{chapter_id}/content",
+                json={"content": "候选之后又改了一次正文。\n", "expected_revision": base_revision},
+            )
+            stale_apply = client.post(f"/api/candidates/{candidate_id}/apply", json={})
+            if stale_apply.status_code != 409:
+                problems.append(f"过期候选应 409，实际 {stale_apply.status_code}：{stale_apply.text[:120]}")
+            else:
+                calls.append(
+                    {
+                        "action": "candidates.apply",
+                        "method": "POST",
+                        "path_template": "/api/candidates/{candidateId}/apply",
+                        "request_body": {},
+                        "status": 409,
+                        "fields": sorted(stale_apply.json().keys()),
+                        "error_code": stale_apply.json()["code"],
+                        "note": "候选过期必须 409，不能覆盖正文",
+                    }
+                )
+            reject = client.post(f"/api/candidates/{candidate_id}/reject", json={})
+            record(
+                "candidates.reject",
+                "POST",
+                reject,
+                path_template="/api/candidates/{candidateId}/reject",
+                note="拒绝候选（留痕）",
+            )
+
+        # 新开一条候选并按当前修订应用，验证 apply 成功路径
+        current = client.get(f"/api/chapters/{chapter_id}").json()
+        fresh = client.post(
+            f"/api/chapters/{chapter_id}/candidates",
+            json={"base_revision": current["current_revision"], "content": "整章替换的候选正文。\n", "title": "整章候选"},
+        )
+        if fresh.status_code == 201:
+            applied = client.post(f"/api/candidates/{fresh.json()['id']}/apply", json={})
+            record(
+                "candidates.apply",
+                "POST",
+                applied,
+                path_template="/api/candidates/{candidateId}/apply",
+                note="确认候选 → 新修订（幂等：重复确认返回同一版）",
+            )
+            again = client.post(f"/api/candidates/{fresh.json()['id']}/apply", json={})
+            if again.status_code != 200 or not again.json().get("already_applied"):
+                problems.append(f"重复确认应幂等，实际 {again.status_code}：{again.text[:120]}")
+
         # ---- 目录维护（E1 需要）
         record(
             "volumes.create",

@@ -9,10 +9,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { docToPlainText, plainTextToDoc, splitLines, wordCount } from '../src/shared/plaintext.ts';
-import type { DocChildLike } from '../src/shared/plaintext.ts';
+import type { ChildVisitor, DocChildLike, DocLike } from '../src/shared/plaintext.ts';
 
 /** 把 doc JSON 包成"像 ProseMirror 节点"的只读视图，用来测序列化。 */
-function asDocLike(doc: ReturnType<typeof plainTextToDoc>): { forEach: (cb: (child: DocChildLike) => void) => void } {
+function asDocLike(doc: ReturnType<typeof plainTextToDoc>): DocLike {
   const wrap = (node: {
     type: string;
     text?: string;
@@ -23,14 +23,14 @@ function asDocLike(doc: ReturnType<typeof plainTextToDoc>): { forEach: (cb: (chi
     type: { name: node.type },
     content: { size: 0 },
     forEach: node.content
-      ? (callback: (child: DocChildLike) => void) => {
-          for (const child of node.content ?? []) callback(wrap(child as never));
+      ? (visit: ChildVisitor) => {
+          (node.content ?? []).forEach((child, index) => visit(wrap(child as never), index));
         }
       : undefined,
   });
   return {
-    forEach: (callback) => {
-      for (const child of doc.content) callback(wrap(child as never));
+    forEach: (visit: ChildVisitor) => {
+      doc.content.forEach((child, index) => visit(wrap(child as never), index));
     },
   };
 }

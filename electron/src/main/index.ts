@@ -50,8 +50,52 @@ function createWindow(): BrowserWindow {
   });
   window.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
 
-  void window.loadFile(path.join(here, 'index.html'));
+  void window.loadFile(path.join(here, 'index.html'), smoke ? { query: { smoke: '1' } } : undefined);
   return window;
+}
+
+/** 等渲染层某个表达式为真（自检用；超时返回 false）。 */
+async function waitFor(window: BrowserWindow, expression: string, timeoutMs = 8000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ok = await window.webContents.executeJavaScript(expression);
+    if (ok) return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+/** 数据模式自检：真实读写 + 选区映射（需要后端在跑，见 scripts/smoke.mjs --api）。 */
+async function runDataSmoke(window: BrowserWindow): Promise<void> {
+  const log = (line: string): void => console.log(line);
+  const expect = async (name: string, expression: string): Promise<void> => {
+    const ok = await waitFor(window, expression);
+    log(`${ok ? 'ok' : 'FAIL'} ${name}`);
+    if (!ok) throw new Error(`自检失败：${name}`);
+  };
+
+  await expect('作品列表加载', 'document.querySelectorAll("[data-testid=project-select] option").length > 0');
+  await expect('目录树有章节', 'document.querySelectorAll("[data-testid^=chapter-]").length > 0');
+  await window.webContents.executeJavaScript('window.__wenmoSmoke.openFirstChapter()');
+  await expect('章节已打开', 'Boolean(window.__wenmoSmoke.snapshot().chapterId)');
+
+  const before = await window.webContents.executeJavaScript('window.__wenmoSmoke.snapshot()');
+  await window.webContents.executeJavaScript('window.__wenmoSmoke.type("（自检追加的一句）")');
+  await expect('编辑后变脏', 'window.__wenmoSmoke.snapshot().dirty === true');
+  await window.webContents.executeJavaScript('window.__wenmoSmoke.save()');
+  await expect(
+    '保存成功并推进修订',
+    `(() => { const s = window.__wenmoSmoke.snapshot(); return s.dirty === false && s.revision > ${before.revision}; })()`,
+  );
+
+  // 选区映射：选跨段区间，读回来必须与请求的区间一致
+  await window.webContents.executeJavaScript('window.__wenmoSmoke.select(0, 12)');
+  await expect(
+    '选区映射 0–12 往返一致',
+    '(() => { const r = window.__wenmoSmoke.selection(); return r && r.start === 0 && r.end === 12; })()',
+  );
+  await window.webContents.executeJavaScript('window.__wenmoSmoke.rewriteSelection()');
+  await expect('选区改写对话框给出选区', 'Boolean(document.querySelector("[data-testid=selection-original]"))');
 }
 
 /** 自检：窗口能起来、React 挂上、Tiptap 编辑器在、动作表拒绝非法动作。 */
@@ -68,13 +112,10 @@ async function runSmoke(window: BrowserWindow): Promise<void> {
     results.push(`${ok ? 'ok' : 'FAIL'} ${name}`);
     if (!ok) {
       console.log(results.join('\n'));
-      app.exit(1);
-      return;
+      throw new Error(`基础自检失败：${name}`);
     }
   }
   console.log(results.join('\n'));
-  console.log('smoke ok');
-  app.exit(0);
 }
 
 const hasLock = app.requestSingleInstanceLock();
@@ -99,10 +140,20 @@ if (!hasLock) {
 
     if (smoke) {
       mainWindow.webContents.once('did-finish-load', () => {
-        void runSmoke(mainWindow as BrowserWindow).catch((error: unknown) => {
-          console.error(error);
-          app.exit(1);
-        });
+        const target = mainWindow as BrowserWindow;
+        const dataMode = process.env['WENMO_SMOKE_EXPECT_DATA'] === '1';
+        const run = dataMode
+          ? runSmoke(target).then(() => runDataSmoke(target))
+          : runSmoke(target);
+        void run
+          .then(() => {
+            console.log('smoke ok');
+            app.exit(0);
+          })
+          .catch((error: unknown) => {
+            console.error(error);
+            app.exit(1);
+          });
       });
     }
   });
