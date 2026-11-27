@@ -69,15 +69,43 @@ SECRET_ENCRYPTION_KEY=<32 字节 base64>
 
 ## 6. 启动
 
-```cmd
-:: 服务（桌面端依赖它；默认 127.0.0.1:8760）
-.venv\Scripts\python.exe -m wenmo.api
+### 方式一：双击 / 一条命令（推荐）
 
-:: 桌面工作区
-.venv\Scripts\python.exe -m wenmo.desktop
+```cmd
+:: 先确认数据库在跑（第一次起可能要等 1~2 分钟才就绪）
+cd /d D:\文墨\novel-agent-infra
+docker compose up -d
+
+:: 服务（保持这个窗口开着）
+D:\文墨\wenmo\start-api.cmd
+
+:: 另开一个窗口，桌面工作区
+D:\文墨\wenmo\start-desktop.cmd
 ```
 
-启动顺序：先服务后桌面。服务未起时桌面顶部会显示「服务：未连接」。
+两个脚本会自动做三件事：切到项目根、把 `src` 加进 `PYTHONPATH`、检查 `.venv` 与 `.env` 是否存在
+（缺了会直接告诉你缺什么）。所以**从任何目录调用都可以**。
+
+### 方式二：手敲（等价，便于调试）
+
+```cmd
+cd /d D:\文墨\wenmo
+set PYTHONPATH=src
+.venv\Scripts\python.exe -m wenmo.api          :: 默认 127.0.0.1:8760
+.venv\Scripts\python.exe -m wenmo.api --port 9000 --reload
+.venv\Scripts\python.exe -m wenmo.desktop      :: 另开一个窗口
+```
+
+### 两个必须知道的点
+
+| 现象 | 原因 | 解决 |
+|---|---|---|
+| `ModuleNotFoundError: No module named 'wenmo'` | 项目是应用不是包（`uv` 的 `package = false`），`src/` 不在 `sys.path` 上 | 用启动脚本，或先 `set PYTHONPATH=src` |
+| `database_url Field required` | `.env` 按**当前工作目录**找（pydantic 常规约定），从别处启动读不到 | 用启动脚本（会 `cd` 到项目根），或手动 `cd /d D:\文墨\wenmo`。**故意不改**成"永远读项目根"：那会让"缺主密钥必须启动失败"的保护失效 |
+| 桌面顶部显示「服务：未连接」 | 服务没起 | 先跑 `start-api.cmd` |
+| 服务卡在 `Waiting for application startup.` | 数据库没起或容器还在启动（Docker 第一次起要 1~2 分钟） | 等容器就绪；`Test-NetConnection 127.0.0.1 -Port 5433` 为 True 再起服务 |
+
+启动顺序：**先服务后桌面**。桌面端所有写操作都走 HTTP，服务是唯一写入入口。
 
 ## 7. 测试
 

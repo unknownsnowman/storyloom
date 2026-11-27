@@ -22,7 +22,19 @@ class AppEnv(StrEnum):
 
 
 class Settings(BaseSettings):
-    """从环境变量 / .env 读取的运行时配置。"""
+    """从环境变量 / .env 读取的运行时配置。
+
+    `.env` 按**当前工作目录**找（pydantic 的常规约定）——所以要在项目根启动：
+
+        cd /d D:\文墨\wenmo
+        set PYTHONPATH=src
+        .venv\Scripts\python.exe -m wenmo.api
+
+    或者直接用 `start-api.cmd` / `start-desktop.cmd`（它们会 cd 到项目根并设好 PYTHONPATH）。
+
+    为什么不改成"永远读项目根的 .env"：那会让"缺主密钥必须启动失败"的保护失效
+    （空目录里启动也会读到项目根的密钥），而这条保护是安全底线。
+    """
 
     model_config = SettingsConfigDict(
         env_file=".env",

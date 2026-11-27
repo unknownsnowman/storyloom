@@ -40,13 +40,15 @@ copy .env.example .env          :: 填 DATABASE_URL 与 SECRET_ENCRYPTION_KEY
 .venv\Scripts\alembic.exe upgrade head
 
 :: 3) 起服务（桌面端要靠它）
-.venv\Scripts\python.exe -m wenmo.api
+D:\文墨\wenmo\start-api.cmd
 
 :: 4) 起桌面端（另开一个窗口）
-.venv\Scripts\python.exe -m wenmo.desktop
+D:\文墨\wenmo\start-desktop.cmd
 ```
 
-详细安装（含离线环境、Qt 依赖、主密钥生成）见 [`docs/SETUP.md`](docs/SETUP.md)。
+两个 `.cmd` 会自动切到项目根、设置 `PYTHONPATH=src` 并检查 `.env` —— 从任何目录调用都行。
+手敲等价命令、常见启动错误（`No module named 'wenmo'`、`database_url Field required`、
+服务卡在 startup）见 [`docs/SETUP.md` §6](docs/SETUP.md)。
 
 ## 常用命令
 
