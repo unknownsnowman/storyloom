@@ -515,6 +515,7 @@ class MainWindow(QMainWindow):
         self._reload_sessions()
         self._reload_review_queue()
         self._reload_library()
+        self._reload_storylines()
 
     def _refresh_tree(self) -> None:
         if not self._project:
@@ -787,6 +788,7 @@ class MainWindow(QMainWindow):
                 on_ok=self.agent_panel.load_messages,
             )
         self._show_handoff_label(session)
+        self._show_session_storyline(session)
 
         target_id = session.get("write_target_chapter_id")
         if target_id:
@@ -797,6 +799,28 @@ class MainWindow(QMainWindow):
         else:
             # 没有目标就如实显示"未设置"：不能让"正在浏览的章"冒充写入目标
             self.agent_panel.set_target(None)
+
+    def _show_session_storyline(self, session: dict[str, Any]) -> None:
+        """Agent 面板显示"这次带着哪条线写"：显式选中的线名，或如实写"按目标章自动加载"。"""
+        storyline_id = session.get("storyline_id")
+        if not storyline_id:
+            self.agent_panel.set_storyline_label(None)
+            return
+        if not self._project:
+            return
+        project_id = str(self._project["id"])
+
+        def _labels(storylines: list[dict[str, Any]]) -> None:
+            row = next((item for item in storylines if str(item.get("id")) == str(storyline_id)), None)
+            if row is None:
+                # 线被删了：不要显示过期的标题
+                self.agent_panel.set_storyline_label(None)
+                return
+            self.agent_panel.set_storyline_label(
+                f"{row.get('title')}（{presentation.storyline_status_text(row.get('status'))}）"
+            )
+
+        self._call(lambda: self._client.storylines(project_id), on_ok=_labels)
 
     def _resume_from_here(self) -> None:
         """把当前会话整理成交接快照，然后开一个新会话带着它继续。"""
