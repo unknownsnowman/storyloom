@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -345,6 +346,92 @@ def create_snapshot(
     return snapshot
 
 
+# ---------------------------------------------------------------- 结案 / 重新开启（M4）
+
+
+@dataclass
+class CloseOutcome:
+    storyline: Storyline
+    frozen_version: int
+    already_closed: bool = False
+    promotion: Any | None = None
+
+
+def close_storyline(
+    session: Session,
+    *,
+    storyline_id: uuid.UUID,
+    note: str = "",
+    promote: bool = False,
+    promote_entry_keys: list[str] | None = None,
+) -> CloseOutcome:
+    """结案：冻结当前快照、停止自动更新与常规召回。
+
+    - 冻结的是"当前快照版"（记进 `closed_snapshot_version`），快照本身早就不可变
+    - 已结案再点一次是幂等的（返回同一个冻结版，不再重复提资产）
+    - `promote=True` 时把可长期留着的条目提成**全书资产候选**，仍需独立审核
+    """
+    from wenmo.storyline import promotion as promotion_service
+
+    storyline = get_storyline(session, storyline_id)
+    if storyline.status == StorylineStatus.closed:
+        snapshot = current_snapshot(session, storyline=storyline)
+        return CloseOutcome(
+            storyline=storyline,
+            frozen_version=storyline.closed_snapshot_version or 0,
+            already_closed=True,
+            promotion=None if snapshot is None else {"skipped": "已结案，未重复提资产"},
+        )
+
+    snapshot = current_snapshot(session, storyline=storyline)
+    frozen_version = snapshot.version if snapshot is not None else 0
+    storyline.status = StorylineStatus.closed
+    storyline.closed_snapshot_version = frozen_version
+    storyline.closed_at = datetime.now(UTC)
+    if note:
+        storyline.description = (storyline.description + "\n" + note)[:DETAIL_MAX]
+    session.commit()
+    session.refresh(storyline)
+
+    outcome = CloseOutcome(storyline=storyline, frozen_version=frozen_version)
+    if promote and snapshot is not None:
+        outcome.promotion = promotion_service.promote_entries(
+            session, storyline=storyline, snapshot=snapshot, entry_keys=promote_entry_keys
+        )
+    return outcome
+
+
+def reopen_storyline(session: Session, *, storyline_id: uuid.UUID, note: str = "") -> StorylineSnapshot | None:
+    """重新开启：从**冻结版本**派生下一版（不改冻结版），之后归档都基于新版。"""
+    storyline = get_storyline(session, storyline_id)
+    if storyline.status != StorylineStatus.closed:
+        raise ApiError(
+            409,
+            "STORYLINE_NOT_CLOSED",
+            "这条故事线没有结案，不需要重新开启",
+            context={"storyline_id": str(storyline.id), "status": storyline.status},
+        )
+    frozen_version = storyline.closed_snapshot_version or 0
+    frozen = get_snapshot(session, storyline_id=storyline.id, version=frozen_version) if frozen_version > 0 else None
+    storyline.status = StorylineStatus.active
+    storyline.closed_at = None
+    session.commit()
+    session.refresh(storyline)
+
+    if frozen is None:
+        return None
+    derived = create_snapshot(
+        session,
+        storyline_id=storyline.id,
+        entries=[dict(entry) for entry in (frozen.entries or [])],
+        base_version=frozen.version,
+        created_by="author",
+        note=(note or f"重新开启：从冻结版 v{frozen.version} 派生")[:DETAIL_MAX],
+        summary=frozen.summary,
+    )
+    return derived
+
+
 # ---------------------------------------------------------------- 条目归一化
 
 
@@ -468,8 +555,10 @@ __all__ = [
     "FACT_SECTIONS",
     "PLAN_SECTIONS",
     "ChapterLink",
+    "CloseOutcome",
     "chapter_plot_index",
     "chapters_of",
+    "close_storyline",
     "count_storylines_by_status",
     "create_snapshot",
     "create_storyline",
@@ -484,6 +573,7 @@ __all__ = [
     "list_storylines",
     "normalize_entries",
     "normalize_plot",
+    "reopen_storyline",
     "require_project",
     "section_counts",
     "unlink_chapter",

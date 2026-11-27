@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Query, status
 from sqlalchemy import func, select
@@ -20,13 +21,18 @@ from wenmo.api.schemas.storyline import (
     ArchiveBatchSummaryOut,
     ArchiveCreate,
     ArchiveCreatedOut,
+    PlotCheckOut,
     SnapshotOut,
     SnapshotSummaryOut,
     StorylineChapterLinkIn,
     StorylineChapterOut,
+    StorylineCloseIn,
+    StorylineCloseOut,
+    StorylineClosePreviewOut,
     StorylineCreate,
     StorylineDetailOut,
     StorylinePatch,
+    StorylineReopenIn,
     StorylineSummaryOut,
 )
 from wenmo.core.errors import ApiError
@@ -39,6 +45,7 @@ from wenmo.storage.models.storyline import (
     StorylineSnapshot,
 )
 from wenmo.storyline import archive as archive_service
+from wenmo.storyline import promotion as promotion_service
 from wenmo.storyline import storylines as storyline_service
 
 router = APIRouter(tags=["storyline"])
@@ -311,6 +318,70 @@ def _batch_summary(batch: ArchiveBatch) -> ArchiveBatchSummaryOut:
         created_at=batch.created_at.isoformat(),
         applied_at=batch.applied_at.isoformat() if batch.applied_at else None,
     )
+
+
+# ---------------------------------------------------------------- 结案与长期沉淀（M4）
+
+
+@router.get("/storylines/{storyline_id}/close-preview", response_model=StorylineClosePreviewOut)
+def close_preview(storyline_id: str, session: SessionDep) -> StorylineClosePreviewOut:
+    """结案前预览：冻结哪些内容、哪些能提成全书资产候选、哪些条目坐标已经对不上。"""
+    storyline = storyline_service.get_storyline(session, _uuid(storyline_id, kind="故事线"))
+    snapshot = storyline_service.current_snapshot(session, storyline=storyline)
+    return StorylineClosePreviewOut(**promotion_service.close_preview(session, storyline=storyline, snapshot=snapshot))
+
+
+@router.post("/storylines/{storyline_id}/close", response_model=StorylineCloseOut)
+def close_storyline(storyline_id: str, payload: StorylineCloseIn, session: SessionDep) -> StorylineCloseOut:
+    outcome = storyline_service.close_storyline(
+        session,
+        storyline_id=_uuid(storyline_id, kind="故事线"),
+        note=payload.note,
+        promote=payload.promote,
+        promote_entry_keys=payload.entry_keys,
+    )
+    promotion = outcome.promotion
+    promoted: dict[str, Any] | None = None
+    if promotion is not None and hasattr(promotion, "created"):
+        promoted = {
+            "created": promotion.created,
+            "versioned": promotion.versioned,
+            "asset_ids": promotion.asset_ids,
+            "missing_evidence": promotion.missing_evidence,
+            "skipped": promotion.skipped,
+        }
+    snapshot = storyline_service.current_snapshot(session, storyline=outcome.storyline)
+    return StorylineCloseOut(
+        storyline_id=str(outcome.storyline.id),
+        status=outcome.storyline.status,
+        frozen_version=outcome.frozen_version,
+        already_closed=outcome.already_closed,
+        promoted=promoted,
+        snapshot_version=snapshot.version if snapshot is not None else None,
+    )
+
+
+@router.post("/storylines/{storyline_id}/reopen", response_model=StorylineCloseOut)
+def reopen_storyline(storyline_id: str, payload: StorylineReopenIn, session: SessionDep) -> StorylineCloseOut:
+    derived = storyline_service.reopen_storyline(
+        session, storyline_id=_uuid(storyline_id, kind="故事线"), note=payload.note
+    )
+    storyline = storyline_service.get_storyline(session, _uuid(storyline_id, kind="故事线"))
+    return StorylineCloseOut(
+        storyline_id=str(storyline.id),
+        status=storyline.status,
+        frozen_version=storyline.closed_snapshot_version or 0,
+        already_closed=False,
+        snapshot_version=derived.version if derived is not None else None,
+    )
+
+
+@router.get("/storylines/{storyline_id}/plot-check", response_model=PlotCheckOut)
+def plot_check(storyline_id: str, session: SessionDep) -> PlotCheckOut:
+    """章重排之后，快照里的剧情坐标是否还对得上（对不上就交作者复核）。"""
+    storyline = storyline_service.get_storyline(session, _uuid(storyline_id, kind="故事线"))
+    snapshot = storyline_service.current_snapshot(session, storyline=storyline)
+    return PlotCheckOut(**promotion_service.plot_drift(session, storyline=storyline, snapshot=snapshot))
 
 
 __all__ = ["router"]

@@ -161,3 +161,44 @@ class ArchiveAppliedOut(BaseModel):
     accepted: int = 0
     rejected: int = 0
     edited: int = 0
+
+
+# ---------------------------------------------------------------- 结案（M4）
+
+
+class StorylineCloseIn(StrictModel):
+    note: str = ""
+    promote: bool = False
+    entry_keys: list[str] = []
+
+
+class StorylineReopenIn(StrictModel):
+    note: str = ""
+
+
+class StorylineCloseOut(BaseModel):
+    storyline_id: str
+    status: str
+    frozen_version: int
+    already_closed: bool = False
+    promoted: dict[str, Any] | None = None
+    snapshot_version: int | None = None
+
+
+class StorylineClosePreviewOut(BaseModel):
+    storyline_id: str
+    title: str
+    status: str
+    version: int = 0
+    counts: dict[str, int] = {}
+    entries: list[dict[str, Any]] = []
+    promotable: list[dict[str, Any]] = []
+    drifted: list[dict[str, Any]] = []
+
+
+class PlotCheckOut(BaseModel):
+    storyline_id: str
+    snapshot_version: int = 0
+    drifted: list[dict[str, Any]] = []
+    chapter_missing: list[dict[str, Any]] = []
+    ok: bool = True
