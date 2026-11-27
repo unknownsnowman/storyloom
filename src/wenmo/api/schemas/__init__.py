@@ -19,6 +19,7 @@ from wenmo.api.schemas.agent import (
     SessionOut,
     SessionPatch,
     StopOut,
+    StorylineAttachIn,
 )
 from wenmo.api.schemas.jobs import JobListOut, JobOut
 from wenmo.api.schemas.models_config import (
@@ -99,6 +100,7 @@ __all__ = [
     "SessionOut",
     "SessionPatch",
     "StopOut",
+    "StorylineAttachIn",
     "VolumeCreate",
     "VolumeOut",
     "VolumePatch",

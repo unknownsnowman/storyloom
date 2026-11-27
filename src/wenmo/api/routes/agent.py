@@ -34,6 +34,7 @@ from wenmo.api.schemas import (
     SessionOut,
     SessionPatch,
     StopOut,
+    StorylineAttachIn,
 )
 from wenmo.core.errors import ApiError, not_found
 from wenmo.jobs import runner as run_runner
@@ -67,6 +68,7 @@ def session_out(agent_session: Any) -> SessionOut:
             str(agent_session.write_target_chapter_id) if agent_session.write_target_chapter_id else None
         ),
         handoff_id=str(agent_session.handoff_id) if agent_session.handoff_id else None,
+        storyline_id=str(agent_session.storyline_id) if agent_session.storyline_id else None,
         title=agent_session.title,
         created_at=agent_session.created_at.isoformat(),
         updated_at=agent_session.updated_at.isoformat(),
@@ -84,6 +86,7 @@ def create_session(payload: SessionCreate, session: SessionDep) -> SessionOut:
         chapter_id=_uuid(payload.chapter_id, kind="章节") if payload.chapter_id else None,
         title=payload.title,
         handoff_id=_uuid(payload.handoff_id, kind="交接") if payload.handoff_id else None,
+        storyline_id=_uuid(payload.storyline_id, kind="故事线") if payload.storyline_id else None,
     )
     return session_out(agent_session)
 
@@ -109,6 +112,17 @@ def patch_session(session_id: str, payload: SessionPatch, session: SessionDep) -
             _uuid(payload.write_target_chapter_id, kind="章节") if payload.write_target_chapter_id else None
         ),
         title=payload.title,
+    )
+    return session_out(agent_session)
+
+
+@router.post("/sessions/{session_id}/storyline", response_model=SessionOut)
+def attach_storyline(session_id: str, payload: StorylineAttachIn, session: SessionDep) -> SessionOut:
+    """显式选中或移除这个会话使用的故事线（M3）。"""
+    agent_session = run_service.set_session_storyline(
+        session,
+        session_id=_uuid(session_id, kind="会话"),
+        storyline_id=_uuid(payload.storyline_id, kind="故事线") if payload.storyline_id else None,
     )
     return session_out(agent_session)
 
@@ -185,6 +199,8 @@ def get_run(run_id: str, session: SessionDep) -> RunOut:
         target_chapter_id=str(run.target_chapter_id) if run.target_chapter_id else None,
         target_chapter_title=target_title,
         target_base_revision=run.target_base_revision,
+        storyline_ids=list(run.storyline_ids or []),
+        plot_cutoff_chapter_index=run.plot_cutoff_chapter_index,
         model_name=run.model_name,
         context_sources=run.context_sources,
         last_seq=run_log.last_seq(session, run_uuid),

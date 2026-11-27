@@ -19,6 +19,7 @@ class SessionCreate(StrictModel):
     chapter_id: str | None = None
     title: str | None = None
     handoff_id: str | None = None  # 从某份交接快照开始（只带上下文，不带写入授权）
+    storyline_id: str | None = None  # 显式选定故事线（M3）
 
 
 class SessionPatch(StrictModel):
@@ -33,9 +34,16 @@ class SessionOut(BaseModel):
     chapter_id: str | None
     write_target_chapter_id: str | None
     handoff_id: str | None = None
+    storyline_id: str | None = None
     title: str | None
     created_at: str
     updated_at: str
+
+
+class StorylineAttachIn(StrictModel):
+    """显式选中（或移除：传 null）会话使用的故事线。"""
+
+    storyline_id: str | None = None
 
 
 class ReferenceIn(StrictModel):
@@ -75,6 +83,8 @@ class RunOut(BaseModel):
     target_chapter_id: str | None = None
     target_chapter_title: str | None = None
     target_base_revision: int | None = None
+    storyline_ids: list[str] = []
+    plot_cutoff_chapter_index: int | None = None
     model_name: str | None = None
     context_sources: dict[str, Any] | None = None
     last_seq: int = 0

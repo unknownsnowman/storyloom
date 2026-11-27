@@ -59,6 +59,11 @@ class AgentSession(Base):
     handoff_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("handoffs.id", ondelete="SET NULL"), nullable=True
     )
+    # 作者显式选定的故事线（M3）：有值时只按这条线注入进度；
+    # 为空时按"目标章关联的进行中线"自动加载（已结案线只能靠显式选择参与）
+    storyline_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("storylines.id", ondelete="SET NULL"), nullable=True
+    )
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -93,6 +98,10 @@ class AgentRun(Base):
         PgUUID(as_uuid=True), ForeignKey("chapters.id", ondelete="SET NULL"), nullable=True
     )
     target_base_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # M3：这次运行冻结的故事线（列表）与剧情截点（目标章的 global_index）
+    # —— 冻结的是"用哪几条线"，快照版本在组装上下文时现读并记进 context_sources
+    storyline_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    plot_cutoff_chapter_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # 本次临时选择的模型（缺省走统一解析入口的默认模型）
     model_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     credential_id: Mapped[uuid.UUID | None] = mapped_column(

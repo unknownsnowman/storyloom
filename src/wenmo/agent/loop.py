@@ -66,6 +66,7 @@ from wenmo.models.policy import enforce_local_only
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
 from wenmo.storage.models.writing import Chapter
 from wenmo.storage.session import SessionLocal
+from wenmo.storyline import context as storyline_context
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,7 @@ def run_loop(
 
     user_text = _user_text(session, run)
     memory_block, memory_sources = _memory_context(session, agent_session, run=run, user_text=user_text)
+    progress = _progress_context(session, agent_session, run=run)
     handoff_summary = handoff_service.summary_of(session, agent_session.handoff_id)
     plan: ContextPlan = build_context(
         session,
@@ -147,6 +149,22 @@ def run_loop(
         exclude_run_id=run.id,
         memory_block=memory_block,
         memory_sources=memory_sources,
+        storyline_block=progress.block,
+        storyline_sources=[
+            ContextSource(
+                kind=item.kind,
+                order=0,
+                ref_id=item.ref_id,
+                label=item.label,
+                revision=item.revision,
+                chars=item.chars,
+                tokens=item.tokens,
+                included=item.included,
+                omitted_reason=item.omitted_reason,
+            )
+            for item in progress.sources
+        ],
+        metadata={"storyline": progress.metadata},
         handoff_summary=handoff_summary,
         handoff_id=agent_session.handoff_id,
     )
@@ -521,6 +539,24 @@ def _user_text(session: Session, run: AgentRun) -> str:
         if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
             return str(part["text"])
     return ""
+
+
+def _progress_context(
+    session: Session, agent_session: AgentSession, *, run: AgentRun
+) -> storyline_context.ProgressContext:
+    """按**冻结的**故事线 id 与剧情截点组装进度块（M3）。
+
+    用冻结值而不是现算：运行开始后作者改会话绑定、或把章从线上摘掉，
+    都不该让这一次运行悄悄换掉上下文。
+    """
+    frozen = list(run.storyline_ids or [])
+    return storyline_context.build_progress_context(
+        session,
+        project_id=agent_session.project_id,
+        target_chapter_id=run.target_chapter_id,
+        storyline_ids=frozen,
+        cutoff=run.plot_cutoff_chapter_index,
+    )
 
 
 def _memory_context(

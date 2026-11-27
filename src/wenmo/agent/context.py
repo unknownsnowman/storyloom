@@ -70,12 +70,15 @@ class ContextPlan:
     budget_tokens: int = DEFAULT_BUDGET_TOKENS
     used_tokens: int = 0
     omitted_turns: int = 0
+    # 结构化补充（M3：故事线 id / 快照版本 / 剧情截点），运行详情直接展示
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "budget_tokens": self.budget_tokens,
             "used_tokens": self.used_tokens,
             "omitted_turns": self.omitted_turns,
+            "metadata": dict(self.metadata),
             "sources": [source.to_dict() for source in self.sources],
         }
 
@@ -103,12 +106,15 @@ def build_context(
     exclude_run_id: uuid.UUID | None = None,
     memory_block: str = "",
     memory_sources: Iterable[ContextSource] = (),
+    storyline_block: str = "",
+    storyline_sources: Iterable[ContextSource] = (),
+    metadata: dict[str, Any] | None = None,
     handoff_summary: str = "",
     handoff_id: uuid.UUID | None = None,
 ) -> ContextPlan:
     """组装一次运行的消息序列。
 
-    顺序：system → 已确认设定（资产）→ 交接摘要 → 显式引用 → 近期完整轮次 → 本次用户输入。
+    顺序：system → 已确认设定（资产）→ 故事线进度 → 交接摘要 → 显式引用 → 近期完整轮次 → 本次用户输入。
 
     为什么"设定"排在引用之前：设定是**背景事实**，引用是**这次要看的具体文本**；
     模型先知道"沈砚是谁"，再读他那段话，比反过来更容易保持一致。
@@ -155,6 +161,35 @@ def build_context(
                         omitted_reason="budget_exceeded",
                     )
                 )
+
+    # 0.3) 故事线进度（M3：已按目标章的剧情时点筛过）
+    progress_sources = list(storyline_sources)
+    if storyline_block:
+        progress_tokens = estimate_tokens(storyline_block)
+        if used + progress_tokens <= budget_tokens:
+            messages.append({"role": "system", "content": storyline_block})
+            used += progress_tokens
+            sources.extend(_reorder(progress_sources, start=len(sources) + 1))
+        else:
+            # 整块进不去：行级来源保留原样（它可能本来就是"被省略"的），
+            # 只有原本进了的条目改记为 budget_exceeded
+            adjusted = [
+                source
+                if not source.included
+                else ContextSource(
+                    kind=source.kind,
+                    order=0,
+                    ref_id=source.ref_id,
+                    label=source.label,
+                    revision=source.revision,
+                    chars=source.chars,
+                    tokens=source.tokens,
+                    included=False,
+                    omitted_reason="budget_exceeded",
+                )
+                for source in progress_sources
+            ]
+            sources.extend(_reorder(adjusted, start=len(sources) + 1))
 
     # 0.5) 交接摘要（作者确认过、可移除的"上次聊到哪儿"）
     if handoff_summary:
@@ -229,7 +264,28 @@ def build_context(
         budget_tokens=budget_tokens,
         used_tokens=used,
         omitted_turns=max(0, omitted),
+        metadata=dict(metadata or {}),
     )
+
+
+def _reorder(sources: list[ContextSource], *, start: int) -> list[ContextSource]:
+    """把外部来源的 `order` 按当前落位重排（来源清单的顺序就是进上下文的顺序）。"""
+    out: list[ContextSource] = []
+    for offset, source in enumerate(sources):
+        out.append(
+            ContextSource(
+                kind=source.kind,
+                order=start + offset,
+                ref_id=source.ref_id,
+                label=source.label,
+                revision=source.revision,
+                chars=source.chars,
+                tokens=source.tokens,
+                included=source.included,
+                omitted_reason=source.omitted_reason,
+            )
+        )
+    return out
 
 
 def estimate_references_tokens(session: Session, references: Iterable[dict[str, Any]]) -> int:

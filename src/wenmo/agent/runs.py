@@ -42,6 +42,7 @@ from wenmo.core.errors import (
 )
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession
 from wenmo.storage.models.writing import Chapter, Project
+from wenmo.storyline import context as storyline_context
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ def create_session(
     chapter_id: uuid.UUID | None = None,
     title: str | None = None,
     handoff_id: uuid.UUID | None = None,
+    storyline_id: uuid.UUID | None = None,
 ) -> AgentSession:
     if project_id is not None:
         _require_project(session, project_id)
@@ -66,8 +68,16 @@ def create_session(
         _require_chapter(session, chapter_id)
     if handoff_id is not None:
         _require_handoff(session, handoff_id, project_id=project_id)
+    if storyline_id is not None:
+        _require_storyline(session, storyline_id, project_id=project_id)
 
-    agent_session = AgentSession(project_id=project_id, chapter_id=chapter_id, title=title, handoff_id=handoff_id)
+    agent_session = AgentSession(
+        project_id=project_id,
+        chapter_id=chapter_id,
+        title=title,
+        handoff_id=handoff_id,
+        storyline_id=storyline_id,
+    )
     session.add(agent_session)
     session.commit()
     session.refresh(agent_session)
@@ -114,6 +124,21 @@ def update_session_target(
     return agent_session
 
 
+def set_session_storyline(session: Session, *, session_id: uuid.UUID, storyline_id: uuid.UUID | None) -> AgentSession:
+    """显式选中（或移除）这个会话使用的故事线。
+
+    `None` = 移除显式选择，回到"按目标章关联的进行中线自动加载"。
+    已结案的故事线也可以显式选中：作者明确要它参与，就让它参与。
+    """
+    agent_session = get_session(session, session_id)
+    if storyline_id is not None:
+        _require_storyline(session, storyline_id, project_id=agent_session.project_id)
+    agent_session.storyline_id = storyline_id
+    session.commit()
+    session.refresh(agent_session)
+    return agent_session
+
+
 def start_run(
     session: Session,
     *,
@@ -138,6 +163,7 @@ def start_run(
         raise reference_too_long(chars=reference_tokens, budget=DEFAULT_BUDGET_TOKENS)
 
     frozen_chapter_id, base_revision = _freeze_target(session, agent_session, explicit_chapter_id=target_chapter_id)
+    storyline_ids, plot_cutoff = _freeze_storylines(session, agent_session, target_chapter_id=frozen_chapter_id)
     fingerprint = _fingerprint(
         user_text=user_text,
         target_chapter_id=frozen_chapter_id,
@@ -145,6 +171,7 @@ def start_run(
         references=refs,
         model_name=model_name,
         credential_id=credential_id,
+        storyline_ids=storyline_ids,
     )
 
     if request_key:
@@ -179,6 +206,8 @@ def start_run(
         request_fingerprint=fingerprint,
         target_chapter_id=frozen_chapter_id,
         target_base_revision=base_revision,
+        storyline_ids=storyline_ids,
+        plot_cutoff_chapter_index=plot_cutoff,
         model_name=model_name,
         credential_id=credential_id,
     )
@@ -322,6 +351,7 @@ def _fingerprint(
     references: list[dict[str, Any]],
     model_name: str | None,
     credential_id: uuid.UUID | None,
+    storyline_ids: list[str] | None = None,
 ) -> str:
     payload = {
         "text": user_text,
@@ -330,9 +360,30 @@ def _fingerprint(
         "references": references,
         "model": model_name,
         "credential": str(credential_id) if credential_id else None,
+        # 换了故事线就是另一份输入：同 request_key 也只有内容相同才算重发
+        "storylines": list(storyline_ids or []),
     }
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _freeze_storylines(
+    session: Session, agent_session: AgentSession, *, target_chapter_id: uuid.UUID | None
+) -> tuple[list[str], int | None]:
+    """冻结本次运行用哪几条故事线，以及剧情截点（目标章的 global_index）。
+
+    冻结的是"用哪几条线"：运行期间作者改绑定不会影响这一次。
+    快照版本在组装上下文时现读，并记进 `context_sources`。
+    """
+    storylines = storyline_context.resolve_storylines(
+        session,
+        project_id=agent_session.project_id,
+        target_chapter_id=target_chapter_id,
+        explicit_storyline_id=agent_session.storyline_id,
+    )
+    ids = [str(item.id) for item in storylines]
+    cutoff = storyline_context.target_chapter_index(session, target_chapter_id)
+    return ids, cutoff
 
 
 def _require_project(session: Session, project_id: uuid.UUID) -> None:
@@ -345,6 +396,17 @@ def _require_chapter(session: Session, chapter_id: uuid.UUID) -> None:
     exists = session.scalars(select(Chapter.id).where(Chapter.id == chapter_id)).first()
     if exists is None:
         raise not_found("章节", chapter_id)
+
+
+def _require_storyline(session: Session, storyline_id: uuid.UUID, *, project_id: uuid.UUID | None) -> None:
+    from wenmo.core.errors import ApiError
+    from wenmo.storage.models.storyline import Storyline
+
+    row = session.scalars(select(Storyline).where(Storyline.id == storyline_id)).first()
+    if row is None:
+        raise ApiError(404, "STORYLINE_NOT_FOUND", "故事线不存在", context={"id": str(storyline_id)})
+    if project_id is not None and row.project_id != project_id:
+        raise ApiError(409, "STORYLINE_PROJECT_MISMATCH", "这条故事线属于另一个作品")
 
 
 def _require_handoff(session: Session, handoff_id: uuid.UUID, *, project_id: uuid.UUID | None) -> None:
@@ -372,6 +434,7 @@ __all__ = [
     "reconcile_interrupted_runs",
     "request_stop",
     "set_run_status",
+    "set_session_storyline",
     "start_run",
     "try_mark_running",
     "update_session_target",
