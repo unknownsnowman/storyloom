@@ -95,7 +95,7 @@ export function RevisionDialog({ chapter, onClose, onRestored }: RevisionDialogP
                   type="button"
                   className={selected === revision.revision ? 'row current' : 'row'}
                   onClick={() => void pick(revision.revision)}
-                  data-testid={`revision-${revision.revision}`}
+                  data-testid={`revision-item-${revision.revision}`}
                 >
                   r{revision.revision} · {revision.created_by} · {revision.word_count} 字
                   {revision.revision === chapter.current_revision ? ' · 当前' : ''}

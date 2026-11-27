@@ -42,6 +42,8 @@ const fixture: Fixture = JSON.parse(
 
 const { projectId, volumeId, chapterId } = fixture.ids;
 const candidateId = '44444444-4444-4444-8444-444444444444';
+const sessionId = '55555555-5555-4555-8555-555555555555';
+const runId = '66666666-6666-4666-8666-666666666666';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -72,21 +74,30 @@ const SAMPLES: Record<string, ActionRequest> = {
   },
   'candidates.apply': { action: 'candidates.apply', candidateId },
   'candidates.reject': { action: 'candidates.reject', candidateId },
+  'sessions.create': { action: 'sessions.create', projectId, chapterId, title: '契约会话' },
+  'sessions.list': { action: 'sessions.list', projectId },
+  'sessions.get': { action: 'sessions.get', sessionId },
+  'sessions.patch': { action: 'sessions.patch', sessionId, writeTargetChapterId: chapterId },
+  'sessions.messages': { action: 'sessions.messages', sessionId },
+  'models.list': { action: 'models.list' },
+  'runs.create': {
+    action: 'runs.create',
+    sessionId,
+    message: '帮我改写这段',
+    requestKey: 'contract-key',
+    targetChapterId: chapterId,
+    references: [{ chapter_id: chapterId, revision: 1, selection_start: 0, selection_end: 4, label: '契约选区' }],
+  },
+  'runs.get': { action: 'runs.get', runId },
+  'runs.events': { action: 'runs.events', runId, after: 0 },
+  'runs.stop': { action: 'runs.stop', runId },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
 const substitute = (template: string, sample: Record<string, unknown>): string =>
   template.replace(/\{(\w+)\}/g, (_match, key: string) => {
-    const value =
-      key === 'projectId'
-        ? projectId
-        : key === 'volumeId'
-          ? volumeId
-          : key === 'chapterId'
-            ? chapterId
-            : key === 'candidateId'
-              ? candidateId
-              : sample[key];
+    const fixed: Record<string, string> = { projectId, volumeId, chapterId, candidateId, sessionId, runId };
+    const value = fixed[key] ?? sample[key];
     return String(value ?? '');
   });
 
@@ -144,6 +155,15 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'candidates.get': ['id', 'chapter_id', 'status', 'base_revision', 'current_revision', 'selection_start', 'can_apply'],
     'candidates.create': ['id', 'chapter_id', 'kind', 'base_revision', 'selection_start', 'selection_end'],
     'candidates.reject': ['id', 'status'],
+    'sessions.create': ['id', 'project_id', 'chapter_id', 'write_target_chapter_id', 'title'],
+    'sessions.list': ['id', 'project_id', 'write_target_chapter_id', 'title'],
+    'sessions.get': ['id', 'chapter_id', 'write_target_chapter_id'],
+    'sessions.patch': ['id', 'write_target_chapter_id'],
+    'sessions.messages': ['id', 'role', 'parts'],
+    'runs.create': ['run_id', 'session_id', 'status', 'created'],
+    'runs.get': ['id', 'status', 'last_seq', 'tool_calls', 'candidates', 'context_sources'],
+    'runs.events': ['run_id', 'status', 'events', 'last_seq'],
+    'runs.stop': ['run_id', 'status'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测
@@ -184,4 +204,19 @@ test('选区候选契约：带 selection_start/selection_end 与 replacement', (
   for (const key of ['selection_start', 'selection_end', 'replacement', 'base_revision']) {
     assert.ok(keys.includes(key), `候选创建请求体缺 ${key}`);
   }
+});
+
+test('会话与运行的路径契约（E3）：浏览章与写入目标分开传', () => {
+  const patch = fixture.calls.find((call) => call.action === 'sessions.patch');
+  assert.ok(patch?.request_body, '会话更新应有请求体');
+  assert.deepEqual(Object.keys(patch.request_body), ['write_target_chapter_id']);
+
+  const run = fixture.calls.find((call) => call.action === 'runs.create');
+  assert.ok(run?.request_body, '运行创建应有请求体');
+  assert.ok(Object.keys(run.request_body).includes('references'), '运行创建要能带显式引用（UTF-16 选区）');
+});
+
+test('运行事件接口带 after 查询串（断线重连靠它重放）', () => {
+  const events = fixture.calls.find((call) => call.action === 'runs.events');
+  assert.ok(events?.note?.includes('after'), '契约记录应说明 after 的用途');
 });

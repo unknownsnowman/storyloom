@@ -451,6 +451,182 @@
    "note": "确认候选 → 新修订（幂等：重复确认返回同一版）"
   },
   {
+   "action": "sessions.create",
+   "method": "POST",
+   "path_template": "/api/agent/sessions",
+   "request_body": {
+    "project_id": "…",
+    "title": "…"
+   },
+   "status": 201,
+   "fields": [
+    "chapter_id",
+    "created_at",
+    "handoff_id",
+    "id",
+    "project_id",
+    "storyline_id",
+    "title",
+    "updated_at",
+    "write_target_chapter_id"
+   ]
+  },
+  {
+   "action": "sessions.list",
+   "method": "GET",
+   "path_template": "/api/agent/sessions",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chapter_id",
+    "created_at",
+    "handoff_id",
+    "id",
+    "project_id",
+    "storyline_id",
+    "title",
+    "updated_at",
+    "write_target_chapter_id"
+   ],
+   "note": "查询串 project_id"
+  },
+  {
+   "action": "sessions.get",
+   "method": "GET",
+   "path_template": "/api/agent/sessions/{sessionId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chapter_id",
+    "created_at",
+    "handoff_id",
+    "id",
+    "project_id",
+    "storyline_id",
+    "title",
+    "updated_at",
+    "write_target_chapter_id"
+   ]
+  },
+  {
+   "action": "sessions.patch",
+   "method": "PATCH",
+   "path_template": "/api/agent/sessions/{sessionId}",
+   "request_body": {
+    "write_target_chapter_id": "…"
+   },
+   "status": 200,
+   "fields": [
+    "chapter_id",
+    "created_at",
+    "handoff_id",
+    "id",
+    "project_id",
+    "storyline_id",
+    "title",
+    "updated_at",
+    "write_target_chapter_id"
+   ],
+   "note": "写入目标与会话浏览章分离"
+  },
+  {
+   "action": "models.list",
+   "method": "GET",
+   "path_template": "/api/settings/models",
+   "request_body": null,
+   "status": 200,
+   "fields": []
+  },
+  {
+   "action": "runs.create",
+   "method": "POST",
+   "path_template": "/api/agent/runs",
+   "request_body": {
+    "session_id": "…",
+    "message": "…",
+    "request_key": "…",
+    "target_chapter_id": "…",
+    "references": [
+     "…"
+    ]
+   },
+   "status": 200,
+   "fields": [
+    "created",
+    "run_id",
+    "session_id",
+    "status"
+   ],
+   "note": "选区引用按 UTF-16 传 selection_start/end"
+  },
+  {
+   "action": "runs.get",
+   "method": "GET",
+   "path_template": "/api/agent/runs/{runId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "authorization",
+    "candidates",
+    "context_sources",
+    "ended_at",
+    "id",
+    "intent",
+    "last_seq",
+    "model_name",
+    "note",
+    "plot_cutoff_chapter_index",
+    "session_id",
+    "started_at",
+    "status",
+    "storyline_ids",
+    "target_base_revision",
+    "target_chapter_id",
+    "target_chapter_title",
+    "tool_calls"
+   ]
+  },
+  {
+   "action": "runs.events",
+   "method": "GET",
+   "path_template": "/api/agent/runs/{runId}/events",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "events",
+    "last_seq",
+    "run_id",
+    "status"
+   ],
+   "note": "查询串 after=seq"
+  },
+  {
+   "action": "runs.stop",
+   "method": "POST",
+   "path_template": "/api/agent/runs/{runId}/stop",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "run_id",
+    "status"
+   ],
+   "note": "停止只置状态；界面等真实终态"
+  },
+  {
+   "action": "sessions.messages",
+   "method": "GET",
+   "path_template": "/api/agent/sessions/{sessionId}/messages",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "created_at",
+    "id",
+    "parts",
+    "role",
+    "run_id"
+   ]
+  },
+  {
    "action": "volumes.create",
    "method": "POST",
    "path_template": "/api/projects/{projectId}/volumes",

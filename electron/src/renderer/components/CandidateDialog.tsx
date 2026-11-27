@@ -42,12 +42,19 @@ export interface Candidate {
 }
 
 export interface CandidateDialogProps {
-  chapter: Chapter;
+  /** 只用到 id / current_revision；从运行里点开候选时来自候选本身 */
+  chapter: Pick<Chapter, 'id' | 'current_revision'> & { title?: string };
+  initialCandidateId?: string | null;
   onClose: () => void;
   onApplied: (chapterId: string, revision: number) => void;
 }
 
-export function CandidateDialog({ chapter, onClose, onApplied }: CandidateDialogProps): React.JSX.Element {
+export function CandidateDialog({
+  chapter,
+  initialCandidateId = null,
+  onClose,
+  onApplied,
+}: CandidateDialogProps): React.JSX.Element {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [selected, setSelected] = useState<Candidate | null>(null);
   const [status, setStatus] = useState('正在读取候选…');
@@ -60,10 +67,14 @@ export function CandidateDialog({ chapter, onClose, onApplied }: CandidateDialog
       return;
     }
     setCandidates(result.data);
-    const current = result.data.find((item) => item.status === 'candidate') ?? result.data[0] ?? null;
+    const current =
+      (initialCandidateId ? result.data.find((item) => item.id === initialCandidateId) : undefined) ??
+      result.data.find((item) => item.status === 'candidate') ??
+      result.data[0] ??
+      null;
     setSelected(current);
     setStatus(result.data.length ? `共 ${result.data.length} 条候选` : '这一章还没有候选');
-  }, [chapter.id]);
+  }, [chapter.id, initialCandidateId]);
 
   useEffect(() => {
     void reload();

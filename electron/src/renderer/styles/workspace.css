@@ -107,7 +107,7 @@ button:disabled {
 
 .body {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 200px 340px minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -398,4 +398,182 @@ button.danger {
 .badge-final {
   border-color: #b9cfc2;
   color: var(--accent);
+}
+
+/* ---------------------------------------------------------------- Agent 面板（E3） */
+
+.agent-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: #fbf8f1;
+}
+
+.agent-head,
+.agent-target,
+.agent-status,
+.agent-input-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agent-head > select {
+  max-width: 150px;
+}
+
+.agent-target .grow,
+.agent-status .grow,
+.agent-input-foot .grow {
+  flex: 1;
+}
+
+.agent-log {
+  flex: 1;
+  overflow: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bubble {
+  padding: 8px 10px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.bubble-user {
+  align-self: flex-end;
+  max-width: 88%;
+  background: #e8efe9;
+  border: 1px solid #cfe0d5;
+  color: #1f4a41;
+}
+
+.bubble-assistant {
+  align-self: flex-start;
+  max-width: 92%;
+  background: #fffdf7;
+  border: 1px solid var(--line);
+}
+
+.tool-card {
+  align-self: stretch;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf7;
+}
+
+.tool-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tool-status {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.tool-done {
+  color: var(--accent);
+  border-color: #b9cfc2;
+}
+
+.tool-denied,
+.tool-failed {
+  color: var(--danger);
+  border-color: #e3b7a8;
+}
+
+.tool-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.agent-status {
+  border-bottom: 1px solid var(--line);
+}
+
+.run-running,
+.run-stopping {
+  color: var(--accent);
+}
+
+.run-failed,
+.run-interrupted {
+  color: var(--danger);
+}
+
+.agent-sources {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agent-sources ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+.agent-sources .muted {
+  color: #9a8f83;
+}
+
+.agent-input {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.agent-input textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid #ccc5ba;
+  border-radius: 6px;
+  background: #fffdf7;
+  font: 13px/1.6 'Microsoft YaHei UI', sans-serif;
+}
+
+.agent-input-foot {
+  border-bottom: 0;
+  padding: 6px 0 0;
+}
+
+.reference-chip {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #e8efe9;
+  border: 1px solid #cfe0d5;
+  color: #1f4a41;
+  font-size: 11px;
+}
+
+.rewrite-agent {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rewrite-agent button {
+  margin-top: 6px;
 }

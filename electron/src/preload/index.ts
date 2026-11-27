@@ -10,17 +10,49 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { ACTION_NAMES, type ActionName, type ActionRequest } from '../shared/actions.ts';
 
 const CHANNEL = 'wenmo:call';
+const STREAM_START = 'wenmo:stream-start';
+const STREAM_STOP = 'wenmo:stream-stop';
+const RUN_EVENT = 'wenmo:run-event';
 
-/** 渲染层只看得到动作名与"能调用的动作清单"。 */
+export type RunEventPayload =
+  | { kind: 'event'; runId: string; event: Record<string, unknown> }
+  | { kind: 'end'; runId: string }
+  | { kind: 'error'; runId: string; code: string; message: string };
+
+/** 渲染层只看得到动作名、动作调用，以及"订阅运行事件"（订阅返回 id，用完记得退订）。 */
 export interface WenmoBridge {
   call: (request: ActionRequest) => Promise<{ ok: boolean; status: number; data: unknown }>;
   actions: readonly ActionName[];
+  streamStart: (runId: string, after: number) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
+  offRunEvent: (id: number) => void;
 }
+
+let nextSubscription = 1;
+const subscriptions = new Map<number, (event: Electron.IpcRendererEvent, payload: RunEventPayload) => void>();
 
 const bridge: WenmoBridge = {
   call: (request) => ipcRenderer.invoke(CHANNEL, request) as Promise<{ ok: boolean; status: number; data: unknown }>,
   // 与主进程共用同一份清单：两边不可能漂移
   actions: ACTION_NAMES,
+  streamStart: (runId, after) =>
+    ipcRenderer.invoke(STREAM_START, runId, after) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  streamStop: (runId) => ipcRenderer.invoke(STREAM_STOP, runId) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  onRunEvent: (callback) => {
+    const id = nextSubscription++;
+    const listener = (_event: Electron.IpcRendererEvent, payload: RunEventPayload): void => callback(payload);
+    subscriptions.set(id, listener);
+    ipcRenderer.on(RUN_EVENT, listener);
+    return id;
+  },
+  offRunEvent: (id) => {
+    const listener = subscriptions.get(id);
+    if (listener) {
+      ipcRenderer.removeListener(RUN_EVENT, listener);
+      subscriptions.delete(id);
+    }
+  },
 };
 
 contextBridge.exposeInMainWorld('wenmo', bridge);

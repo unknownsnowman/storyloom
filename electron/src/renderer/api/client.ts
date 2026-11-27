@@ -8,9 +8,18 @@
 import type { ActionRequest } from '../../shared/actions.ts';
 import type { ApiErrorBody } from '../../shared/types.ts';
 
+export type RunEventPayload =
+  | { kind: 'event'; runId: string; event: Record<string, unknown> }
+  | { kind: 'end'; runId: string }
+  | { kind: 'error'; runId: string; code: string; message: string };
+
 export interface WenmoBridgeLike {
   call: (request: ActionRequest) => Promise<{ ok: boolean; status: number; data: unknown }>;
   actions: readonly string[];
+  streamStart: (runId: string, after: number) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
+  offRunEvent: (id: number) => void;
 }
 
 export type Result<T> =
@@ -42,4 +51,26 @@ export async function call<T>(request: ActionRequest): Promise<Result<T>> {
 /** 供自检/调试：当前 preload 暴露了哪些动作。 */
 export function availableActions(): readonly string[] {
   return bridge().actions;
+}
+
+/** 订阅运行事件；返回退订函数（组件卸载时务必调用）。 */
+export function subscribeRunEvents(callback: (payload: RunEventPayload) => void): () => void {
+  const id = bridge().onRunEvent(callback);
+  return () => bridge().offRunEvent(id);
+}
+
+export async function startRunStream(runId: string, after: number): Promise<Result<{ started: boolean }>> {
+  const response = await bridge().streamStart(runId, after);
+  if (response.ok) return { ok: true, data: response.data as { started: boolean } };
+  const body = (response.data ?? {}) as Partial<ApiErrorBody>;
+  return {
+    ok: false,
+    code: typeof body.code === 'string' ? body.code : 'INTERNAL_ERROR',
+    message: typeof body.message === 'string' ? body.message : '事件流启动失败',
+    context: {},
+  };
+}
+
+export async function stopRunStream(runId: string): Promise<void> {
+  await bridge().streamStop(runId);
 }

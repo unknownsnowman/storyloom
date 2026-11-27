@@ -61,7 +61,27 @@ export type ActionRequest =
     }
   | { action: 'candidates.apply'; candidateId: string; expectedChapterRevision?: number }
   | { action: 'candidates.reject'; candidateId: string }
-  | { action: 'candidates.merge'; candidateId: string; content: string };
+  | { action: 'candidates.merge'; candidateId: string; content: string }
+  | { action: 'sessions.list'; projectId: string }
+  | { action: 'sessions.create'; projectId: string; chapterId?: string; title?: string }
+  | { action: 'sessions.get'; sessionId: string }
+  | { action: 'sessions.patch'; sessionId: string; chapterId?: string; writeTargetChapterId?: string; title?: string }
+  | { action: 'sessions.messages'; sessionId: string }
+  | {
+      action: 'runs.create';
+      sessionId: string;
+      message: string;
+      requestKey: string;
+      targetChapterId?: string;
+      references?: Array<Record<string, unknown>>;
+      modelName?: string;
+      credentialId?: string;
+    }
+  | { action: 'runs.get'; runId: string }
+  | { action: 'runs.events'; runId: string; after?: number }
+  | { action: 'runs.stop'; runId: string }
+  | { action: 'runs.confirmCall'; runId: string; callId: string }
+  | { action: 'models.list' };
 
 export type ActionName = ActionRequest['action'];
 
@@ -96,6 +116,31 @@ function requireInt(args: Record<string, unknown>, key: string, min: number, max
 function optionalText(args: Record<string, unknown>, key: string, max = 200): string | undefined {
   if (args[key] === undefined || args[key] === null) return undefined;
   return requireText(args, key, max);
+}
+
+/** 显式引用：章 id + 可选 revision + 可选选区（UTF-16）。坐标不合法就不许发出去。 */
+function requireReferences(raw: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(raw)) throw new BridgeError('INVALID_REQUEST', 'references 必须是数组', {});
+  return raw.map((item, index) => {
+    if (typeof item !== 'object' || item === null) {
+      throw new BridgeError('INVALID_REQUEST', `references[${index}] 不是对象`, { index });
+    }
+    const record = item as Record<string, unknown>;
+    const chapterId = requireUuid(record, 'chapter_id');
+    const out: Record<string, unknown> = { chapter_id: chapterId };
+    if (record['revision'] !== undefined) out['revision'] = requireInt(record, 'revision', 0, MAX_REVISION);
+    const start = record['selection_start'];
+    const end = record['selection_end'];
+    if (start !== undefined || end !== undefined) {
+      const from = requireInt(record, 'selection_start', 0, 10_000_000);
+      const to = requireInt(record, 'selection_end', 0, 10_000_000);
+      if (to <= from) throw new BridgeError('INVALID_REQUEST', '引用选区必须非空', { from, to });
+      out['selection_start'] = from;
+      out['selection_end'] = to;
+    }
+    if (record['label'] !== undefined) out['label'] = optionalText(record, 'label') ?? '';
+    return out;
+  });
 }
 
 /** 正文不做长度上限（长章本来就能很长），但必须是字符串。 */
@@ -246,6 +291,62 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'candidates.reject':
       return { method: 'POST', path: `/api/candidates/${requireUuid(args, 'candidateId')}/reject` };
+    case 'sessions.list': {
+      const projectId = requireUuid(args, 'projectId');
+      return { method: 'GET', path: '/api/agent/sessions', query: { project_id: projectId } };
+    }
+    case 'sessions.create': {
+      const projectId = requireUuid(args, 'projectId');
+      const body: Record<string, unknown> = { project_id: projectId };
+      if (args['chapterId'] !== undefined) body['chapter_id'] = requireUuid(args, 'chapterId');
+      if (args['title'] !== undefined) body['title'] = optionalText(args, 'title') ?? '';
+      return { method: 'POST', path: '/api/agent/sessions', body };
+    }
+    case 'sessions.get':
+      return { method: 'GET', path: `/api/agent/sessions/${requireUuid(args, 'sessionId')}` };
+    case 'sessions.patch': {
+      const sessionId = requireUuid(args, 'sessionId');
+      const body: Record<string, unknown> = {};
+      if (args['chapterId'] !== undefined) body['chapter_id'] = requireUuid(args, 'chapterId');
+      if (args['writeTargetChapterId'] !== undefined) {
+        body['write_target_chapter_id'] = requireUuid(args, 'writeTargetChapterId');
+      }
+      if (args['title'] !== undefined) body['title'] = optionalText(args, 'title') ?? '';
+      if (Object.keys(body).length === 0) {
+        throw new BridgeError('INVALID_REQUEST', '会话更新至少要给一个字段', {});
+      }
+      return { method: 'PATCH', path: `/api/agent/sessions/${sessionId}`, body };
+    }
+    case 'sessions.messages':
+      return { method: 'GET', path: `/api/agent/sessions/${requireUuid(args, 'sessionId')}/messages` };
+    case 'runs.create': {
+      const sessionId = requireUuid(args, 'sessionId');
+      const message = requireContent(args, 'message');
+      if (!message.trim()) throw new BridgeError('INVALID_REQUEST', '消息不能为空', {});
+      const requestKey = requireText(args, 'requestKey', 64);
+      const body: Record<string, unknown> = { session_id: sessionId, message, request_key: requestKey };
+      if (args['targetChapterId'] !== undefined) body['target_chapter_id'] = requireUuid(args, 'targetChapterId');
+      if (args['references'] !== undefined) body['references'] = requireReferences(args['references']);
+      if (args['modelName'] !== undefined) body['model_name'] = optionalText(args, 'modelName', 120) ?? '';
+      if (args['credentialId'] !== undefined) body['credential_id'] = requireUuid(args, 'credentialId');
+      return { method: 'POST', path: '/api/agent/runs', body };
+    }
+    case 'runs.get':
+      return { method: 'GET', path: `/api/agent/runs/${requireUuid(args, 'runId')}` };
+    case 'runs.events': {
+      const runId = requireUuid(args, 'runId');
+      const after = args['after'] === undefined ? 0 : requireInt(args, 'after', 0, MAX_REVISION);
+      return { method: 'GET', path: `/api/agent/runs/${runId}/events`, query: { after } };
+    }
+    case 'runs.stop':
+      return { method: 'POST', path: `/api/agent/runs/${requireUuid(args, 'runId')}/stop` };
+    case 'runs.confirmCall': {
+      const runId = requireUuid(args, 'runId');
+      const callId = requireText(args, 'callId', 64);
+      return { method: 'POST', path: `/api/agent/runs/${runId}/confirm`, body: { call_id: callId } };
+    }
+    case 'models.list':
+      return { method: 'GET', path: '/api/settings/models' };
     case 'candidates.merge': {
       const candidateId = requireUuid(args, 'candidateId');
       return {
@@ -287,4 +388,15 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'candidates.apply',
   'candidates.reject',
   'candidates.merge',
+  'sessions.list',
+  'sessions.create',
+  'sessions.get',
+  'sessions.patch',
+  'sessions.messages',
+  'runs.create',
+  'runs.get',
+  'runs.events',
+  'runs.stop',
+  'runs.confirmCall',
+  'models.list',
 ];

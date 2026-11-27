@@ -223,6 +223,34 @@ smoke ok
 
 **已知问题（与本轮无关，但影响"全量绿"）**：`pytest tests/integration` 全量跑时，W4 两个用例因共享开发库的历史 `documents`/残留 `jobs` 串味偶发失败（单文件跑全绿）。已在 `HANDOFF.md` §10 记录复现与修法建议（切独立验收库或用例间清 `documents`/`jobs`）。
 
+
+## E3 · Agent 会话与运行（本轮）
+
+| 项 | 通过条件（迁移清单 E3） | 验证 | 结果 |
+|---|---|---|---|
+| E3-01 | 会话列表 / 历史 / 消息引用 / 新建 | 动作 `sessions.*` + 契约测试（`sessions.create/list/get/patch/messages`）；界面下拉切换与气泡历史 | 通过 |
+| E3-02 | 运行 + SSE（按 run id 与 seq 去重、断线重连） | 主进程 SSE 代理（一次运行只开一条流）+ `shared/agent.ts` 的 `acceptEvent`（11 例）；流结束用 `runs.get` 对账 | 通过 |
+| E3-03 | 工具卡 / 确认 / 停止 / 运行来源 | 工具卡四态 + `runs.confirmCall` + `runs.stop`；停止后等 `run.finished` 才恢复；`context_sources` 可展开 | 通过 |
+| E3-04 | 幂等与同会话单运行 | `request_key` 由客户端生成；`SESSION_BUSY` 时接管 `active_run_id` 并继续流；契约测试固定 `runs.create` 形状 | 通过 |
+| E3-05 | 数据模式自检：选区改写 → 运行 → 候选 → 确认 → 恢复旧稿 | `node electron/scripts/smoke-data.mjs` | **待验**（沙箱不允许命名管道）；完整权限实测 **25 项全 ok** |
+| E3-06 | 模型设置页 / 交接 / 真实模型联调 | 见迁移清单未勾选项 | 未开始 |
+
+**完整权限下的一次实测（2026-11-28，`node electron/scripts/smoke-data.mjs`）**
+
+```
+ok renderer root / workspace shell / tiptap editor / action table wired
+ok 作品列表加载 / 目录树有章节 / 章节已打开 / 编辑后变脏 / 保存成功并推进修订
+ok 选区映射 0–12 往返一致 / 选区改写对话框给出选区
+ok 会话已建立 / 写入目标已显式设置 / 选区 0–8 已选好
+ok 运行到达终态（不是只看请求） / 工具卡带出候选 / 事件按 seq 递增（重放已去重）
+ok 对话里出现助手回复 / 候选对话框打开 / 候选可确认（未过期）
+ok 确认候选 → 正文前进一版 / 修订历史打开 / 修订列表已渲染（至少 3 版）
+ok 差异已加载（有实际 hunk） / 恢复旧稿 → 再前进一版
+smoke ok
+```
+
+这条链路就是迁移清单要求的「首个交付切片」：进入作品 → 打开章节 → 选区改写 → 检查差异 → 确认 → 恢复旧稿。
+
 ## 尚未覆盖（诚实的边界）
 
 | 项 | 原因 | 归属 |

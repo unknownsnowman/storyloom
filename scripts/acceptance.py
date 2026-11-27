@@ -887,19 +887,29 @@ def e0_contract(suite: Suite) -> None:
     )
 
 
-def e2_smoke_data(suite: Suite) -> None:
-    """E2 数据模式自检：假后端 + Electron 跑"打开 → 编辑 → 保存 → 选区映射 → 选区改写"。"""
-    proc = _node_run(["scripts/smoke-data.mjs"], timeout=420)
+def _smoke_data(suite: Suite, *, label: str, minimum: int) -> None:
+    proc = _node_run(["scripts/smoke-data.mjs"], timeout=600)
     out = (proc.stdout + proc.stderr).strip()
     if proc.returncode == 2:
-        suite.add("E2-03 数据模式自检（待验：环境不允许创建命名管道）", True, out.splitlines()[-1][:160])
+        suite.add(f"{label}（待验：环境不允许创建命名管道）", True, out.splitlines()[-1][:160])
         return
     checks = out.count("ok ")
+    ok = proc.returncode == 0 and checks >= minimum
     suite.add(
-        "E2-03 数据模式自检（打开 / 编辑 / 保存 / 选区映射 / 选区改写）",
-        proc.returncode == 0 and checks >= 8,
-        f"{checks} 项断言通过" if proc.returncode == 0 else out.splitlines()[-1][:160] if out else "失败",
+        label,
+        ok,
+        f"{checks} 项断言通过" if ok else (out.splitlines()[-1][:160] if out else "失败"),
     )
+
+
+def e2_smoke_data(suite: Suite) -> None:
+    """E2 数据模式自检：打开 → 编辑 → 保存 → 选区映射 → 选区改写对话框。"""
+    _smoke_data(suite, label="E2-03 数据模式自检（打开 / 编辑 / 保存 / 选区映射）", minimum=8)
+
+
+def e3_smoke_data(suite: Suite) -> None:
+    """E3 数据模式自检：选区改写 → Agent 运行（SSE）→ 候选 → 确认 → 恢复旧稿。"""
+    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复）", minimum=22)
 
 
 E2_CHECKS = [
@@ -907,6 +917,13 @@ E2_CHECKS = [
     e0_build,
     e0_contract,
     e2_smoke_data,
+]
+
+E3_CHECKS = [
+    e0_tests,
+    e0_build,
+    e0_contract,
+    e3_smoke_data,
 ]
 
 E0_CHECKS = [
@@ -988,7 +1005,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="文墨阶段验收")
     parser.add_argument(
         "--phase",
-        choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "e0", "e2", "all"],
+        choices=["w0", "w1", "w2", "w3", "w4", "w5", "m1", "m2", "m3", "m4", "m5", "e0", "e2", "e3", "all"],
         default="all",
     )
     parser.add_argument("--all", action="store_true", help="等价于 --phase all（约定俗成的写法）")
@@ -1022,6 +1039,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("E0 · Electron 工程与接口基线", E0_CHECKS))
     if phase in {"e2", "all"}:
         phases.append(("E2 · Tiptap 正文与修订", E2_CHECKS))
+    if phase in {"e3", "all"}:
+        phases.append(("E3 · Agent 会话与运行", E3_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

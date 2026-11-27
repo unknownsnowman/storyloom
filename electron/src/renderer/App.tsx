@@ -1,17 +1,29 @@
 /**
- * 工作区外壳（E0/E1 起步 + E2 闭环）：作品切换 / 卷章树 / Tiptap 正文 / 修订与候选 / 状态栏。
+ * 工作区外壳（E0–E3）：作品 / 卷章树 / Agent 面板 / Tiptap 正文 / 修订与候选 / 状态栏。
  *
- * 数据流：所有读写都经 `api/client.ts` → preload → 主进程 → 后端；渲染层不直连网络。
- * 状态机在 `state/model.ts`（纯函数、被 node 测试覆盖）；对话框各自取数、各自提交。
+ * 数据流：渲染层 → `api/client.ts` → preload（动作白名单）→ 主进程 → 后端；
+ * 运行事件走主进程的 SSE 代理，渲染层按 `seq` 去重（`shared/agent.ts`）。
+ *
+ * 两条不能混的线：**浏览章（chapter_id）** 与 **写入目标（write_target_chapter_id）**，
+ * 面板里分别显示，绝不互相顶替。
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
+import {
+  applyRunEvent,
+  buildSelectionReference,
+  emptyRunView,
+  viewFromRun,
+  type RunEvent,
+  type RunView,
+} from '../shared/agent.ts';
 import { errorText } from '../shared/errors.ts';
 import { wordCount } from '../shared/plaintext.ts';
 import { selectedText } from '../shared/selection.ts';
-import type { Chapter, Project, ProjectTree } from '../shared/types.ts';
-import { call } from './api/client.ts';
+import type { Chapter, ChapterNode, Project, ProjectTree } from '../shared/types.ts';
+import { call, startRunStream, subscribeRunEvents } from './api/client.ts';
+import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
 import { RevisionDialog } from './components/RevisionDialog.tsx';
 import { SelectionRewriteDialog } from './components/SelectionRewriteDialog.tsx';
@@ -22,6 +34,9 @@ import { initialWorkspaceState, isDirty, workspaceReducer } from './state/model.
 type Health = 'unknown' | 'ok' | 'down';
 type Pending = { kind: 'chapter'; chapterId: string } | { kind: 'project'; projectId: string };
 type Dialog = 'none' | 'revisions' | 'candidates' | 'selection';
+type CandidateOpen = { chapterId: string; revision: number; candidateId: string | null } | null;
+
+const newRequestKey = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(workspaceReducer, initialWorkspaceState);
@@ -30,6 +45,35 @@ export function App(): React.JSX.Element {
   const [dialog, setDialog] = useState<Dialog>('none');
   const [pending, setPending] = useState<Pending | null>(null);
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
+  const [candidateOpen, setCandidateOpen] = useState<CandidateOpen>(null);
+
+  // Agent
+  const [sessions, setSessions] = useState<AgentSessionView[]>([]);
+  const [session, setSession] = useState<AgentSessionView | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [model, setModel] = useState<{ credentialId: string; modelName: string } | null>(null);
+  const [run, setRun] = useState<RunView>(emptyRunView);
+  const runRef = useRef<RunView>(emptyRunView);
+  const [busy, setBusy] = useState(false);
+  const [referenceLabel, setReferenceLabel] = useState<string | null>(null);
+  const sessionRef = useRef<AgentSessionView | null>(null);
+  sessionRef.current = session;
+  // 自检钩子经常在 effect 之后才被调用：用 ref 读"最新"状态，避免拿到过期闭包
+  const latest = useRef({ state, session });
+  latest.current = { state, session };
+
+  const applyRun = useCallback((next: RunView) => {
+    runRef.current = next;
+    setRun(next);
+  }, []);
+
+  const reloadMessages = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current) return;
+    const result = await call<ChatMessage[]>({ action: 'sessions.messages', sessionId: current.id });
+    if (result.ok) setMessages(result.data);
+  }, []);
 
   // 作品列表
   useEffect(() => {
@@ -44,7 +88,7 @@ export function App(): React.JSX.Element {
     })();
   }, []);
 
-  // 健康探测（只用于状态栏；失败不阻塞写作）
+  // 健康探测（只用于状态栏）
   useEffect(() => {
     void (async () => {
       const result = await call<{ status: string }>({ action: 'healthz' });
@@ -52,19 +96,69 @@ export function App(): React.JSX.Element {
     })();
   }, []);
 
-  // 切换作品 → 载入目录树
+  // 切换作品 → 目录树 + 会话 + 模型
   useEffect(() => {
     const projectId = state.projectId;
     if (!projectId) return;
     void (async () => {
-      const result = await call<ProjectTree>({ action: 'projects.tree', projectId });
-      if (result.ok) {
-        dispatch({ type: 'treeLoaded', tree: result.data });
-      } else {
-        dispatch({ type: 'status', status: errorText(result.code) });
+      const tree = await call<ProjectTree>({ action: 'projects.tree', projectId });
+      if (tree.ok) dispatch({ type: 'treeLoaded', tree: tree.data });
+      else dispatch({ type: 'status', status: errorText(tree.code) });
+
+      const list = await call<AgentSessionView[]>({ action: 'sessions.list', projectId });
+      if (list.ok) {
+        setSessions(list.data);
+        setSession(list.data[0] ?? null);
       }
+      const modelList = await call<ModelOption[]>({ action: 'models.list' });
+      if (modelList.ok) setModels(modelList.data);
     })();
   }, [state.projectId]);
+
+  // 切换会话 → 拉历史
+  useEffect(() => {
+    if (!session) {
+      setMessages([]);
+      return;
+    }
+    void (async () => {
+      const result = await call<ChatMessage[]>({ action: 'sessions.messages', sessionId: session.id });
+      if (result.ok) setMessages(result.data);
+    })();
+  }, [session]);
+
+  // 订阅运行事件：一次订阅，按 runId 过滤，seq 去重交给 applyRunEvent
+  useEffect(() => {
+    const unsubscribe = subscribeRunEvents((payload) => {
+      if (payload.kind === 'event') {
+        const event = payload.event as unknown as RunEvent;
+        if (runRef.current.runId && event.run_id !== runRef.current.runId) return;
+        applyRun(applyRunEvent(runRef.current, event));
+        if (event.type === 'run.finished') void reloadMessages();
+        return;
+      }
+      if (payload.kind === 'end') {
+        // 流结束：以持久化状态为准核对一次（防止终态事件在网络里丢了）
+        void (async () => {
+          const current = runRef.current;
+          if (!current.runId) return;
+          const snapshot = await call<Record<string, unknown>>({ action: 'runs.get', runId: current.runId });
+          if (!snapshot.ok) return;
+          const restored = viewFromRun(snapshot.data);
+          applyRun({
+            ...restored,
+            text: current.text || restored.text,
+            toolCalls: current.toolCalls.length ? current.toolCalls : restored.toolCalls,
+            candidates: current.candidates.length ? current.candidates : restored.candidates,
+            lastSeq: Math.max(current.lastSeq, restored.lastSeq),
+          });
+        })();
+        return;
+      }
+      dispatch({ type: 'status', status: `事件流中断：${payload.message}` });
+    });
+    return unsubscribe;
+  }, [applyRun, reloadMessages]);
 
   const applyChapter = useCallback((chapter: Chapter, text: string) => {
     dispatch({ type: 'chapterOpened', chapter, text });
@@ -109,7 +203,6 @@ export function App(): React.JSX.Element {
       ...(typeof currentRevision === 'number' ? { serverRevision: currentRevision } : {}),
     });
     if (result.code === 'STALE_REVISION') {
-      // 保留草稿，同时把服务器最新正文与修订号取回来：作者能在新基准上继续写
       const fresh = await call<Chapter>({ action: 'chapters.get', chapterId: chapter.id });
       if (fresh.ok) {
         dispatch({ type: 'chapterOpened', chapter: fresh.data, text: draft.text });
@@ -236,40 +329,218 @@ export function App(): React.JSX.Element {
     setDialog('selection');
   }, [state.chapter, state.draft?.text]);
 
-  // 自检钩子：只在主进程以 `?smoke=1` 加载时挂上（渲染层平时没有任何测试入口）
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('smoke') !== '1') return;
-    const hook = {
-      snapshot: () => ({
-        chapterId: state.chapter?.id ?? null,
-        revision: state.chapter?.current_revision ?? 0,
-        chapterStatus: state.chapter?.status ?? null,
-        dirty: isDirty(state),
-        text: state.draft?.text ?? '',
-      }),
-      openFirstChapter: async () => {
-        const first = state.tree?.volumes?.[0]?.chapters?.[0];
-        if (first) await openChapter(first.id);
-      },
-      type: (text: string) => editorRef.current?.insertText(text),
-      select: (start: number, end: number) => editorRef.current?.selectPlainTextRange(start, end),
-      selection: () => editorRef.current?.getSelectionUtf16(state.draft?.text ?? '') ?? null,
-      save: () => save(),
-      rewriteSelection: () => openSelectionRewrite(),
-      openDialog: (name: string) => setDialog(name as Dialog),
-    };
-    (window as unknown as { __wenmoSmoke?: typeof hook }).__wenmoSmoke = hook;
-    return () => {
-      delete (window as unknown as { __wenmoSmoke?: typeof hook }).__wenmoSmoke;
-    };
-  }, [openChapter, openSelectionRewrite, save, state]);
+  // ------------------------------------------------------------ Agent 动作
+
+  const newSession = useCallback(async () => {
+    if (!state.projectId) return;
+    const result = await call<AgentSessionView>({
+      action: 'sessions.create',
+      projectId: state.projectId,
+      ...(state.chapter ? { chapterId: state.chapter.id } : {}),
+      title: '新对话',
+    });
+    if (!result.ok) {
+      dispatch({ type: 'status', status: errorText(result.code) });
+      return;
+    }
+    setSessions((prev) => [result.data, ...prev]);
+    setSession(result.data);
+    applyRun(emptyRunView);
+  }, [applyRun, state.chapter, state.projectId]);
+
+  const setTargetToCurrent = useCallback(async () => {
+    if (!session || !state.chapter) return;
+    const result = await call<AgentSessionView>({
+      action: 'sessions.patch',
+      sessionId: session.id,
+      writeTargetChapterId: state.chapter.id,
+    });
+    if (!result.ok) {
+      dispatch({ type: 'status', status: errorText(result.code) });
+      return;
+    }
+    setSession(result.data);
+    setSessions((prev) => prev.map((item) => (item.id === result.data.id ? result.data : item)));
+    dispatch({ type: 'status', status: `写入目标已设为《${state.chapter.title}》` });
+  }, [session, state.chapter]);
+
+  const clearTarget = useCallback(async () => {
+    dispatch({
+      type: 'status',
+      status: '写入目标必须指向具体一章；换目标请用「设为当前章节」——不会退回"正在浏览的章"',
+    });
+  }, []);
+
+  const sendMessage = useCallback(
+    async (
+      text: string,
+      reference?: { chapterId: string; revision: number; start: number; end: number; label: string } | null,
+    ) => {
+      const current = sessionRef.current;
+      if (!current) {
+        dispatch({ type: 'status', status: '先新建一个对话' });
+        return;
+      }
+      const targetChapterId = current.write_target_chapter_id ?? state.chapter?.id ?? null;
+      setBusy(true);
+      const references = reference
+        ? [
+            buildSelectionReference(
+              reference.chapterId,
+              reference.revision,
+              reference.start,
+              reference.end,
+              reference.label,
+            ),
+          ]
+        : [];
+      const result = await call<{ run_id: string; session_id: string; status: string; created: boolean }>({
+        action: 'runs.create',
+        sessionId: current.id,
+        message: text,
+        requestKey: newRequestKey(),
+        ...(targetChapterId ? { targetChapterId } : {}),
+        ...(references.length ? { references: references as unknown as Array<Record<string, unknown>> } : {}),
+        ...(model ? { modelName: model.modelName, credentialId: model.credentialId } : {}),
+      });
+      setBusy(false);
+      if (!result.ok) {
+        dispatch({ type: 'status', status: errorText(result.code) });
+        if (result.code === 'SESSION_BUSY') {
+          const active = result.context['active_run_id'];
+          if (typeof active === 'string') {
+            const snapshot = await call<Record<string, unknown>>({ action: 'runs.get', runId: active });
+            if (snapshot.ok) applyRun(viewFromRun(snapshot.data));
+            void startRunStream(active, 0);
+          }
+        }
+        return;
+      }
+      setReferenceLabel(reference ? reference.label : null);
+      applyRun({ ...emptyRunView, runId: result.data.run_id, status: 'running' });
+      await startRunStream(result.data.run_id, 0);
+      await reloadMessages();
+    },
+    [applyRun, model, reloadMessages, state.chapter?.id],
+  );
+
+  const stopRun = useCallback(async () => {
+    const current = runRef.current;
+    if (!current.runId) return;
+    applyRun({ ...current, status: 'stopping' });
+    const result = await call<Record<string, unknown>>({ action: 'runs.stop', runId: current.runId });
+    if (!result.ok) {
+      dispatch({ type: 'status', status: errorText(result.code) });
+      applyRun({ ...current, status: 'running' });
+    }
+  }, [applyRun]);
+
+  const confirmCall = useCallback(async (callId: string) => {
+    const current = runRef.current;
+    if (!current.runId) return;
+    const result = await call<Record<string, unknown>>({ action: 'runs.confirmCall', runId: current.runId, callId });
+    if (!result.ok) dispatch({ type: 'status', status: errorText(result.code) });
+  }, []);
+
+  const openCandidateById = useCallback(async (candidateId: string) => {
+    const result = await call<Record<string, unknown>>({ action: 'candidates.get', candidateId });
+    if (!result.ok) {
+      dispatch({ type: 'status', status: errorText(result.code) });
+      return;
+    }
+    setCandidateOpen({
+      chapterId: String(result.data['chapter_id'] ?? ''),
+      revision: Number(result.data['current_revision'] ?? 0),
+      candidateId,
+    });
+    setDialog('candidates');
+  }, []);
+
+  // ------------------------------------------------------------ 渲染
 
   const chapterCount = useMemo(
     () => (state.tree?.volumes ?? []).reduce((total, volume) => total + volume.chapters.length, 0),
     [state.tree],
   );
+  const chapters = useMemo(() => (state.tree?.volumes ?? []).flatMap((volume) => volume.chapters), [state.tree]);
+  const targetChapter = useMemo<ChapterNode | null>(
+    () => chapters.find((chapter) => chapter.id === session?.write_target_chapter_id) ?? null,
+    [chapters, session?.write_target_chapter_id],
+  );
+  const currentChapterNode = useMemo<ChapterNode | null>(
+    () => chapters.find((chapter) => chapter.id === state.chapter?.id) ?? null,
+    [chapters, state.chapter?.id],
+  );
+
   const draftText = state.draft?.text ?? '';
   const finalStatus = state.chapter?.status === 'final';
+
+  // 自检钩子：只在主进程以 `?smoke=1` 加载时挂上
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('smoke') !== '1') return;
+    const hook = {
+      snapshot: () => ({
+        chapterId: latest.current.state.chapter?.id ?? null,
+        revision: latest.current.state.chapter?.current_revision ?? 0,
+        chapterStatus: latest.current.state.chapter?.status ?? null,
+        dirty: isDirty(latest.current.state),
+        text: latest.current.state.draft?.text ?? '',
+        chapters: (latest.current.state.tree?.volumes ?? []).flatMap((volume) => volume.chapters).length,
+        sessionId: sessionRef.current?.id ?? null,
+        targetChapterId: sessionRef.current?.write_target_chapter_id ?? null,
+        runStatus: runRef.current.status,
+        runText: runRef.current.text,
+        toolCalls: runRef.current.toolCalls.map((call) => ({
+          tool: call.tool,
+          status: call.status,
+          candidateId: call.candidateId ?? null,
+        })),
+        candidates: runRef.current.candidates,
+        lastSeq: runRef.current.lastSeq,
+      }),
+      openFirstChapter: async () => {
+        const tree = latest.current.state.tree;
+        const first = tree?.volumes?.[0]?.chapters?.[0];
+        if (first) await openChapter(first.id);
+      },
+      type: (text: string) => editorRef.current?.insertText(text),
+      select: (start: number, end: number) => editorRef.current?.selectPlainTextRange(start, end),
+      selection: () => editorRef.current?.getSelectionUtf16(latest.current.state.draft?.text ?? '') ?? null,
+      save: () => save(),
+      rewriteSelection: () => openSelectionRewrite(),
+      openDialog: (name: string) => setDialog(name as Dialog),
+      newSession: () => newSession(),
+      setTarget: () => setTargetToCurrent(),
+      send: (text: string) => sendMessage(text),
+      sendWithSelection: (text: string) => {
+        const range = editorRef.current?.getSelectionUtf16(latest.current.state.draft?.text ?? '');
+        const chapter = latest.current.state.chapter;
+        if (!range || !chapter) return Promise.resolve();
+        return sendMessage(text, {
+          chapterId: chapter.id,
+          revision: chapter.current_revision,
+          start: range.start,
+          end: range.end,
+          label: `${chapter.title} 选区 ${range.start}–${range.end}`,
+        });
+      },
+      stop: () => stopRun(),
+      openCandidate: (candidateId: string) => openCandidateById(candidateId),
+    };
+    (window as unknown as { __wenmoSmoke?: typeof hook }).__wenmoSmoke = hook;
+    return () => {
+      delete (window as unknown as { __wenmoSmoke?: typeof hook }).__wenmoSmoke;
+    };
+  }, [
+    newSession,
+    openCandidateById,
+    openChapter,
+    openSelectionRewrite,
+    save,
+    sendMessage,
+    setTargetToCurrent,
+    stopRun,
+  ]);
 
   return (
     <div className="workspace" data-testid="workspace">
@@ -302,7 +573,15 @@ export function App(): React.JSX.Element {
         <button type="button" onClick={openSelectionRewrite} disabled={!state.chapter} data-testid="rewrite-selection">
           选区改写
         </button>
-        <button type="button" onClick={() => setDialog('candidates')} disabled={!state.chapter} data-testid="open-candidates">
+        <button
+          type="button"
+          onClick={() => {
+            setCandidateOpen(null);
+            setDialog('candidates');
+          }}
+          disabled={!state.chapter}
+          data-testid="open-candidates"
+        >
           改稿候选
         </button>
         <button
@@ -328,7 +607,7 @@ export function App(): React.JSX.Element {
                   className={chapter.id === state.chapter?.id ? 'chapter current' : 'chapter'}
                   onClick={() => requestChapter(chapter.id)}
                   title={`r${chapter.current_revision} · ${chapter.word_count} 字`}
-                  data-testid={`chapter-${chapter.id}`}
+                  data-testid={`chapter-item-${chapter.id}`}
                 >
                   {chapter.title}
                   {chapter.status === 'final' ? ' ·定稿' : ''}
@@ -338,6 +617,27 @@ export function App(): React.JSX.Element {
           ))}
           {chapterCount === 0 ? <p className="empty">这个作品还没有章节</p> : null}
         </aside>
+
+        <AgentPanel
+          sessions={sessions}
+          session={session}
+          messages={messages}
+          models={models}
+          run={run}
+          targetChapter={targetChapter}
+          currentChapter={currentChapterNode}
+          selectionLabel={referenceLabel}
+          busy={busy}
+          onSelectSession={(sessionId) => setSession(sessions.find((item) => item.id === sessionId) ?? null)}
+          onNewSession={() => void newSession()}
+          onSetTargetToCurrent={() => void setTargetToCurrent()}
+          onClearTarget={() => void clearTarget()}
+          onModelChange={(credentialId, modelName) => setModel({ credentialId, modelName })}
+          onSend={(text) => void sendMessage(text)}
+          onStop={() => void stopRun()}
+          onConfirmCall={(callId) => void confirmCall(callId)}
+          onOpenCandidate={(candidateId) => void openCandidateById(candidateId)}
+        />
 
         <section className="writing">
           <div className="chapter-head">
@@ -386,12 +686,20 @@ export function App(): React.JSX.Element {
         />
       ) : null}
 
-      {dialog === 'candidates' && state.chapter ? (
+      {dialog === 'candidates' && (candidateOpen || state.chapter) ? (
         <CandidateDialog
-          chapter={state.chapter}
-          onClose={() => setDialog('none')}
-          onApplied={(_chapterId, revision) => {
-            void openChapter(state.chapter?.id ?? '');
+          chapter={{
+            id: candidateOpen?.chapterId ?? state.chapter?.id ?? '',
+            title: state.chapter?.id === candidateOpen?.chapterId ? (state.chapter?.title ?? '章节') : '候选所属章节',
+            current_revision: candidateOpen?.revision ?? state.chapter?.current_revision ?? 0,
+          }}
+          initialCandidateId={candidateOpen?.candidateId ?? null}
+          onClose={() => {
+            setDialog('none');
+            setCandidateOpen(null);
+          }}
+          onApplied={(chapterId, revision) => {
+            if (chapterId === state.chapter?.id) void openChapter(chapterId);
             dispatch({ type: 'status', status: `已应用改稿：r${revision}` });
           }}
         />
@@ -406,7 +714,18 @@ export function App(): React.JSX.Element {
           onClose={() => setDialog('none')}
           onCreated={() => {
             dispatch({ type: 'status', status: '已登记候选，去「改稿候选」里确认' });
+            setCandidateOpen(null);
             setDialog('candidates');
+          }}
+          onSendToAgent={(prompt) => {
+            setDialog('none');
+            void sendMessage(prompt, {
+              chapterId: state.chapter?.id ?? '',
+              revision: state.chapter?.current_revision ?? 0,
+              start: selection.start,
+              end: selection.end,
+              label: `${state.chapter?.title ?? ''} 选区 ${selection.start}–${selection.end}`,
+            });
           }}
         />
       ) : null}

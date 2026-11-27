@@ -34,8 +34,8 @@ set WENMO_API_BASE=http://127.0.0.1:8761
 npm start
 
 :: 自检（真实 DOM 断言）
-node scripts/smoke.mjs
-node scripts/smoke.mjs --api http://127.0.0.1:8761
+node scripts/smoke.mjs                 :: 基础挂载
+node scripts/smoke-data.mjs            :: 起假后端 + 真实读写/选区/Agent 整链（推荐）
 ```
 
 后端默认地址 `http://127.0.0.1:8760`；若后端配置了访问令牌，用环境变量 `WENMO_API_TOKEN`
@@ -77,5 +77,9 @@ cd electron && npm run test                                        :: contract.t
 ## 当前进度
 
 见 `docs/ELECTRON-MATRIX.md`（功能矩阵）与 `docs/ELECTRON-MIGRATION.md`（任务清单）。
-E0（工程与接口基线）已完成；E2 已打通"打开 → 编辑 → 保存 → 冲突保留草稿 → 纯文本往返"，
-下一步是选区映射与修订历史/差异/恢复，再接 E3 最小改稿闭环。
+- **E0 工程与接口基线**：动作白名单 IPC、假后端、真实契约测试
+- **E2 正文与修订**：打开 → 编辑 → 保存 → 冲突保留草稿 → 纯文本往返 → 修订历史/差异/恢复 → 候选确认 → 未保存三选一
+- **E3 Agent 会话与运行**：会话/历史/写入目标、主进程 SSE 代理 + seq 去重、工具卡（确认/停止）、运行来源，
+  选区改写可直接"交给 Agent"——`smoke-data.mjs` 一条命令跑通「选区改写 → 运行 → 候选 → 确认 → 恢复旧稿」
+
+下一步：E3 收尾（设置页 / 交接 / 真实模型联调）→ E1 可停靠面板布局 → E4 资料·记忆·故事线 → E5 打包与默认入口。

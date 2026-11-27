@@ -11,7 +11,8 @@
 import { app, BrowserWindow, session } from 'electron';
 import path from 'node:path';
 
-import { registerIpc, unregisterIpc } from './ipc.ts';
+import { registerIpc, registerStreamIpc, unregisterIpc } from './ipc.ts';
+import { stopAllStreams } from './stream.ts';
 
 // 主进程产物是 CommonJS（dist/main.cjs）：这里必须用 __dirname，
 // 用 `import.meta.url` 在 cjs 输出里会被 esbuild 判为错误用法。
@@ -44,6 +45,15 @@ function createWindow(): BrowserWindow {
     },
   });
 
+  if (smoke) {
+    // 自检时把渲染层的错误打到主进程日志（否则失败只能看到"没变化"）
+    window.webContents.on('console-message', (_event, level, message) => {
+      if (level >= 2) console.log(`[renderer:${level}] ${message}`);
+    });
+    window.webContents.on('preload-error', (_event, path, error) => {
+      console.log(`[preload-error] ${path}: ${error.message}`);
+    });
+  }
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith('file://')) event.preventDefault();
@@ -68,14 +78,28 @@ async function waitFor(window: BrowserWindow, expression: string, timeoutMs = 80
 /** 数据模式自检：真实读写 + 选区映射（需要后端在跑，见 scripts/smoke.mjs --api）。 */
 async function runDataSmoke(window: BrowserWindow): Promise<void> {
   const log = (line: string): void => console.log(line);
-  const expect = async (name: string, expression: string): Promise<void> => {
-    const ok = await waitFor(window, expression);
+  const expect = async (name: string, expression: string, timeoutMs = 8000): Promise<void> => {
+    const ok = await waitFor(window, expression, timeoutMs);
     log(`${ok ? 'ok' : 'FAIL'} ${name}`);
-    if (!ok) throw new Error(`自检失败：${name}`);
+    if (!ok) {
+      // 失败时把现场（状态栏文案 / 快照）打出来，避免只看到一句"失败"
+      const diagnostics = await window.webContents.executeJavaScript(`(() => {
+        const status = document.querySelector('[data-testid=status-text]')?.textContent ?? '';
+        const banner = document.querySelector('[data-testid=error-banner]')?.textContent ?? '';
+        const dialogStatus = document.querySelector('[data-testid=revision-status],[data-testid=candidate-status],[data-testid=selection-rewrite-status]')?.textContent ?? '';
+        const revisionItems = document.querySelectorAll('[data-testid^=revision-item-]').length;
+        const snapshot = window.__wenmoSmoke?.snapshot?.() ?? null;
+        return JSON.stringify({ status, banner, dialogStatus, revisionItems, snapshot });
+      })()`);
+      log(`    现场：${String(diagnostics).slice(0, 400)}`);
+      throw new Error(`自检失败：${name}`);
+    }
   };
+  const run = async (expression: string): Promise<unknown> => window.webContents.executeJavaScript(expression);
 
   await expect('作品列表加载', 'document.querySelectorAll("[data-testid=project-select] option").length > 0');
-  await expect('目录树有章节', 'document.querySelectorAll("[data-testid^=chapter-]").length > 0');
+  // 用快照里的章节数判断，而不是 DOM 前缀匹配（`chapter-title` 这类元素会误命中）
+  await expect('目录树有章节', 'window.__wenmoSmoke.snapshot().chapters > 0');
   await window.webContents.executeJavaScript('window.__wenmoSmoke.openFirstChapter()');
   await expect('章节已打开', 'Boolean(window.__wenmoSmoke.snapshot().chapterId)');
 
@@ -96,6 +120,57 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
   await window.webContents.executeJavaScript('window.__wenmoSmoke.rewriteSelection()');
   await expect('选区改写对话框给出选区', 'Boolean(document.querySelector("[data-testid=selection-original]"))');
+  await run('window.__wenmoSmoke.openDialog("none")');
+
+  // ---- E3：选区改写 → Agent 运行 → 候选 → 确认 → 恢复旧稿
+  await run('window.__wenmoSmoke.newSession()');
+  await expect('会话已建立', 'Boolean(window.__wenmoSmoke.snapshot().sessionId)');
+  await run('window.__wenmoSmoke.setTarget()');
+  await expect('写入目标已显式设置', 'document.querySelector("[data-testid=agent-target]").textContent.includes("第一章")');
+
+  const beforeRun = (await run('window.__wenmoSmoke.snapshot()')) as { revision: number };
+  await run('window.__wenmoSmoke.select(0, 8)');
+  await expect(
+    '选区 0–8 已选好',
+    '(() => { const r = window.__wenmoSmoke.selection(); return Boolean(r) && r.start === 0 && r.end === 8; })()',
+  );
+  await run('window.__wenmoSmoke.sendWithSelection("帮我改写这段")');
+  await expect('运行到达终态（不是只看请求）', 'window.__wenmoSmoke.snapshot().runStatus === "finished"', 20000);
+  await expect(
+    '工具卡带出候选',
+    'window.__wenmoSmoke.snapshot().toolCalls.some((call) => call.tool === "chapter_propose" && call.candidateId)',
+  );
+  await expect('事件按 seq 递增（重放已去重）', 'window.__wenmoSmoke.snapshot().lastSeq >= 4');
+  await expect('对话里出现助手回复', 'document.querySelectorAll("[data-testid=message-assistant]").length > 0');
+
+  const candidateId = (await run('window.__wenmoSmoke.snapshot().candidates[0]')) as string | null;
+  if (!candidateId) throw new Error('自检失败：运行没有产生候选');
+  await run(`window.__wenmoSmoke.openCandidate(${JSON.stringify(candidateId)})`);
+  await expect('候选对话框打开', 'Boolean(document.querySelector("[data-testid=candidate-dialog]"))');
+  await expect('候选可确认（未过期）', '!document.querySelector("[data-testid=apply-candidate]").disabled');
+  await run('document.querySelector("[data-testid=apply-candidate]").click()');
+  await expect(
+    '确认候选 → 正文前进一版',
+    `window.__wenmoSmoke.snapshot().revision > ${beforeRun.revision}`,
+    10000,
+  );
+
+  await run('window.__wenmoSmoke.openDialog("revisions")');
+  await expect('修订历史打开', 'Boolean(document.querySelector("[data-testid=revision-list]"))');
+  await expect(
+    '修订列表已渲染（至少 3 版）',
+    'document.querySelectorAll("[data-testid^=revision-item-]").length >= 3',
+  );
+  await run(
+    '(() => { const items = [...document.querySelectorAll("[data-testid^=revision-item-]")]; items.at(-1)?.click(); })()',
+  );
+  await expect('差异已加载（有实际 hunk）', 'document.querySelectorAll("[data-testid=revision-diff] .hunk").length > 0');
+  await run('document.querySelector("[data-testid=restore]").click()');
+  await expect(
+    '恢复旧稿 → 再前进一版',
+    `window.__wenmoSmoke.snapshot().revision >= ${beforeRun.revision + 2}`,
+    10000,
+  );
 }
 
 /** 自检：窗口能起来、React 挂上、Tiptap 编辑器在、动作表拒绝非法动作。 */
@@ -136,6 +211,7 @@ if (!hasLock) {
     );
 
     registerIpc(() => mainWindow);
+    registerStreamIpc(() => mainWindow);
     mainWindow = createWindow();
 
     if (smoke) {
@@ -163,6 +239,7 @@ if (!hasLock) {
   });
 
   app.on('will-quit', () => {
+    stopAllStreams();
     unregisterIpc();
   });
 }

@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -295,6 +296,124 @@ def main() -> int:
             again = client.post(f"/api/candidates/{fresh.json()['id']}/apply", json={})
             if again.status_code != 200 or not again.json().get("already_applied"):
                 problems.append(f"重复确认应幂等，实际 {again.status_code}：{again.text[:120]}")
+
+        # ---- 会话与运行（E3）：不需要真实模型也能固定"创建/读取/停止"的契约
+        session_created = client.post(
+            "/api/agent/sessions", json={"project_id": project_id, "chapter_id": chapter_id, "title": "契约会话"}
+        )
+        record(
+            "sessions.create",
+            "POST",
+            session_created,
+            path_template="/api/agent/sessions",
+            request_body={"project_id": "…", "title": "…"},
+            expected_status=201,
+        )
+        session_id = session_created.json()["id"]
+        record(
+            "sessions.list",
+            "GET",
+            client.get("/api/agent/sessions", params={"project_id": project_id}),
+            path_template="/api/agent/sessions",
+            note="查询串 project_id",
+        )
+        record(
+            "sessions.get",
+            "GET",
+            client.get(f"/api/agent/sessions/{session_id}"),
+            path_template="/api/agent/sessions/{sessionId}",
+        )
+        patched = client.patch(f"/api/agent/sessions/{session_id}", json={"write_target_chapter_id": chapter_id})
+        record(
+            "sessions.patch",
+            "PATCH",
+            patched,
+            path_template="/api/agent/sessions/{sessionId}",
+            request_body={"write_target_chapter_id": "…"},
+            note="写入目标与会话浏览章分离",
+        )
+        record("models.list", "GET", client.get("/api/settings/models"), path_template="/api/settings/models")
+
+        # runs.create：没有可用模型时 run 会异步失败，但**创建契约与响应形状**不变
+        created_run = client.post(
+            "/api/agent/runs",
+            json={
+                "session_id": session_id,
+                "message": "帮我改写这段",
+                "request_key": f"contract-{uuid.uuid4().hex[:8]}",
+                "target_chapter_id": chapter_id,
+                "references": [
+                    {
+                        "chapter_id": chapter_id,
+                        "revision": 1,
+                        "selection_start": 0,
+                        "selection_end": 4,
+                        "label": "契约选区",
+                    }
+                ],
+            },
+        )
+        record(
+            "runs.create",
+            "POST",
+            created_run,
+            path_template="/api/agent/runs",
+            request_body={
+                "session_id": "…",
+                "message": "…",
+                "request_key": "…",
+                "target_chapter_id": "…",
+                "references": ["…"],
+            },
+            note="选区引用按 UTF-16 传 selection_start/end",
+        )
+        run_id = created_run.json().get("run_id") if created_run.status_code == 200 else None
+        if run_id:
+            # 等同一次幂等重发：同 key 同内容返回原 run
+            same = client.post(
+                "/api/agent/runs",
+                json={
+                    "session_id": session_id,
+                    "message": "帮我改写这段",
+                    "request_key": str(created_run.json().get("request_key", "")) or "same-key",
+                    "target_chapter_id": chapter_id,
+                },
+            )
+            if same.status_code not in {200, 409}:
+                problems.append(f"重复提交应 200/409，实际 {same.status_code}")
+
+            for _ in range(60):
+                snapshot = client.get(f"/api/agent/runs/{run_id}").json()
+                if snapshot["status"] in {"finished", "stopped", "failed", "interrupted"}:
+                    break
+                time.sleep(0.1)
+            record(
+                "runs.get",
+                "GET",
+                client.get(f"/api/agent/runs/{run_id}"),
+                path_template="/api/agent/runs/{runId}",
+            )
+            record(
+                "runs.events",
+                "GET",
+                client.get(f"/api/agent/runs/{run_id}/events", params={"after": 0}),
+                path_template="/api/agent/runs/{runId}/events",
+                note="查询串 after=seq",
+            )
+            record(
+                "runs.stop",
+                "POST",
+                client.post(f"/api/agent/runs/{run_id}/stop"),
+                path_template="/api/agent/runs/{runId}/stop",
+                note="停止只置状态；界面等真实终态",
+            )
+            # 放在创建运行之后：此时会话里至少有一条 user 消息，字段清单才有意义
+            record(
+                "sessions.messages",
+                "GET",
+                client.get(f"/api/agent/sessions/{session_id}/messages"),
+                path_template="/api/agent/sessions/{sessionId}/messages",
+            )
 
         # ---- 目录维护（E1 需要）
         record(

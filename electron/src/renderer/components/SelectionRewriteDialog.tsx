@@ -18,6 +18,8 @@ export interface SelectionRewriteProps {
   end: number;
   onClose: () => void;
   onCreated: () => void;
+  /** 交给 Agent 改写（E3）：带上选区引用发一条运行 */
+  onSendToAgent: (prompt: string) => void;
 }
 
 export function SelectionRewriteDialog({
@@ -27,8 +29,10 @@ export function SelectionRewriteDialog({
   end,
   onClose,
   onCreated,
+  onSendToAgent,
 }: SelectionRewriteProps): React.JSX.Element {
   const [replacement, setReplacement] = useState(selectionText);
+  const [prompt, setPrompt] = useState('帮我改写这段选中的文字，保持原意但更紧凑：');
   const [title, setTitle] = useState('选区改写');
   const [status, setStatus] = useState(
     `选区 [${start}, ${end}) 共 ${end - start} 个 UTF-16 单元；确认后只替换这一段`,
@@ -83,6 +87,20 @@ export function SelectionRewriteDialog({
             />
           </label>
         </div>
+        <details className="rewrite-agent">
+          <summary>或者交给 Agent 改写（会带上这段选区作为引用）</summary>
+          <label className="field">
+            给 Agent 的话
+            <textarea rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} data-testid="agent-prompt" />
+          </label>
+          <button
+            type="button"
+            onClick={() => onSendToAgent(prompt.trim() || '帮我改写这段选中的文字')}
+            data-testid="send-to-agent"
+          >
+            交给 Agent 改写
+          </button>
+        </details>
         <div className="modal-foot">
           <span className="status-text" data-testid="selection-rewrite-status">
             {status}

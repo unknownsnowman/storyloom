@@ -1,11 +1,13 @@
 /**
- * 假后端（E0.5）：给界面开发与 Electron 冒烟用，不连 PostgreSQL、不需要真实模型。
+ * 假后端（E0.5 / E3）：给界面开发与 Electron 冒烟用，不连 PostgreSQL、不需要真实模型。
  *
  * 只实现 Electron 当前开放的动作对应的路由，行为与真实后端的**契约**一致，
- * 特别是这三条容易被前端漏掉的地方：
+ * 特别是这几条容易被前端漏掉的地方：
  * 1. 保存必须带 `expected_revision`，不匹配返回 `409 {code: "STALE_REVISION", context.current_revision}`
  * 2. 错误体固定 `{code, message, context}`
- * 3. 修订是**不可变**的：restore 是"再写一版"，不是回改历史
+ * 3. 修订**不可变**：restore 是"再写一版"，不是回改历史
+ * 4. 运行按 `seq` 单调发事件；`?after=N` 重放历史；同会话同时只允许一个活跃运行（`SESSION_BUSY`）
+ * 5. 选区候选只替换 `[selection_start, selection_end)`，确认后产生新修订
  *
  * 用法：
  *   node dev/fake-server.mjs              # 默认 8761
@@ -22,11 +24,15 @@ const PORT = portArg >= 0 ? Number(args[portArg + 1]) : Number(process.env['WENM
 const now = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 
-/** 内存数据：足以覆盖"打开 → 编辑 → 保存 → 冲突 → 恢复旧稿"的整条链路。 */
+/** 内存数据：覆盖"打开 → 编辑 → 保存 → 冲突 → 恢复旧稿"与"选区改写 → 候选 → 确认"。 */
 const db = {
   projectId: uuid(),
   volumeId: uuid(),
   chapters: new Map(),
+  sessions: new Map(),
+  messages: [], // {id, session_id, run_id, role, parts, created_at}
+  runs: new Map(), // id → run
+  candidates: new Map(), // id → candidate
 };
 
 function seedChapter(title, order, content) {
@@ -76,6 +82,8 @@ function chapterOut(chapter, { withContent = true } = {}) {
   };
 }
 
+const currentContent = (chapter) => chapter.revisions.at(-1)?.content ?? '';
+
 function projectOut() {
   return {
     id: db.projectId,
@@ -111,95 +119,478 @@ function error(status, code, message, context = {}) {
   return { status, body: { code, message, context } };
 }
 
-function chapterOf(id) {
-  const chapter = db.chapters.get(id);
-  if (!chapter) return null;
-  return chapter;
+const json = (status, body) => ({ status, body });
+
+// ---------------------------------------------------------------- 会话与运行（E3）
+
+function sessionOut(session) {
+  return {
+    id: session.id,
+    project_id: session.project_id,
+    chapter_id: session.chapter_id,
+    write_target_chapter_id: session.write_target_chapter_id,
+    handoff_id: null,
+    storyline_id: null,
+    title: session.title,
+    created_at: session.created_at,
+    updated_at: session.updated_at,
+  };
 }
 
-/** 路由表：返回 `{status, body}`；与真实后端的路径/契约逐条对齐。 */
+function runOut(run) {
+  return {
+    id: run.id,
+    session_id: run.session_id,
+    status: run.status,
+    intent: run.intent,
+    note: run.note,
+    authorization: run.authorization,
+    target_chapter_id: run.target_chapter_id,
+    target_chapter_title: db.chapters.get(run.target_chapter_id)?.title ?? null,
+    target_base_revision: run.target_base_revision,
+    storyline_ids: [],
+    plot_cutoff_chapter_index: null,
+    model_name: run.model_name,
+    context_sources: run.context_sources,
+    last_seq: run.events.at(-1)?.seq ?? 0,
+    started_at: run.started_at,
+    ended_at: run.ended_at,
+    tool_calls: run.toolCalls,
+    candidates: [...db.candidates.values()].filter((item) => item.run_id === run.id).map((item) => item.id),
+  };
+}
+
+function candidateOut(candidate) {
+  const chapter = db.chapters.get(candidate.chapter_id);
+  const current = chapter ? currentContent(chapter) : '';
+  return {
+    id: candidate.id,
+    chapter_id: candidate.chapter_id,
+    chapter_title: chapter?.title ?? '',
+    run_id: candidate.run_id,
+    kind: candidate.kind,
+    status: candidate.status,
+    base_revision: candidate.base_revision,
+    current_revision: chapter?.current_revision ?? candidate.base_revision,
+    selection_start: candidate.selection_start,
+    selection_end: candidate.selection_end,
+    title: candidate.title,
+    note: candidate.note,
+    origin: candidate.origin,
+    applied_revision: candidate.applied_revision,
+    created_at: candidate.created_at,
+    word_count_before: wordCount(current),
+    word_count_after: wordCount(candidate.content),
+    word_count_current: wordCount(current),
+    stale: (chapter?.current_revision ?? 0) !== candidate.base_revision,
+    can_apply: candidate.status === 'candidate' && (chapter?.current_revision ?? 0) === candidate.base_revision,
+    base_content: candidate.base_content,
+    current_content: current,
+    ...(candidate.selection_start === null ? { content: candidate.content } : { replacement: candidate.replacement }),
+  };
+}
+
+function applyCandidate(candidate) {
+  const chapter = db.chapters.get(candidate.chapter_id);
+  if (!chapter) return error(404, 'CANDIDATE_NOT_FOUND', '候选所在章节不存在', {});
+  if (candidate.status === 'applied') return json(200, { candidate_id: candidate.id, chapter_id: chapter.id, revision: candidate.applied_revision, already_applied: true, status: 'applied' });
+  if (candidate.status !== 'candidate') return error(409, 'CANDIDATE_NOT_APPLICABLE', '候选已被拒绝', { status: candidate.status });
+  if (chapter.current_revision !== candidate.base_revision) {
+    return error(409, 'CANDIDATE_STALE', '候选基于的修订已被改过', {
+      base_revision: candidate.base_revision,
+      current_revision: chapter.current_revision,
+    });
+  }
+  let content = candidate.content;
+  if (candidate.selection_start !== null) {
+    const base = currentContent(chapter);
+    content = base.slice(0, candidate.selection_start) + candidate.replacement + base.slice(candidate.selection_end);
+  }
+  chapter.current_revision += 1;
+  chapter.revisions.push({ revision: chapter.current_revision, content, created_by: 'user', created_at: now() });
+  candidate.status = 'applied';
+  candidate.applied_revision = chapter.current_revision;
+  return json(200, {
+    candidate_id: candidate.id,
+    chapter_id: chapter.id,
+    revision: chapter.current_revision,
+    already_applied: false,
+    status: 'applied',
+  });
+}
+
+/** 一次运行的脚本化事件（真实后端由模型驱动；这里只保证事件形状与顺序正确）。 */
+function scriptRun(run, { message, references, targetChapterId }) {
+  const chapter = targetChapterId ? db.chapters.get(targetChapterId) : null;
+  const reference = Array.isArray(references) ? references[0] : undefined;
+  const hasSelection = reference && typeof reference.selection_start === 'number';
+  const candidateId = uuid();
+  let candidate = null;
+
+  if (chapter && (hasSelection || message.includes('改写'))) {
+    const base = currentContent(chapter);
+    const start = hasSelection ? Number(reference.selection_start) : 0;
+    const end = hasSelection ? Number(reference.selection_end) : base.length;
+    const original = base.slice(start, end);
+    candidate = {
+      id: candidateId,
+      chapter_id: chapter.id,
+      run_id: run.id,
+      kind: hasSelection ? 'selection' : 'chapter',
+      status: 'candidate',
+      base_revision: chapter.current_revision,
+      selection_start: hasSelection ? start : null,
+      selection_end: hasSelection ? end : null,
+      replacement: hasSelection ? `【Agent 改写】${original.replace(/\s+/g, '')}。` : null,
+      content: hasSelection ? '' : `【Agent 整章改写】${base}`,
+      base_content: base,
+      title: hasSelection ? '选区改写' : '整章改写',
+      note: '假后端脚本化候选',
+      origin: 'agent',
+      applied_revision: null,
+      created_at: now(),
+    };
+    db.candidates.set(candidate.id, candidate);
+  }
+
+  const events = [
+    {
+      type: 'message.start',
+      intent: chapter ? 'edit_content' : 'discuss',
+      tier: 'build',
+      confirmed: true,
+      allowed_tools: candidate ? ['chapter_propose'] : [],
+    },
+  ];
+  if (candidate) {
+    events.push({
+      type: 'tool.call',
+      call_id: 'call_1',
+      tool: 'chapter_propose',
+      title: '提议改稿',
+      args: { summary: candidate.title },
+      needs_confirmation: false,
+      display: { kind: 'diff', label: '改稿候选' },
+    });
+    events.push({
+      type: 'tool.result',
+      call_id: 'call_1',
+      tool: 'chapter_propose',
+      ok: true,
+      summary: `已生成改稿候选（${candidate.title}）：基于 r${candidate.base_revision}`,
+      display: { kind: 'diff', label: '改稿候选', candidate_id: candidate.id },
+      duration_ms: 5,
+    });
+    run.toolCalls = [
+      {
+        call_id: 'call_1',
+        tool: 'chapter_propose',
+        status: 'ok',
+        args: { summary: candidate.title },
+        confirmed_by_user: false,
+        result: { summary: '已生成改稿候选', display: { kind: 'diff', candidate_id: candidate.id } },
+        started_at: now(),
+        ended_at: now(),
+      },
+    ];
+  }
+  events.push({
+    type: 'text.final',
+    text: candidate ? '改写好了，候选已生成；到候选面板看差异再决定要不要写入正文。' : '好的，收到。',
+  });
+  events.push({ type: 'run.finished', status: 'finished', steps: candidate ? 1 : 0 });
+
+  run.script = events;
+}
+
+function pushEvent(run, event) {
+  const seq = (run.events.at(-1)?.seq ?? 0) + 1;
+  const payload = { ...event, run_id: run.id, seq };
+  run.events.push(payload);
+  return payload;
+}
+
+/** 异步把脚本事件"跑"出来（模拟模型逐段产出，便于验证流式与去重）。 */
+function driveRun(run) {
+  const steps = [...run.script];
+  const tick = () => {
+    if (run.status !== 'running') return;
+    const next = steps.shift();
+    if (!next) return;
+    if (next.type === 'run.finished' && run.stopRequested) {
+      pushEvent(run, { type: 'run.finished', status: 'stopped', steps: 0, note: '已按请求停止' });
+      run.status = 'stopped';
+      run.ended_at = now();
+      return;
+    }
+    const payload = pushEvent(run, next);
+    if (next.type === 'text.final') {
+      db.messages.push({
+        id: uuid(),
+        session_id: run.session_id,
+        run_id: run.id,
+        role: 'assistant',
+        parts: [{ type: 'text', text: String(next.text ?? '') }],
+        created_at: now(),
+      });
+    }
+    if (next.type === 'run.finished') {
+      run.status = String(payload.status ?? 'finished');
+      run.ended_at = now();
+      return;
+    }
+    setTimeout(tick, 25);
+  };
+  setTimeout(tick, 25);
+}
+
+function waitersFor(run) {
+  return run.waiters ?? (run.waiters = []);
+}
+
+// ---------------------------------------------------------------- 路由
+
 function route(method, pathname, query, body) {
   if (method === 'GET' && pathname === '/healthz') {
-    return { status: 200, body: { status: 'ok', version: '0.2.0-fake', env: 'fake' } };
+    return json(200, { status: 'ok', version: '0.3.0-fake', env: 'fake' });
   }
-  if (method === 'GET' && pathname === '/api/projects') {
-    return { status: 200, body: [projectOut()] };
-  }
-  if (method === 'GET' && pathname === `/api/projects/${db.projectId}`) {
-    return { status: 200, body: projectOut() };
-  }
-  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/tree`) {
-    return { status: 200, body: treeOut() };
+  if (method === 'GET' && pathname === '/api/projects') return json(200, [projectOut()]);
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}`) return json(200, projectOut());
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/tree`) return json(200, treeOut());
+  if (method === 'GET' && pathname === '/api/settings/models') {
+    return json(200, [
+      { credential_id: uuid(), credential_label: '假后端', model_name: 'fake-model', is_default: true },
+    ]);
   }
 
+  // ---- 会话
+  if (method === 'GET' && pathname === '/api/agent/sessions') {
+    const projectId = query.get('project_id');
+    const list = [...db.sessions.values()]
+      .filter((item) => !projectId || item.project_id === projectId)
+      .map(sessionOut);
+    return json(200, list);
+  }
+  if (method === 'POST' && pathname === '/api/agent/sessions') {
+    const session = {
+      id: uuid(),
+      project_id: body?.project_id ?? null,
+      chapter_id: body?.chapter_id ?? null,
+      write_target_chapter_id: body?.write_target_chapter_id ?? body?.chapter_id ?? null,
+      title: body?.title ?? '新对话',
+      created_at: now(),
+      updated_at: now(),
+    };
+    db.sessions.set(session.id, session);
+    return json(201, sessionOut(session));
+  }
+  const sessionMatch = pathname.match(/^\/api\/agent\/sessions\/([0-9a-f-]{36})(\/messages)?$/);
+  if (sessionMatch) {
+    const session = db.sessions.get(sessionMatch[1]);
+    if (!session) return error(404, 'NOT_FOUND', '会话不存在', {});
+    if (sessionMatch[2] === '/messages' && method === 'GET') {
+      return json(
+        200,
+        db.messages.filter((message) => message.session_id === session.id),
+      );
+    }
+    if (method === 'GET') return json(200, sessionOut(session));
+    if (method === 'PATCH') {
+      if (body?.chapter_id !== undefined) session.chapter_id = body.chapter_id;
+      if (body?.write_target_chapter_id !== undefined) session.write_target_chapter_id = body.write_target_chapter_id;
+      if (body?.title !== undefined) session.title = body.title;
+      session.updated_at = now();
+      return json(200, sessionOut(session));
+    }
+  }
+
+  // ---- 运行
+  if (method === 'POST' && pathname === '/api/agent/runs') {
+    const session = db.sessions.get(body?.session_id);
+    if (!session) return error(404, 'NOT_FOUND', '会话不存在', {});
+    const active = [...db.runs.values()].find((run) => run.session_id === session.id && run.status === 'running');
+    if (active) return error(409, 'SESSION_BUSY', '这个会话还有未结束的任务', { active_run_id: active.id });
+    const existing = [...db.runs.values()].find((run) => run.request_key === body?.request_key);
+    if (existing) return json(200, { run_id: existing.id, session_id: existing.session_id, status: existing.status, created: false });
+
+    const chapterId = body?.target_chapter_id ?? session.write_target_chapter_id ?? null;
+    const run = {
+      id: uuid(),
+      session_id: session.id,
+      request_key: body?.request_key ?? null,
+      status: 'running',
+      intent: chapterId ? 'edit_content' : 'discuss',
+      note: null,
+      authorization: { intent: chapterId ? 'edit_content' : 'discuss', tier: 'build', confirmed: true },
+      target_chapter_id: chapterId,
+      target_base_revision: chapterId ? (db.chapters.get(chapterId)?.current_revision ?? null) : null,
+      model_name: body?.model_name ?? 'fake-model',
+      context_sources: { sources: [], metadata: {} },
+      started_at: now(),
+      ended_at: null,
+      events: [],
+      toolCalls: [],
+      stopRequested: false,
+      script: [],
+    };
+    db.runs.set(run.id, run);
+    db.messages.push({
+      id: uuid(),
+      session_id: session.id,
+      run_id: run.id,
+      role: 'user',
+      parts: [{ type: 'text', text: String(body?.message ?? '') }],
+      created_at: now(),
+    });
+    scriptRun(run, {
+      message: String(body?.message ?? ''),
+      references: body?.references,
+      targetChapterId: chapterId,
+    });
+    driveRun(run);
+    return json(200, { run_id: run.id, session_id: run.session_id, status: run.status, created: true });
+  }
+
+  const runMatch = pathname.match(/^\/api\/agent\/runs\/([0-9a-f-]{36})(\/events|\/stream|\/stop|\/confirm)?$/);
+  if (runMatch) {
+    const run = db.runs.get(runMatch[1]);
+    if (!run) return error(404, 'NOT_FOUND', '运行不存在', {});
+    const suffix = runMatch[2] ?? '';
+    if (method === 'GET' && suffix === '') return json(200, runOut(run));
+    if (method === 'GET' && suffix === '/events') {
+      const after = Number(query.get('after') ?? 0);
+      return json(200, {
+        run_id: run.id,
+        status: run.status,
+        events: run.events.filter((event) => event.seq > after),
+        last_seq: run.events.at(-1)?.seq ?? 0,
+      });
+    }
+    if (method === 'POST' && suffix === '/stop') {
+      if (run.status === 'running') run.stopRequested = true;
+      return json(200, { run_id: run.id, status: run.stopRequested ? 'stopped' : run.status });
+    }
+    if (method === 'POST' && suffix === '/confirm') {
+      return json(200, { run_id: run.id, status: run.status, confirmed: true });
+    }
+  }
+
+  // ---- 候选
+  if (method === 'GET' && pathname === '/api/settings/embedding') {
+    return json(200, { backend: 'fake', available: true });
+  }
+  const chapterCandidates = pathname.match(/^\/api\/chapters\/([0-9a-f-]{36})\/candidates$/);
+  if (chapterCandidates) {
+    if (method === 'GET') {
+      return json(
+        200,
+        [...db.candidates.values()].filter((item) => item.chapter_id === chapterCandidates[1]).map(candidateOut),
+      );
+    }
+    if (method === 'POST') {
+      const chapter = db.chapters.get(chapterCandidates[1]);
+      if (!chapter) return error(404, 'NOT_FOUND', '章节不存在', {});
+      if (Number(body?.base_revision) !== chapter.current_revision) {
+        return error(409, 'CANDIDATE_STALE', '候选基于的修订已被改过', {
+          base_revision: body?.base_revision,
+          current_revision: chapter.current_revision,
+        });
+      }
+      const base = currentContent(chapter);
+      const hasSelection = body?.selection_start !== undefined;
+      const candidate = {
+        id: uuid(),
+        chapter_id: chapter.id,
+        run_id: null,
+        kind: hasSelection ? 'selection' : 'chapter',
+        status: 'candidate',
+        base_revision: chapter.current_revision,
+        selection_start: hasSelection ? Number(body.selection_start) : null,
+        selection_end: hasSelection ? Number(body.selection_end) : null,
+        replacement: hasSelection ? String(body.replacement ?? '') : null,
+        content: hasSelection ? '' : String(body.content ?? ''),
+        base_content: base,
+        title: String(body?.title ?? ''),
+        note: String(body?.note ?? ''),
+        origin: 'user',
+        applied_revision: null,
+        created_at: now(),
+      };
+      db.candidates.set(candidate.id, candidate);
+      return json(201, candidateOut(candidate));
+    }
+  }
+  const candidateMatch = pathname.match(/^\/api\/candidates\/([0-9a-f-]{36})(\/apply|\/reject|\/merge)?$/);
+  if (candidateMatch) {
+    const candidate = db.candidates.get(candidateMatch[1]);
+    if (!candidate) return error(404, 'CANDIDATE_NOT_FOUND', '候选不存在', {});
+    const suffix = candidateMatch[2] ?? '';
+    if (method === 'GET' && suffix === '') return json(200, candidateOut(candidate));
+    if (method === 'POST' && suffix === '/apply') return applyCandidate(candidate);
+    if (method === 'POST' && suffix === '/reject') {
+      candidate.status = 'rejected';
+      return json(200, candidateOut(candidate));
+    }
+  }
+
+  // ---- 章节
   const chapterMatch = pathname.match(/^\/api\/chapters\/([0-9a-f-]{36})(\/[a-z]+)?$/);
   if (chapterMatch) {
-    const chapter = chapterOf(chapterMatch[1]);
+    const chapter = db.chapters.get(chapterMatch[1]);
     if (!chapter) return error(404, 'NOT_FOUND', '章节不存在', { id: chapterMatch[1] });
     const suffix = chapterMatch[2] ?? '';
-
-    if (method === 'GET' && suffix === '') return { status: 200, body: chapterOut(chapter) };
-
+    if (method === 'GET' && suffix === '') return json(200, chapterOut(chapter));
     if (method === 'GET' && suffix === '/revisions') {
-      return {
-        status: 200,
-        body: [...chapter.revisions].reverse().map((revision) => ({
+      return json(
+        200,
+        [...chapter.revisions].reverse().map((revision) => ({
           ...revision,
           word_count: wordCount(revision.content),
           content_hash: `hash-${revision.revision}`,
         })),
-      };
+      );
     }
-
     if (method === 'GET' && suffix === '/diff') {
       const from = Number(query.get('from_revision') ?? 0);
       const to = Number(query.get('to_revision') ?? 0);
       const oldText = chapter.revisions.find((item) => item.revision === from)?.content ?? '';
       const newText = chapter.revisions.find((item) => item.revision === to)?.content ?? '';
-      return {
-        status: 200,
-        body: {
-          from_revision: from,
-          to_revision: to,
-          stats: { added: 1, removed: 1, chars_added: newText.length, chars_removed: oldText.length },
-          hunks: [
-            {
-              old_start: 1,
-              old_lines: 1,
-              new_start: 1,
-              new_lines: 1,
-              lines: [
-                { type: '-', text: oldText.slice(0, 40) },
-                { type: '+', text: newText.slice(0, 40) },
-              ],
-            },
-          ],
-        },
-      };
+      return json(200, {
+        from_revision: from,
+        to_revision: to,
+        stats: { added: 1, removed: 1, chars_added: newText.length, chars_removed: oldText.length },
+        hunks: [
+          {
+            old_start: 1,
+            old_lines: 1,
+            new_start: 1,
+            new_lines: 1,
+            lines: [
+              { type: '-', text: oldText.slice(0, 40) },
+              { type: '+', text: newText.slice(0, 40) },
+            ],
+          },
+        ],
+      });
     }
-
     if (method === 'PUT' && suffix === '/content') {
       const expected = Number(body?.expected_revision);
-      if (!Number.isInteger(expected)) {
-        return error(422, 'INVALID_REQUEST', '缺少 expected_revision', {});
-      }
+      if (!Number.isInteger(expected)) return error(422, 'INVALID_REQUEST', '缺少 expected_revision', {});
       if (expected !== chapter.current_revision) {
         return error(409, 'STALE_REVISION', '章节已被别处修改', {
           expected_revision: expected,
           current_revision: chapter.current_revision,
         });
       }
-      const content = String(body?.content ?? '');
       chapter.current_revision += 1;
       chapter.revisions.push({
         revision: chapter.current_revision,
-        content,
+        content: String(body?.content ?? ''),
         created_by: 'user',
         created_at: now(),
       });
-      return { status: 200, body: chapterOut(chapter) };
+      return json(200, chapterOut(chapter));
     }
-
     if (method === 'POST' && suffix === '/restore') {
       const expected = Number(body?.expected_revision);
       if (expected !== chapter.current_revision) {
@@ -217,32 +608,66 @@ function route(method, pathname, query, body) {
         created_by: 'user',
         created_at: now(),
       });
-      return { status: 200, body: chapterOut(chapter) };
+      return json(200, chapterOut(chapter));
     }
-
     if (method === 'POST' && suffix === '/finalize') {
       const current = chapter.revisions.at(-1);
       if (!current || !current.content.trim()) return error(409, 'CHAPTER_EMPTY', '这一章还没有正文', {});
       chapter.status = 'final';
       chapter.finalized_revision = chapter.current_revision;
-      return { status: 200, body: { chapter: chapterOut(chapter), job_created: false } };
+      return json(200, { chapter: chapterOut(chapter), job_created: false });
     }
-
     if (method === 'POST' && suffix === '/reopen') {
       chapter.status = 'draft';
       chapter.finalized_revision = null;
-      return { status: 200, body: chapterOut(chapter) };
+      return json(200, chapterOut(chapter));
     }
   }
 
   return error(404, 'NOT_FOUND', `假后端没有实现：${method} ${pathname}`, { path: pathname });
 }
 
+/** SSE：先把 `after` 之后的历史事件重放，再等新事件；终态且读干净就结束。 */
+function streamRun(request, response, runId, after) {
+  const run = db.runs.get(runId);
+  if (!run) {
+    response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+    response.end(JSON.stringify({ code: 'NOT_FOUND', message: '运行不存在', context: {} }));
+    return;
+  }
+  response.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  });
+  let sent = after;
+  const flush = () => {
+    for (const event of run.events) {
+      if (event.seq <= sent) continue;
+      sent = event.seq;
+      response.write(`data: ${JSON.stringify(event)}\n\n`);
+    }
+    if (['finished', 'stopped', 'failed', 'interrupted'].includes(run.status) && sent >= (run.events.at(-1)?.seq ?? 0)) {
+      clearInterval(timer);
+      response.end();
+    }
+  };
+  const timer = setInterval(flush, 20);
+  flush();
+  request.on('close', () => clearInterval(timer));
+}
+
 const server = createServer((request, response) => {
+  const url = new URL(request.url ?? '/', `http://127.0.0.1:${PORT}`);
+  const streamMatch = url.pathname.match(/^\/api\/agent\/runs\/([0-9a-f-]{36})\/stream$/);
+  if (request.method === 'GET' && streamMatch) {
+    streamRun(request, response, streamMatch[1], Number(url.searchParams.get('after') ?? 0));
+    return;
+  }
+
   const chunks = [];
   request.on('data', (chunk) => chunks.push(chunk));
   request.on('end', () => {
-    const url = new URL(request.url ?? '/', `http://127.0.0.1:${PORT}`);
     let body = null;
     if (chunks.length) {
       try {

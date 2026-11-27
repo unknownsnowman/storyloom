@@ -14,8 +14,11 @@ import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { resolveAction, type ActionRequest } from '../shared/actions.ts';
 import { BridgeError } from '../shared/errors.ts';
 import { apiBaseUrl, callApi } from './api.ts';
+import { assertRunId, startStream, stopStream } from './stream.ts';
 
 export const CHANNEL = 'wenmo:call';
+export const STREAM_START = 'wenmo:stream-start';
+export const STREAM_STOP = 'wenmo:stream-stop';
 
 export interface CallEnvelope {
   ok: boolean;
@@ -58,6 +61,43 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   });
 }
 
+/** 流式通道：开始/停止一次运行的事件流（事件本身走 `wenmo:run-event` 推给渲染层）。 */
+export function registerStreamIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle(STREAM_START, async (event: IpcMainInvokeEvent, rawRunId: unknown, rawAfter: unknown) => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (event.senderFrame !== window.webContents.mainFrame) {
+      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
+    }
+    try {
+      const runId = assertRunId(rawRunId);
+      const after = typeof rawAfter === 'number' && Number.isInteger(rawAfter) && rawAfter >= 0 ? rawAfter : 0;
+      const started = await startStream(window, runId, after);
+      return { ok: true, status: 0, data: { started } };
+    } catch (error) {
+      if (error instanceof BridgeError) return failure(error.code, error.message, error.context);
+      return failure('INTERNAL_ERROR', error instanceof Error ? error.message : String(error));
+    }
+  });
+
+  ipcMain.handle(STREAM_STOP, async (event: IpcMainInvokeEvent, rawRunId: unknown) => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (event.senderFrame !== window.webContents.mainFrame) {
+      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
+    }
+    try {
+      const runId = assertRunId(rawRunId);
+      return { ok: true, status: 0, data: { stopped: stopStream(runId) } };
+    } catch (error) {
+      if (error instanceof BridgeError) return failure(error.code, error.message, error.context);
+      return failure('INTERNAL_ERROR', error instanceof Error ? error.message : String(error));
+    }
+  });
+}
+
 export function unregisterIpc(): void {
   ipcMain.removeHandler(CHANNEL);
+  ipcMain.removeHandler(STREAM_START);
+  ipcMain.removeHandler(STREAM_STOP);
 }
