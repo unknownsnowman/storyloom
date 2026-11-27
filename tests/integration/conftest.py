@@ -31,15 +31,23 @@ def drain_runs(timeout: float = 30.0) -> None:
 
     停止/中断的 run 已经进了终态，但线程可能还卡在模型调用里；
     这时删作品会让它写 assistant 消息时撞外键（真实踩到过）。
+    超时未清干净说明有用例没等运行结束——直接失败，别让它悄悄污染下一个用例。
     """
     for run_id in run_runner.active_runs():
-        run_runner.wait_for(uuid.UUID(run_id), timeout=timeout)
+        finished = run_runner.wait_for(uuid.UUID(run_id), timeout=timeout)
+        if not finished:
+            raise RuntimeError(
+                f"运行线程 {run_id} 在 {timeout:.0f}s 内没有结束：上一个用例可能没有等运行进入终态（会污染后续用例）"
+            )
 
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+        # 用例结束后必须没有任何运行线程残留：
+        # 残留线程会打到**下一个**用例的假模型上，把它的脚本吃掉（实测随机失败）
+        drain_runs(timeout=60)
 
 
 @pytest.fixture()

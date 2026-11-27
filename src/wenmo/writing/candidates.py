@@ -170,6 +170,8 @@ def view(session: Session, candidate: ChapterCandidate) -> dict[str, Any]:
     return {
         "id": str(candidate.id),
         "chapter_id": str(candidate.chapter_id),
+        # 目标显示统一：候选卡、预览、确认界面都要能说清"这是哪一章的候选"
+        "chapter_title": chapter.title,
         "run_id": str(candidate.run_id) if candidate.run_id else None,
         "kind": candidate.kind,
         "status": CandidateStatus.stale if stale else candidate.status,

@@ -39,7 +39,7 @@ from wenmo.core.errors import ApiError, not_found
 from wenmo.jobs import runner as run_runner
 from wenmo.storage.models.agent import AgentMessage, AgentRun, ToolCall
 from wenmo.storage.models.candidates import ChapterCandidate
-from wenmo.storage.models.writing import ChapterRevision
+from wenmo.storage.models.writing import Chapter, ChapterRevision
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -170,6 +170,11 @@ def get_run(run_id: str, session: SessionDep) -> RunOut:
         select(ToolCall).where(ToolCall.run_id == run_uuid).order_by(ToolCall.started_at)
     ).all()
     candidates = session.scalars(select(ChapterCandidate).where(ChapterCandidate.run_id == run_uuid)).all()
+    target_title = (
+        session.scalars(select(Chapter.title).where(Chapter.id == run.target_chapter_id)).first()
+        if run.target_chapter_id is not None
+        else None
+    )
     return RunOut(
         id=str(run.id),
         session_id=str(run.session_id),
@@ -178,6 +183,7 @@ def get_run(run_id: str, session: SessionDep) -> RunOut:
         note=run.note,
         authorization=run.authorization,
         target_chapter_id=str(run.target_chapter_id) if run.target_chapter_id else None,
+        target_chapter_title=target_title,
         target_base_revision=run.target_base_revision,
         model_name=run.model_name,
         context_sources=run.context_sources,

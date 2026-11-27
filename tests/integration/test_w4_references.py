@@ -44,6 +44,14 @@ def upload(client: TestClient, project_id: str, filename: str, data: bytes) -> d
     return response.json()
 
 
+def assert_ready(client: TestClient, document_id: str) -> dict[str, Any]:
+    """入库必须真的 ready（失败时把文档状态整条扔出来，方便定位）。"""
+    document = client.get(f"/api/documents/{document_id}").json()
+    assert document["status"] == "ready", document
+    assert document["chunk_count"] >= 1, document
+    return document
+
+
 def run_ingest(client: TestClient, document_id: str) -> dict[str, Any]:
     """跑一次入库 handler（等同后台 worker）。"""
     with SessionLocal() as session:
@@ -100,13 +108,19 @@ def test_search_finds_relevant_chunk_and_limits_per_document(
 ) -> None:
     project = make_project(client, created_projects)
     uploaded = upload(client, project["id"], "雨夜设定.md", NOTE_MD)
-    run_ingest(client, uploaded["document"]["id"])
+    first_ingest = run_ingest(client, uploaded["document"]["id"])
+    assert first_ingest["stage"] == "ready", first_ingest
+    assert_ready(client, uploaded["document"]["id"])
     other = upload(client, project["id"], "无关.md", OTHER_MD)
-    run_ingest(client, other["document"]["id"])
+    other_ingest = run_ingest(client, other["document"]["id"])
+    assert other_ingest["stage"] == "ready", other_ingest
+    assert_ready(client, other["document"]["id"])
 
     response = client.get(f"/api/projects/{project['id']}/search", params={"q": "断剑 北境 败仗"})
     assert response.status_code == 200, response.text
     body = response.json()
+    documents = client.get(f"/api/projects/{project['id']}/documents").json()
+    assert body["hits"], f"检索无命中：mode={body['mode']} degraded={body.get('degraded_reason')} documents={documents}"
     assert body["mode"] in {"vector_lexical", "lexical_only"}
     hits = body["hits"]
     assert hits

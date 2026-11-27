@@ -164,6 +164,7 @@ class CandidateApply(StrictModel):
 class CandidateOut(BaseModel):
     id: str
     chapter_id: str
+    chapter_title: str = ""
     run_id: str | None
     kind: str
     status: str

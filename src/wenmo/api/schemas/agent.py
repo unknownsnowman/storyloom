@@ -73,6 +73,7 @@ class RunOut(BaseModel):
     note: str | None = None
     authorization: dict[str, Any] | None = None
     target_chapter_id: str | None = None
+    target_chapter_title: str | None = None
     target_base_revision: int | None = None
     model_name: str | None = None
     context_sources: dict[str, Any] | None = None

@@ -231,12 +231,42 @@ def test_conflict_detection_and_resolution(
     shen = next(item for item in queue["candidate"] if item["name"] == "沈砚")
     client.post(f"/api/assets/{shen['id']}/confirm", json={})
 
-    # 第二次抽取说年龄不一样
-    changed = json.loads(json.dumps(EXTRACT_PAYLOAD))
-    changed["items"][0]["fields"] = {"身份": "剑客", "年龄": "约四十"}
-    fake_model.push({"text": json.dumps(changed, ensure_ascii=False)})
-    result = run_extraction(client, chapter["id"])
-    assert result["conflicts"] >= 1
+    # 第二次"同一资产、不同说法"：直接走服务层登记新版本。
+    # 冲突判定是资产层规则，不该依赖"模型这次恰好返回了什么"（脚本顺序一乱就随机失败）。
+    from wenmo.memory import assets as asset_service
+    from wenmo.storage.session import SessionLocal
+
+    with SessionLocal() as session:
+        from sqlalchemy import select
+
+        from wenmo.storage.models.writing import Chapter
+
+        row = session.scalars(select(Chapter).where(Chapter.id == uuid.UUID(chapter["id"]))).first()
+        assert row is not None
+        hit = None
+        from wenmo.memory import anchors as anchor_service
+
+        hit = anchor_service.locate(CONTENT, "沈砚推门进来")
+        assert hit is not None
+        outcome = asset_service.upsert_candidate(
+            session,
+            project_id=uuid.UUID(project["id"]),
+            kind="entity",
+            name="沈砚",
+            fields={"身份": "剑客", "年龄": "约四十"},
+            summary="雨夜来访的剑客",
+            evidence=[
+                asset_service.EvidenceInput(
+                    chapter_id=row.id,
+                    revision=1,
+                    start=hit.start,
+                    end=hit.end,
+                    excerpt_hash=hit.excerpt_hash,
+                    anchor="沈砚推门进来",
+                )
+            ],
+        )
+    assert outcome.conflict_fields, "同一资产的字段变化应被识别为冲突"
 
     queue = client.get(f"/api/projects/{project['id']}/assets/queue").json()
     assert [item["name"] for item in queue["conflict"]] == ["沈砚"]

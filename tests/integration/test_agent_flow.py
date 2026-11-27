@@ -17,6 +17,18 @@ from wenmo.agent.events import EventType, validate_event_order
 from wenmo.testing.fake_model import FakeModel
 
 
+def make_write_session(client: TestClient, project_id: str, chapter_id: str) -> dict[str, Any]:
+    """建会话并**显式**把写入目标设为这一章。
+
+    写正文的请求必须有显式目标（不再回退到"正在浏览的章"），
+    所以端到端用例要像真实作者一样先设定目标。
+    """
+    agent_session = make_session(client, project_id, chapter_id=chapter_id)
+    patched = client.patch(f"/api/agent/sessions/{agent_session['id']}", json={"write_target_chapter_id": chapter_id})
+    assert patched.status_code == 200, patched.text
+    return patched.json()
+
+
 def wait_terminal(client: TestClient, run_id: str, *, timeout: float = 20.0) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -53,7 +65,7 @@ def test_propose_candidate_end_to_end(
 ) -> None:
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content="雨夜里，他推开门。")
-    session = make_session(client, project["id"], chapter_id=chapter["id"])
+    session = make_write_session(client, project["id"], chapter["id"])
 
     fake_model.push(
         {
@@ -118,7 +130,7 @@ def test_unauthorized_write_is_denied(
     """只讨论的意图下，模型越权调 chapter_propose 必须被服务端拒绝。"""
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content="正文。")
-    session = make_session(client, project["id"], chapter_id=chapter["id"])
+    session = make_write_session(client, project["id"], chapter["id"])
 
     fake_model.push(
         {
@@ -152,7 +164,7 @@ def test_request_key_is_idempotent(
 ) -> None:
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content="正文。")
-    session = make_session(client, project["id"], chapter_id=chapter["id"])
+    session = make_write_session(client, project["id"], chapter["id"])
 
     key = "req-idempotent-1"
     fake_model.push({"text": "第一次回复。"})
@@ -184,7 +196,7 @@ def test_stop_leaves_no_partial_write(
 ) -> None:
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content="正文。")
-    session = make_session(client, project["id"], chapter_id=chapter["id"])
+    session = make_write_session(client, project["id"], chapter["id"])
 
     fake_model.push({"delay": 1.5, "text": "慢慢想……"}, {"text": "不该被执行到的第二句"})
     created = start_run(client, session["id"], "帮我写个新结尾")
@@ -208,7 +220,7 @@ def test_stream_replay_and_resume(
 ) -> None:
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content="正文。")
-    session = make_session(client, project["id"], chapter_id=chapter["id"])
+    session = make_write_session(client, project["id"], chapter["id"])
 
     fake_model.push({"text": "第一句。"})
     created = start_run(client, session["id"], "随便聊聊")
@@ -236,7 +248,7 @@ def test_apply_tool_needs_confirmation(
     """`always_confirm` 的工具：不确认就不执行，确认后才写入。"""
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content="原正文。")
-    session = make_session(client, project["id"], chapter_id=chapter["id"])
+    session = make_write_session(client, project["id"], chapter["id"])
 
     candidate = client.post(
         f"/api/chapters/{chapter['id']}/candidates",

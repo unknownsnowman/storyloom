@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTextEdit,
     QTreeWidget,
@@ -48,6 +49,17 @@ def _panel_root() -> tuple[QWidget, QVBoxLayout]:
     layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(6)
     return root, layout
+
+
+def _soften_width(label: QLabel) -> QLabel:
+    """信息类标签不参与最小宽度计算：长文案靠换行，不该把整个窗口撑宽。
+
+    实测：一句 30 字的提示会把 AgentPanel 的最小宽度从 ~360 顶到 742，
+    导致窗口无法缩窄、窄窗口策略（< 1080 折叠目录）根本触发不到。
+    """
+    label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    return label
 
 
 def _hint(text: str) -> QLabel:
@@ -414,7 +426,7 @@ class AgentPanel(QWidget):
 
         header = QHBoxLayout()
         self.session_label = QLabel("对话")
-        self.target_label = QLabel("写入目标：未定")
+        self.target_label = QLabel(presentation.target_label(None))
         self.target_label.setObjectName("metaText")
         self.retarget_button = QPushButton("从当前章节更新")
         self.retarget_button.clicked.connect(self.target_update_requested.emit)
@@ -432,14 +444,12 @@ class AgentPanel(QWidget):
 
         self.handoff_label = QLabel("")
         self.handoff_label.setObjectName("metaText")
-        self.handoff_label.setWordWrap(True)
         self.handoff_label.setVisible(False)
-        layout.addWidget(self.handoff_label)
+        layout.addWidget(_soften_width(self.handoff_label))
 
         self.auth_label = QLabel("")
         self.auth_label.setObjectName("metaText")
-        self.auth_label.setWordWrap(True)
-        layout.addWidget(self.auth_label)
+        layout.addWidget(_soften_width(self.auth_label))
 
         self.scroll = QScrollArea()
         self.scroll.setObjectName("messageArea")
@@ -460,8 +470,7 @@ class AgentPanel(QWidget):
 
         self.status_label = QLabel("")
         self.status_label.setObjectName("metaText")
-        self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
+        layout.addWidget(_soften_width(self.status_label))
 
         self.reference_label = _hint("")
         self.reference_label.setVisible(False)
@@ -487,6 +496,7 @@ class AgentPanel(QWidget):
         footer.addWidget(self.send_button)
         layout.addLayout(footer)
 
+        self.setMinimumWidth(260)
         self._tool_cards: dict[str, ToolCard] = {}
         self._stream_label: QLabel | None = None
         self._references: list[dict[str, Any]] = []
@@ -517,9 +527,13 @@ class AgentPanel(QWidget):
         self.handoff_label.setVisible(bool(text))
 
     def set_target(self, chapter_title: str | None) -> None:
-        self.target_label.setText(
-            f"写入目标：{chapter_title}" if chapter_title else "写入目标：未定（先在目录里选一章）"
-        )
+        self.target_label.setText(presentation.target_badge(chapter_title))
+        self.target_label.setToolTip(presentation.target_label(chapter_title))
+        # 未设目标时给个视觉提示：作者容易以为"正在看的章"就是写入目标
+        self.target_label.setObjectName("warningText" if not chapter_title else "metaText")
+        style = self.target_label.style()
+        style.unpolish(self.target_label)
+        style.polish(self.target_label)
 
     def add_reference(self, reference: dict[str, Any]) -> None:
         self._references = [item for item in self._references if item.get("chapter_id") != reference.get("chapter_id")]
@@ -733,6 +747,7 @@ class CandidateDialog(QDialog):
 
         layout = QVBoxLayout(self)
         header = QLabel(
+            f"目标章节：{candidate.get('chapter_title') or candidate.get('chapter_id')} · "
             f"基础修订 r{candidate.get('base_revision')} · 当前 r{candidate.get('current_revision')} · "
             f"{presentation.candidate_status_text(candidate)}"
         )
@@ -994,8 +1009,7 @@ class ReaderPanel(QWidget):
 
         self.status_label = QLabel("")
         self.status_label.setObjectName("metaText")
-        self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
+        layout.addWidget(_soften_width(self.status_label))
 
         self._hits_payload: list[dict[str, Any]] = []
         self._documents_payload: list[dict[str, Any]] = []
@@ -1158,8 +1172,7 @@ class ReviewPanel(QWidget):
 
         self.status_label = QLabel("")
         self.status_label.setObjectName("metaText")
-        self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
+        layout.addWidget(_soften_width(self.status_label))
 
         self._current_asset_id: str | None = None
         self._current_version: int = 0

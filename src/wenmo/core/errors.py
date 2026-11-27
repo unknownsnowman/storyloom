@@ -182,6 +182,17 @@ def request_key_conflict(*, request_key: str, existing_run_id: object) -> ApiErr
     )
 
 
+def write_target_required() -> ApiError:
+    """写正文的请求必须有**显式**的写入目标，绝不拿"正在浏览的章"顶上。"""
+    return ApiError(
+        422,
+        "WRITE_TARGET_REQUIRED",
+        "这次是写正文的请求，但还没有设置写入目标：先在目录里选定要写的章节，"
+        "或在 Agent 面板点「从当前章节更新」把当前章设为目标",
+        context={"hint": "write_target_chapter_id"},
+    )
+
+
 def session_busy(*, active_run_id: object) -> ApiError:
     """同一会话同时只允许一个活跃任务（数据库级互斥的对外表现）。"""
     return ApiError(
@@ -238,4 +249,5 @@ __all__ = [
     "session_busy",
     "stale_revision",
     "volume_not_found",
+    "write_target_required",
 ]

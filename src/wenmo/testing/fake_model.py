@@ -28,6 +28,11 @@ from typing import Any
 DEFAULT_API_KEY = "sk-mock-only-1234abcd"
 DEFAULT_REPLY = "（假模型的固定回复）"
 
+# 进程内用过的端口不再复用。
+# 原因：用例结束、模型关闭后，刚释放的端口可能立刻被下一个用例的假模型拿到；
+# 此时上一个用例残留的运行线程会把新用例的脚本"吃掉"，导致断言随机失败（实测踩到）。
+_USED_PORTS: set[int] = set()
+
 ScriptItem = dict[str, Any]
 
 
@@ -163,7 +168,7 @@ class FakeModel:
             script=self.script,
             lock=self._lock,
         )
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self._server = _bind_unused_port(handler)
         self._thread = threading.Thread(target=self._server.serve_forever, name="fake-model", daemon=True)
 
     @property
@@ -208,6 +213,18 @@ class FakeModel:
         self._server.shutdown()
         self._server.server_close()
         self._thread.join(timeout=5)
+
+
+def _bind_unused_port(handler: type[BaseHTTPRequestHandler]) -> ThreadingHTTPServer:
+    """绑一个进程内没用过的随机端口（最多试 50 次）。"""
+    for _ in range(50):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        port = int(server.server_address[1])
+        if port not in _USED_PORTS:
+            _USED_PORTS.add(port)
+            return server
+        server.server_close()
+    raise RuntimeError("拿不到未使用过的端口：上一个用例的假模型端口还没释放")
 
 
 def unused_port() -> int:

@@ -28,12 +28,18 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from wenmo.agent.authorization import RunAuthorization, build_authorization
+from wenmo.agent.authorization import CONTENT_WRITE_INTENTS, RunAuthorization, build_authorization
 from wenmo.agent.context import DEFAULT_BUDGET_TOKENS, estimate_references_tokens
 from wenmo.agent.intent import parse_intent
 from wenmo.agent.tools.registry import ToolRegistry, assemble_registry
 from wenmo.core.enums import TERMINAL_RUN_STATUSES, RunStatus
-from wenmo.core.errors import not_found, reference_too_long, request_key_conflict, session_busy
+from wenmo.core.errors import (
+    not_found,
+    reference_too_long,
+    request_key_conflict,
+    session_busy,
+    write_target_required,
+)
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession
 from wenmo.storage.models.writing import Chapter, Project
 
@@ -159,6 +165,9 @@ def start_run(
         raise session_busy(active_run_id=active.id)
 
     intent = parse_intent(user_text)
+    # 写正文/改正文必须有显式写入目标：没有就明确拒绝，而不是静默写成"正在浏览的那一章"
+    if intent.intent in CONTENT_WRITE_INTENTS and frozen_chapter_id is None:
+        raise write_target_required()
     authorization = build_authorization(intent, registry.all())
 
     run = AgentRun(
@@ -272,9 +281,11 @@ def _freeze_target(
 ) -> tuple[uuid.UUID | None, int | None]:
     """冻结写入目标与它当时的修订号。
 
-    优先级：请求显式指定 > 会话固定的写入目标 > 会话正在看的章。
+    优先级：请求显式指定 > 会话固定的写入目标。
+    **不回退到"会话正在看的章"**：浏览另一章不该改变本次要写哪一章
+    （这正是 NEXT-WORK §1 修掉的漂移；写类请求缺目标时由 `start_run` 直接 422）。
     """
-    chapter_id = explicit_chapter_id or agent_session.write_target_chapter_id or agent_session.chapter_id
+    chapter_id = explicit_chapter_id or agent_session.write_target_chapter_id
     if chapter_id is None:
         return None, None
     chapter = session.scalars(select(Chapter).where(Chapter.id == chapter_id)).first()

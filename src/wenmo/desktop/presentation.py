@@ -59,6 +59,7 @@ FAILURE_TEXT = {
     "MODEL_RESPONSE_INVALID": "模型响应格式异常",
     "MODEL_NOT_CONFIGURED": "尚未配置默认模型（打开设置填凭据）",
     "SESSION_BUSY": "这个会话还有未结束的任务",
+    "WRITE_TARGET_REQUIRED": "还没有设置写入目标：先在目录里选一章，再点「从当前章节更新」",
     "REQUEST_KEY_CONFLICT": "同一请求标识被用于了不同内容",
     "REFERENCE_TOO_LONG": "引用太长，请缩小选区",
     "LOCAL_ONLY_POLICY": "作品设置为「仅本地模型」，外部调用被拦下",
@@ -189,6 +190,57 @@ def word_delta_text(before: int, after: int) -> str:
     return f"{before} → {after} 字（{sign}{delta}）"
 
 
+def target_label(chapter_title: str | None) -> str:
+    """写入目标的**完整**说明（tooltip / 状态栏用）。"""
+    if chapter_title:
+        return f"写入目标：{chapter_title}"
+    return "写入目标：未设置（先在目录里选一章，再点「从当前章节更新」）"
+
+
+def target_badge(chapter_title: str | None) -> str:
+    """Agent 面板顶部的**短**标签：长文案会把窄窗口顶开（实测最小宽度被推到 1313px）。"""
+    if chapter_title:
+        return f"写入目标：{chapter_title}"
+    return "写入目标：未设置"
+
+
+def build_run_request(
+    *,
+    session: dict[str, Any] | None,
+    text: str,
+    references: list[dict[str, Any]] | None = None,
+    request_key: str,
+    model_name: str | None = None,
+    credential_id: str | None = None,
+) -> dict[str, Any]:
+    """组装 `POST /api/agent/runs` 的参数。
+
+    **关键规则（NEXT-WORK §1）**：写入目标只取会话绑定的
+    `write_target_chapter_id`，**绝不**取作者此刻正在浏览的那一章。
+    浏览第四章、改第三章时，候选必须落在第三章。
+
+    会话还没设目标时不硬塞一个：把 `target_chapter_id` 留空交给服务端判定，
+    写类请求会拿到 `422 WRITE_TARGET_REQUIRED`，界面据此提示"先选章节"。
+    """
+    target_chapter_id = None
+    if session:
+        target_chapter_id = session.get("write_target_chapter_id")
+    payload: dict[str, Any] = {
+        "session_id": str(session["id"]) if session else "",
+        "message": text,
+        "request_key": request_key,
+        "references": list(references or []),
+    }
+    if target_chapter_id:
+        payload["target_chapter_id"] = str(target_chapter_id)
+    if model_name:
+        payload["model_name"] = model_name
+    if credential_id:
+        payload["credential_id"] = credential_id
+    payload["needs_target"] = not bool(target_chapter_id)  # 仅供界面提示，不会发给服务端
+    return payload
+
+
 def layout_mode(width: int) -> str:
     """窄窗口策略：目录折叠 / 面板叠放 / 正常三栏。"""
     if width < 1080:
@@ -232,6 +284,7 @@ __all__ = [
     "STATE_LABELS",
     "STATE_PREPARING",
     "STATE_RUNNING",
+    "build_run_request",
     "candidate_actions",
     "candidate_state",
     "candidate_status_text",
@@ -245,6 +298,8 @@ __all__ = [
     "run_status_text",
     "save_label",
     "state_label",
+    "target_badge",
+    "target_label",
     "tool_state",
     "word_delta_text",
 ]

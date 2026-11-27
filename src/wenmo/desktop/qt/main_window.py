@@ -105,6 +105,7 @@ class MainWindow(QMainWindow):
         self._session: dict[str, Any] | None = None
         self._selected_model: tuple[str | None, str | None] = (None, None)
         self._pending_candidates: dict[str, Any] = {}
+        self._run_target_label: str | None = None
 
         self._build_panels()
         self._build_toolbar()
@@ -625,6 +626,9 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "改稿候选", "这一章还没有候选。让 Agent 提议一次改写即可生成。")
                 return
             self._pending_candidates = {str(item["id"]): item for item in candidates}
+            label = candidates[0].get("chapter_title")
+            if label:
+                self._run_target_label = str(label)
             latest = candidates[0]
             self._show_candidate_dialog(latest)
 
@@ -771,8 +775,9 @@ class MainWindow(QMainWindow):
                 lambda: self._client.chapter(str(target_id)),
                 on_ok=lambda chapter: self.agent_panel.set_target(chapter.get("title")),
             )
-        elif self._chapter:
-            self.agent_panel.set_target(self._chapter.get("title"))
+        else:
+            # 没有目标就如实显示"未设置"：不能让"正在浏览的章"冒充写入目标
+            self.agent_panel.set_target(None)
 
     def _resume_from_here(self) -> None:
         """把当前会话整理成交接快照，然后开一个新会话带着它继续。"""
@@ -865,10 +870,20 @@ class MainWindow(QMainWindow):
         if not self._session:
             QMessageBox.information(self, "还没准备会话", "先打开一个作品，会话会自动建好。")
             return
-        session_id = str(self._session["id"])
         credential_id, model_name = self._selected_model
-        request_key = new_request_key()
-        target_chapter_id = str(self._chapter["id"]) if self._chapter else None
+        # 目标只取会话绑定值：作者此刻在浏览哪一章不影响这次要写哪一章
+        plan = presentation.build_run_request(
+            session=self._session,
+            text=text,
+            references=list(references or []),
+            request_key=new_request_key(),
+            model_name=model_name,
+            credential_id=credential_id,
+        )
+        needs_target = bool(plan.pop("needs_target", False))
+        if needs_target:
+            self.agent_panel.set_target(None)  # 顶部提示"未设置"
+            self.statusBar().showMessage("注意：还没有设置写入目标，写正文的请求会先被拦下", 6000)
 
         def _ok(body: dict[str, Any]) -> None:
             self._active_run_id = str(body["run_id"])
@@ -878,18 +893,30 @@ class MainWindow(QMainWindow):
             self._start_stream(self._active_run_id)
 
         self._call(
-            lambda: self._client.create_run(
-                session_id=session_id,
-                message=text,
-                request_key=request_key,
-                target_chapter_id=target_chapter_id,
-                references=list(references or []),
-                model_name=model_name,
-                credential_id=credential_id,
-            ),
+            lambda: self._client.create_run(**plan),
             on_ok=_ok,
-            on_error=lambda error: self.agent_panel.show_error(presentation.failure_text(error.code)),
+            on_error=self._on_send_error,
         )
+
+    def _on_send_error(self, error: Any) -> None:
+        """发送失败的处理：缺写入目标时把目录面板拉出来，别让作者猜。"""
+        if getattr(error, "code", "") == "WRITE_TARGET_REQUIRED":
+            self.agent_panel.show_error(presentation.failure_text("WRITE_TARGET_REQUIRED"))
+            self._show_dock(DOCK_CATALOG)
+            self.statusBar().showMessage("先在目录里选定要写的章节，再点「从当前章节更新」", 8000)
+            return
+        self.agent_panel.show_error(presentation.failure_text(getattr(error, "code", None)))
+
+    def _chapter_label(self, chapter_id: Any) -> str:
+        """把 chapter_id 换成章名（缓存里没有就返回短 id，绝不显示裸 UUID 全文）。"""
+        if not chapter_id:
+            return "未指定章节"
+        if self._chapter and str(self._chapter.get("id")) == str(chapter_id):
+            return str(self._chapter.get("title") or chapter_id)
+        for candidate in self._pending_candidates.values():
+            if str(candidate.get("chapter_id")) == str(chapter_id):
+                return str(candidate.get("chapter_title") or chapter_id)
+        return f"章节 {str(chapter_id)[:8]}"
 
     def _start_stream(self, run_id: str) -> None:
         self._stop_stream()
@@ -914,7 +941,8 @@ class MainWindow(QMainWindow):
             if display.get("candidate_id"):
                 self._pending_candidates[str(display["candidate_id"])] = {"id": display["candidate_id"]}
         if payload.get("type") == "run.finished":
-            self.status_run.setText(presentation.run_status_text(str(payload.get("status") or "")))
+            target = self._run_target_label or "未指定目标"
+            self.status_run.setText(f"{target} · {presentation.run_status_text(str(payload.get('status') or ''))}")
             self._stop_stream()
             if self._chapter:
                 self._open_chapter(str(self._chapter["id"]))
