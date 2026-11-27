@@ -302,8 +302,42 @@ def main() -> int:
     _ = QDockWidget
     _ = DOCK_AGENT
     _ = DOCK_EDITOR
+
+    missing = [name for name in EXPECTED if not (OUT / name).is_file() or (OUT / name).stat().st_size == 0]
+    if missing:
+        print(f"截图缺失或为空：{'、'.join(missing)}", flush=True)
+        return 1
     return 0
 
 
+EXPECTED = ("01-wide-1440.png", "02-narrow-900.png", "03-bottom-panels.png", "04-floating-reader.png")
+
+
+def hard_exit(code: int) -> None:
+    """结束进程，跳过解释器与 Qt 的析构。
+
+    为什么必须这样：截图落盘后，offscreen Qt 在退出阶段会偶发崩溃
+    （实测 `0xC0000409` STATUS_STACK_BUFFER_OVERRUN，约 1/3 概率），
+    把"其实成功了"的截图跑成验收失败。而 `os._exit` 走 `ExitProcess`，
+    会对每个已加载 DLL 跑 `DllMain(PROCESS_DETACH)`——Qt 的析构又会卡住不退。
+    所以 Windows 上直接 `TerminateProcess`（实测 4/4 稳定退出码 0），其它平台用 `os._exit`。
+    真正的失败（缺图 / 断言不成立）在这之前就已经以非零码返回。
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if sys.platform.startswith("win"):
+        import ctypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        # 必须显式声明：默认 `c_int` 会把 `GetCurrentProcess()` 的伪句柄 -1
+        # 截成 0xFFFFFFFF，TerminateProcess 于是失败，随后还是走回 ExitProcess 卡死。
+        k32.GetCurrentProcess.argtypes = []
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        k32.TerminateProcess.restype = ctypes.c_int
+        k32.TerminateProcess(k32.GetCurrentProcess(), code)
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    hard_exit(main())
