@@ -557,10 +557,7 @@ def main() -> int:
 
             with SessionLocal() as session:
                 first_chunk = session.scalars(
-                    sa_select(Chunk)
-                    .where(Chunk.document_id == uuid.UUID(document_id))
-                    .order_by(Chunk.index)
-                    .limit(1)
+                    sa_select(Chunk).where(Chunk.document_id == uuid.UUID(document_id)).order_by(Chunk.index).limit(1)
                 ).first()
                 chunk_snapshot = (
                     {
@@ -588,7 +585,9 @@ def main() -> int:
             record(
                 "documents.read",
                 "GET",
-                client.get(f"/api/projects/{project_id}/documents/{document_id}/read", params={"start": 0, "size": 300}),
+                client.get(
+                    f"/api/projects/{project_id}/documents/{document_id}/read", params={"start": 0, "size": 300}
+                ),
                 path_template="/api/projects/{projectId}/documents/{documentId}/read",
                 note="start/end 是高亮区间，窗口向两侧补上下文",
             )

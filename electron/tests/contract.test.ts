@@ -336,12 +336,14 @@ test('阅读窗口契约：start/end 是高亮区间，窗口向两侧补上下�
 
 test('检索契约：mode 必须如实告知（lexical_only / model_mismatch 不算命中）', () => {
   const search = fixture.calls.find((call) => call.action === 'search.references');
-  assert.ok(search?.note?.includes('lexical_only'), '契约记录应写明降级模式');
+  assert.ok(search, '夹具里应有检索记录');
+  assert.ok(search.note?.includes('lexical_only'), '契约记录应写明降级模式');
   assert.ok(search.fields.includes('mode') && search.fields.includes('degraded_reason'));
 });
 
 test('引用契约：核对结果按 reason 区分来源撤回/摘录变化/文档缺失', () => {
   const verify = fixture.calls.find((call) => call.action === 'citations.verify');
-  assert.ok(verify?.note?.includes('source_withdrawn'), '契约记录应列出 reason 取值');
+  assert.ok(verify, '夹具里应有引用核对记录');
+  assert.ok(verify.note?.includes('source_withdrawn'), '契约记录应列出 reason 取值');
   assert.ok(verify.fields.includes('ok') && verify.fields.includes('reason'));
 });
