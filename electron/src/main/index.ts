@@ -798,6 +798,37 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     'window.__wenmoSmoke.dockSummary().startsWith("column[")',
   );
 
+  // ---- 工作包 3 的前置：把抽屉面板停靠到工作区（验收用例里的"资料停靠到底部"）
+  await run('window.__wenmoSmoke.click("open-panel-menu")');
+  await expect('面板菜单打开（停靠/关掉抽屉面板）', 'Boolean(document.querySelector("[data-testid=panel-open-menu]"))');
+  await run('window.__wenmoSmoke.click("panel-open-references")');
+  await expect(
+    '资料面板停靠进工作区',
+    'window.__wenmoSmoke.layout().visible.references === true && Boolean(document.querySelector("[data-testid=references-drawer]"))',
+    15000,
+  );
+  await expect(
+    '资料面板自取数据（库用量已显示）',
+    '(document.querySelector("[data-testid=library-usage]")?.textContent ?? "").includes("篇")',
+    15000,
+  );
+  await run('window.__wenmoSmoke.dockMove("references", "bottom")');
+  log(`    资料停靠后布局：${String(await run('window.__wenmoSmoke.dockSummary()'))}`);
+  await expect(
+    '把资料停靠到工作区底部（纵向分割）',
+    '(() => { const s = window.__wenmoSmoke.dockSummary(); return s.includes("column[") && s.includes("references"); })()',
+  );
+  await expect(
+    '停靠后资料面板仍能浏览（文档列表在）',
+    'document.querySelectorAll("[data-testid^=document-]").length >= 2 || Boolean(document.querySelector("[data-testid=references-drawer]"))',
+  );
+  await run('window.__wenmoSmoke.click("open-panel-menu")');
+  await run('window.__wenmoSmoke.click("panel-open-references")');
+  await expect(
+    '关掉停靠的资料面板（回到隐藏）',
+    'window.__wenmoSmoke.layout().visible.references === false && !document.querySelector("[data-testid=references-drawer]")',
+  );
+
   await run('window.__wenmoSmoke.resetLayout()');
   await expect(
     '恢复默认布局',

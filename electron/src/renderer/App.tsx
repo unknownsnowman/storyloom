@@ -35,6 +35,8 @@ import {
   toggleCatalogCollapsed,
   togglePanelHidden,
   unstackToLeft,
+  PANEL_IDS,
+  PANEL_TITLES,
   type DockLayout,
   type PanelId,
 } from '../shared/dock-model.ts';
@@ -51,7 +53,10 @@ import {
   subscribeRunEvents,
 } from './api/client.ts';
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
+import { AssetsTab } from './components/AssetsTab.tsx';
 import { DockView } from './components/DockView.tsx';
+import { JobsTab } from './components/JobsTab.tsx';
+import { StorylinesTab } from './components/StorylinesTab.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
 import { PromptDialog } from './components/PromptDialog.tsx';
 import { ReferencesDrawer } from './components/ReferencesDrawer.tsx';
@@ -96,6 +101,7 @@ export function App(): React.JSX.Element {
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
   const [candidateOpen, setCandidateOpen] = useState<CandidateOpen>(null);
   const [drawer, setDrawer] = useState(false);
+  const [panelMenu, setPanelMenu] = useState(false);
   const [prompt, setPrompt] = useState<
     | null
     | {
@@ -1092,11 +1098,13 @@ export function App(): React.JSX.Element {
       }),
       layout: () => ({
         // 兼容旧断言：三栏可见性 / 折叠 / 首级宽度都还能读，同时给出树结构
-        visible: {
-          catalog: !layoutRef.current.hidden.includes('catalog') && !layoutRef.current.floated.includes('catalog'),
-          agent: !layoutRef.current.hidden.includes('agent') && !layoutRef.current.floated.includes('agent'),
-          editor: !layoutRef.current.hidden.includes('editor') && !layoutRef.current.floated.includes('editor'),
-        },
+        // 每块面板的"在不在工作区里"（含抽屉面板：停靠/关掉都看它）
+        visible: Object.fromEntries(
+          PANEL_IDS.map((panel) => [
+            panel,
+            !layoutRef.current.hidden.includes(panel) && !layoutRef.current.floated.includes(panel),
+          ]),
+        ) as Record<PanelId, boolean>,
         catalogCollapsed: layoutRef.current.catalogCollapsed,
         catalogWidth: splitSizeOf(layoutRef.current, 'catalog'),
         agentWidth: splitSizeOf(layoutRef.current, 'agent'),
@@ -1403,6 +1411,36 @@ export function App(): React.JSX.Element {
         >
           新建作品
         </button>
+        <span className="panel-open">
+          <button
+            type="button"
+            onClick={() => setPanelMenu((open) => !open)}
+            data-testid="open-panel-menu"
+            title="把资料 / 资产 / 故事线 / 任务 停靠到工作区"
+          >
+            面板
+          </button>
+          {panelMenu ? (
+            <div className="panel-menu" data-testid="panel-open-menu" role="menu">
+              {(['references', 'assets', 'storylines', 'jobs'] as PanelId[]).map((panel) => {
+                const open = layout.hidden.includes(panel) === false;
+                return (
+                  <button
+                    key={panel}
+                    type="button"
+                    onClick={() => {
+                      updateLayout(togglePanelHidden(layoutRef.current, panel));
+                      setPanelMenu(false);
+                    }}
+                    data-testid={`panel-open-${panel}`}
+                  >
+                    {open ? '关掉' : '停靠'}「{PANEL_TITLES[panel]}」
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </span>
         <span className="panel-toggles">
           <button
             type="button"
@@ -1469,7 +1507,62 @@ export function App(): React.JSX.Element {
         <DockView
           layout={layout}
           onChange={updateLayout}
-          renderPanel={(panel) => (panel === 'catalog' ? catalogPane : panel === 'agent' ? agentPane : editorPane)}
+          renderPanel={(panel) => {
+            if (panel === 'catalog') return catalogPane;
+            if (panel === 'agent') return agentPane;
+            if (panel === 'editor') return editorPane;
+            if (panel === 'assets') {
+              return (
+                <AssetsTab
+                  projectId={state.projectId}
+                  projectTitle={state.tree?.project.title ?? ''}
+                  onStatus={(text) => dispatch({ type: 'status', status: text })}
+                  onJumpToEvidence={(chapterId, start, end) => {
+                    void openChapter(chapterId).then(() => editorRef.current?.selectPlainTextRange(start, end));
+                  }}
+                />
+              );
+            }
+            if (panel === 'storylines') {
+              return (
+                <StorylinesTab
+                  projectId={state.projectId}
+                  currentSessionId={session?.id ?? null}
+                  onStatus={(text) => dispatch({ type: 'status', status: text })}
+                />
+              );
+            }
+            if (panel === 'jobs') {
+              return (
+                <JobsTab
+                  projectId={state.projectId}
+                  onStatus={(text) => dispatch({ type: 'status', status: text })}
+                />
+              );
+            }
+            // references：停靠形态与抽屉同一套内容，只是不画遮罩与关闭按钮
+            return (
+              <ReferencesDrawer
+                embedded
+                projectId={state.projectId}
+                projectTitle={state.tree?.project.title ?? ''}
+                currentChapterId={state.chapter?.id ?? null}
+                currentSessionId={session?.id ?? null}
+                onClose={() => undefined}
+                onStatus={(text) => dispatch({ type: 'status', status: text })}
+                onCitationsChanged={() => setCitationsReload((value) => value + 1)}
+                getChapterSelection={() =>
+                  editorRef.current?.getSelectionUtf16(latest.current.state.draft?.text ?? '') ?? null
+                }
+                onJumpToChapter={(chapterId, start, end) => {
+                  void (async () => {
+                    if (chapterId !== latest.current.state.chapter?.id) await openChapter(chapterId);
+                    editorRef.current?.selectPlainTextRange(start, end);
+                  })();
+                }}
+              />
+            );
+          }}
           collapsedPanels={layout.catalogCollapsed ? ['catalog'] : []}
           onExpand={() => updateLayout(toggleCatalogCollapsed(layout))}
           onReset={() => void resetToDefault()}

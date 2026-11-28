@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import {
   AGENT_DEFAULT,
   CATALOG_DEFAULT,
+  DRAWER_PANELS,
   EDITOR_MIN,
   LAYOUT_VERSION,
   PANEL_IDS,
@@ -49,12 +50,13 @@ test('默认布局：目录 | 对话 | 正文，尺寸来自默认值', () => {
   assert.deepEqual(collectPanels(layout.root), ['catalog', 'agent', 'editor']);
   if (layout.root.kind !== 'split') throw new Error('默认根应该是分割');
   assert.deepEqual(layout.root.sizes, [CATALOG_DEFAULT, AGENT_DEFAULT]);
-  assert.deepEqual(layout.hidden, []);
+  // 抽屉面板默认不占工作区：记成隐藏，点开就停靠
+  assert.deepEqual([...layout.hidden].sort(), [...DRAWER_PANELS].sort());
   assert.deepEqual(layout.floated, []);
 });
 
 test('面板 ID 稳定：ID 是布局、浮窗与菜单的唯一依据', () => {
-  assert.deepEqual([...PANEL_IDS], ['catalog', 'agent', 'editor']);
+  assert.deepEqual([...PANEL_IDS], ['catalog', 'agent', 'editor', 'references', 'assets', 'storylines', 'jobs']);
   const layout = fresh();
   const catalog = findPanel(layout.root, 'catalog');
   assert.ok(catalog);
@@ -170,11 +172,11 @@ test('标签重排与激活', () => {
 test('隐藏与重新打开：回到默认位置（目录最左、对话紧随正文）', () => {
   const layout = fresh();
   const hiddenCatalog = togglePanelHidden(layout, 'catalog');
-  assert.deepEqual(hiddenCatalog.hidden, ['catalog']);
+  assert.ok(hiddenCatalog.hidden.includes('catalog'));
   assert.equal(describeLayout(hiddenCatalog), 'row[agent|editor]');
 
   const restored = togglePanelHidden(hiddenCatalog, 'catalog');
-  assert.deepEqual(restored.hidden, []);
+  assert.ok(!restored.hidden.includes('catalog'));
   assert.equal(describeLayout(restored), 'row[catalog|agent|editor]');
 
   const hiddenAgent = togglePanelHidden(layout, 'agent');
@@ -194,7 +196,7 @@ test('全部关掉也不崩：至少留下正文', () => {
   next = togglePanelHidden(next, 'editor');
   assert.ok(collectPanels(next.root).length >= 1);
   assert.equal(describeLayout(next), 'editor');
-  assert.deepEqual(next.hidden.sort(), ['agent', 'catalog', 'editor']);
+  for (const panel of ['agent', 'catalog', 'editor'] as const) assert.ok(next.hidden.includes(panel));
 });
 
 test('浮出与收回：浮出的面板离开布局树，收回来按默认位置插入', () => {
@@ -240,7 +242,8 @@ test('旧三栏配置能迁移：宽度、可见性、折叠都复用', () => {
   });
   assert.equal(legacy.version, LAYOUT_VERSION);
   assert.deepEqual(collectPanels(legacy.root), ['catalog', 'editor']);
-  assert.deepEqual(legacy.hidden, ['agent']);
+  // 旧文件只知道自己那三栏：抽屉面板的隐藏状态由默认值补齐，不在这里凭空造
+  assert.ok(legacy.hidden.includes('agent'));
   assert.equal(legacy.catalogCollapsed, true);
   if (legacy.root.kind !== 'split') throw new Error('迁移后应是分割');
   assert.deepEqual(legacy.root.sizes, [260]);

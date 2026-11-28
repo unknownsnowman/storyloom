@@ -95,6 +95,8 @@ export interface ReferencesDrawerProps {
   onCitationsChanged?: () => void;
   /** 正文当前选区（UTF-16）：登记引用时作为正文锚点，行内标记就画在这里 */
   getChapterSelection?: () => { start: number; end: number } | null;
+  /** 停靠到工作区里时的形态：不画遮罩层，去掉"关闭"（由停靠面板自己的菜单负责） */
+  embedded?: boolean;
 }
 
 export function ReferencesDrawer({
@@ -107,6 +109,7 @@ export function ReferencesDrawer({
   onStatus,
   onCitationsChanged,
   getChapterSelection,
+  embedded = false,
 }: ReferencesDrawerProps): React.JSX.Element {
   const [panel, setPanel] = useState<'references' | 'assets' | 'storylines' | 'jobs'>('references');
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
@@ -286,7 +289,7 @@ export function ReferencesDrawer({
   };
 
   return (
-    <section className="drawer" data-testid="references-drawer">
+    <section className={embedded ? 'drawer drawer-embedded' : 'drawer'} data-testid="references-drawer">
       <header className="drawer-head">
         <strong>资料库</strong>
         {library ? (
@@ -343,9 +346,11 @@ export function ReferencesDrawer({
             </button>
           </>
         ) : null}
-        <button type="button" onClick={onClose} data-testid="close-references">
-          关闭
-        </button>
+        {embedded ? null : (
+          <button type="button" onClick={onClose} data-testid="close-references">
+            关闭
+          </button>
+        )}
       </header>
 
       {panel === 'assets' ? (

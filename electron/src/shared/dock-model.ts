@@ -15,19 +15,45 @@
  *    最后都会得到"至少正文在"的树——布局坏不该挡住写作
  */
 
-export const PANEL_IDS = ['catalog', 'agent', 'editor'] as const;
+export const PANEL_IDS = [
+  'catalog',
+  'agent',
+  'editor',
+  // 抽屉里的面板（自取数据）：也能停靠到工作区
+  'references',
+  'assets',
+  'storylines',
+  'jobs',
+] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 export const PANEL_TITLES: Record<PanelId, string> = {
   catalog: '目录',
   agent: '对话',
   editor: '正文',
+  references: '资料',
+  assets: '资产审核',
+  storylines: '故事线',
+  jobs: '任务',
 };
+
+/** 首批"工作区面板"（默认布局里出现的那三个）。 */
+export const WORKSPACE_PANELS: PanelId[] = ['catalog', 'agent', 'editor'];
+/** 抽屉面板：默认不占工作区，按需停靠。 */
+export const DRAWER_PANELS: PanelId[] = ['references', 'assets', 'storylines', 'jobs'];
 
 export const LAYOUT_VERSION = 2;
 
 /** 最小尺寸：任何分割都不能把面板压得看不见（正文另有一套更严格的下限）。 */
-export const MIN_SIZES: Record<PanelId, number> = { catalog: 160, agent: 260, editor: 320 };
+export const MIN_SIZES: Record<PanelId, number> = {
+  catalog: 160,
+  agent: 260,
+  editor: 320,
+  references: 260,
+  assets: 280,
+  storylines: 300,
+  jobs: 260,
+};
 /** 正文栏至少留出的宽度（拖拽上限用它）。 */
 export const EDITOR_MIN = 320;
 
@@ -103,7 +129,7 @@ export function defaultDockLayout(): DockLayout {
       [tabs(['catalog']), tabs(['agent']), tabs(['editor'])],
       [CATALOG_DEFAULT, AGENT_DEFAULT],
     ),
-    hidden: [],
+    hidden: [...DRAWER_PANELS],
     floated: [],
     catalogCollapsed: false,
     autoCollapsed: false,
@@ -195,6 +221,10 @@ const PANEL_DEFAULT_SIZE: Record<PanelId, number> = {
   catalog: CATALOG_DEFAULT,
   agent: AGENT_DEFAULT,
   editor: 420,
+  references: 360,
+  assets: 380,
+  storylines: 380,
+  jobs: 320,
 };
 
 function insertBeside(root: DockNode, panel: PanelId, target: DropTarget): DockNode | null {
@@ -540,9 +570,15 @@ export function normalizeDockLayout(raw: unknown): DockLayout {
       const panels = collectPanels(root);
       const hidden = Array.isArray(data['hidden']) ? [...new Set(data['hidden'].filter(isPanelId))] : [];
       const floated = Array.isArray(data['floated'])
-        ? [...new Set(data['floated'].filter(isPanelId))].filter((panel) => panel !== 'editor')
+        ? [...new Set(data['floated'].filter(isPanelId))].filter((panel): panel is PanelId => panel !== 'editor')
         : [];
       const visibleHidden = hidden.filter((panel) => !panels.includes(panel));
+      // 抽屉面板默认就是隐藏的：把它补回去（否则"关掉"以后记不住）
+      for (const panel of DRAWER_PANELS) {
+        if (!panels.includes(panel) && !floated.includes(panel) && !visibleHidden.includes(panel)) {
+          visibleHidden.push(panel);
+        }
+      }
       return {
         version: LAYOUT_VERSION,
         root,
