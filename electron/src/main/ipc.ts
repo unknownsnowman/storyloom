@@ -2,22 +2,23 @@
  * IPC：**一条通道 + 一张动作表**，没有"任意路径代理"。
  *
  * 三条边界，任何一条不满足都直接拒绝（不静默降级）：
- * 1. 只接受来自本窗口主框架（`senderFrame === win.webContents.mainFrame`）的调用
+ * 1. 只接受本应用自己创建的窗口主框架（`trustedSender`；浮窗也走同一条通道，iframe 一律拒绝）
  * 2. 动作必须在 `shared/actions.ts` 的白名单里，参数按动作校验
  * 3. 返回值永远是 `{ok, status, data}`；异常永远是 `{code, message, context}`
  *
  * 以后加能力（Agent 运行、资料、故事线）只往动作表里加，不加通道。
  */
 
-import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { resolveAction, type ActionRequest } from '../shared/actions.ts';
+import { isUuid, resolveAction, type ActionRequest } from '../shared/actions.ts';
 import { describeApi } from '../shared/api-service.ts';
 import { BridgeError } from '../shared/errors.ts';
 import { apiBaseUrl, callApi } from './api.ts';
 import type { ApiService, ApiStatus } from './api-service.ts';
+import type { ReaderWindows } from './reader-window.ts';
 import { loadLayout, resetLayout, saveLayout } from './layout-store.ts';
 import { assertRunId, startStream, stopStream } from './stream.ts';
 
@@ -28,6 +29,7 @@ export const LAYOUT_GET = 'wenmo:layout-get';
 export const LAYOUT_SAVE = 'wenmo:layout-save';
 export const LAYOUT_RESET = 'wenmo:layout-reset';
 export const UPLOAD_DOCUMENT = 'wenmo:upload-document';
+export const READER_OPEN = 'wenmo:reader-open';
 export const API_STATUS = 'wenmo:api-status';
 export const API_LOG = 'wenmo:api-log';
 export const API_RESTART = 'wenmo:api-restart';
@@ -42,6 +44,19 @@ export interface CallEnvelope {
 
 export type CallFailure = { ok: false; status: number; data: { code: string; message: string; context: Record<string, unknown> } };
 
+/**
+ * 只接受**本应用自己创建的窗口主框架**发来的调用。
+ *
+ * 为什么不是"只认主窗口"：资料浮窗（E1）是独立 BrowserWindow，它同样只通过 preload 的
+ * 动作通道拿数据；把范围写成"所有本应用窗口的主框架"既够严（iframe/子框架一律拒绝），
+ * 又不必为每个窗口各开一套通道。
+ */
+function trustedSender(event: IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame;
+  if (!frame) return false;
+  return BrowserWindow.getAllWindows().some((win) => !win.isDestroyed() && win.webContents.mainFrame === frame);
+}
+
 function failure(code: string, message: string, context: Record<string, unknown> = {}): CallFailure {
   return { ok: false, status: 0, data: { code, message, context } };
 }
@@ -50,9 +65,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle(CHANNEL, async (event: IpcMainInvokeEvent, raw: unknown): Promise<CallEnvelope> => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
-    if (event.senderFrame !== window.webContents.mainFrame) {
-      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
-    }
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
 
     let action: ActionRequest;
     try {
@@ -80,9 +93,7 @@ export function registerStreamIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle(STREAM_START, async (event: IpcMainInvokeEvent, rawRunId: unknown, rawAfter: unknown) => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
-    if (event.senderFrame !== window.webContents.mainFrame) {
-      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
-    }
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
     try {
       const runId = assertRunId(rawRunId);
       const after = typeof rawAfter === 'number' && Number.isInteger(rawAfter) && rawAfter >= 0 ? rawAfter : 0;
@@ -97,9 +108,7 @@ export function registerStreamIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle(STREAM_STOP, async (event: IpcMainInvokeEvent, rawRunId: unknown) => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
-    if (event.senderFrame !== window.webContents.mainFrame) {
-      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
-    }
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
     try {
       const runId = assertRunId(rawRunId);
       return { ok: true, status: 0, data: { stopped: stopStream(runId) } };
@@ -121,9 +130,7 @@ export function registerUploadIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle(UPLOAD_DOCUMENT, async (event: IpcMainInvokeEvent, rawProjectId: unknown) => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
-    if (event.senderFrame !== window.webContents.mainFrame) {
-      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
-    }
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
     const projectId = typeof rawProjectId === 'string' ? rawProjectId : '';
     const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     if (!pattern.test(projectId)) return failure('INVALID_REQUEST', 'projectId 必须是 UUID');
@@ -173,9 +180,7 @@ export function registerLayoutIpc(getWindow: () => BrowserWindow | null): void {
   const guard = (event: IpcMainInvokeEvent): CallFailure | null => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
-    if (event.senderFrame !== window.webContents.mainFrame) {
-      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
-    }
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
     return null;
   };
 
@@ -208,9 +213,7 @@ export function registerApiIpc(getWindow: () => BrowserWindow | null, service: A
   const guard = (event: IpcMainInvokeEvent): CallFailure | null => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
-    if (event.senderFrame !== window.webContents.mainFrame) {
-      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
-    }
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
     return null;
   };
 
@@ -237,11 +240,34 @@ export function registerApiIpc(getWindow: () => BrowserWindow | null, service: A
   });
 }
 
+/** 浮窗通道：开一个资料阅读浮窗（位置由主进程按真实屏幕夹好）。 */
+export function registerReaderIpc(getWindow: () => BrowserWindow | null, readers: ReaderWindows): void {
+  ipcMain.handle(READER_OPEN, async (event: IpcMainInvokeEvent, raw: unknown) => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
+    const payload = (raw ?? {}) as Record<string, unknown>;
+    const projectId = typeof payload['projectId'] === 'string' ? payload['projectId'] : '';
+    const documentId = typeof payload['documentId'] === 'string' ? payload['documentId'] : '';
+    if (!isUuid(projectId) || !isUuid(documentId)) {
+      return failure('INVALID_REQUEST', '浮窗需要合法的作品与文档 id', { projectId, documentId });
+    }
+    const start = typeof payload['start'] === 'number' && payload['start'] >= 0 ? payload['start'] : 0;
+    try {
+      const reader = readers.open({ projectId, documentId, start });
+      return { ok: true, status: 0, data: { created: true, title: reader.getTitle() } };
+    } catch (error) {
+      return failure('READER_FAILED', error instanceof Error ? error.message : String(error));
+    }
+  });
+}
+
 export function unregisterIpc(): void {
   ipcMain.removeHandler(LAYOUT_GET);
   ipcMain.removeHandler(LAYOUT_SAVE);
   ipcMain.removeHandler(LAYOUT_RESET);
   ipcMain.removeHandler(UPLOAD_DOCUMENT);
+  ipcMain.removeHandler(READER_OPEN);
   ipcMain.removeHandler(API_STATUS);
   ipcMain.removeHandler(API_LOG);
   ipcMain.removeHandler(API_RESTART);

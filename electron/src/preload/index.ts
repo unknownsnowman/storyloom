@@ -17,6 +17,7 @@ const LAYOUT_GET = 'wenmo:layout-get';
 const LAYOUT_SAVE = 'wenmo:layout-save';
 const LAYOUT_RESET = 'wenmo:layout-reset';
 const UPLOAD_DOCUMENT = 'wenmo:upload-document';
+const READER_OPEN = 'wenmo:reader-open';
 const API_STATUS = 'wenmo:api-status';
 const API_LOG = 'wenmo:api-log';
 const API_RESTART = 'wenmo:api-restart';
@@ -39,6 +40,11 @@ export interface WenmoBridge {
   layoutSave: (layout: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>;
   layoutReset: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   uploadDocument: (projectId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  openReader: (target: { projectId: string; documentId: string; start: number }) => Promise<{
+    ok: boolean;
+    status: number;
+    data: unknown;
+  }>;
   apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -69,6 +75,8 @@ const bridge: WenmoBridge = {
   layoutReset: () => ipcRenderer.invoke(LAYOUT_RESET) as Promise<{ ok: boolean; status: number; data: unknown }>,
   uploadDocument: (projectId) =>
     ipcRenderer.invoke(UPLOAD_DOCUMENT, projectId) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  openReader: (target) =>
+    ipcRenderer.invoke(READER_OPEN, target) as Promise<{ ok: boolean; status: number; data: unknown }>,
   apiStatus: () => ipcRenderer.invoke(API_STATUS) as Promise<{ ok: boolean; status: number; data: unknown }>,
   apiLog: () => ipcRenderer.invoke(API_LOG) as Promise<{ ok: boolean; status: number; data: unknown }>,
   apiRestart: () => ipcRenderer.invoke(API_RESTART) as Promise<{ ok: boolean; status: number; data: unknown }>,

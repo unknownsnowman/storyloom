@@ -58,8 +58,10 @@ run([
 ]);
 
 run([...shared, 'src/renderer/main.tsx', '--platform=browser', '--format=iife', '--outfile=dist/renderer.js']);
+run([...shared, 'src/renderer/reader.tsx', '--platform=browser', '--format=iife', '--outfile=dist/reader.js']);
 
 copyFileSync(path.join(root, 'src/renderer/index.html'), path.join(dist, 'index.html'));
+copyFileSync(path.join(root, 'src/renderer/reader.html'), path.join(dist, 'reader.html'));
 copyFileSync(path.join(root, 'src/renderer/styles/workspace.css'), path.join(dist, 'workspace.css'));
 
-console.log('[build] dist/main.cjs · dist/preload.cjs · dist/renderer.js · index.html · workspace.css');
+console.log('[build] dist/main.cjs · dist/preload.cjs · dist/renderer.js · dist/reader.js · index.html · reader.html · workspace.css');

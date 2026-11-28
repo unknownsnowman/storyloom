@@ -8,7 +8,7 @@
  * - `userData` 落在仓库内（沙箱环境写 AppData 会被拒绝，也会污染真实用户目录）
  */
 
-import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, screen, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -17,11 +17,13 @@ import {
   registerApiIpc,
   registerIpc,
   registerLayoutIpc,
+  registerReaderIpc,
   registerStreamIpc,
   registerUploadIpc,
   unregisterIpc,
 } from './ipc.ts';
 import { ApiService } from './api-service.ts';
+import { ReaderWindows } from './reader-window.ts';
 import { stopAllStreams } from './stream.ts';
 
 // 主进程产物是 CommonJS（dist/main.cjs）：这里必须用 __dirname，
@@ -36,6 +38,7 @@ if (process.env['WENMO_USER_DATA']) {
 
 let mainWindow: BrowserWindow | null = null;
 let apiService: ApiService | null = null;
+let readers: ReaderWindows | null = null;
 
 /** 把服务状态变化推到渲染层（窗口没起来就先记在服务对象里，界面启动后再查一次）。 */
 function pushApiStatus(): void {
@@ -113,6 +116,23 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     }
   };
   const run = async (expression: string): Promise<unknown> => window.webContents.executeJavaScript(expression);
+
+  const readerWindow = (): BrowserWindow | null =>
+    BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && win.webContents.getURL().includes('reader.html')) ??
+    null;
+  const until = async (predicate: () => boolean, timeoutMs = 10000): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (predicate()) return true;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    return false;
+  };
+  const check = async (name: string, predicate: () => boolean, timeoutMs = 10000): Promise<void> => {
+    const ok = await until(predicate, timeoutMs);
+    log(`${ok ? 'ok' : 'FAIL'} ${name}`);
+    if (!ok) throw new Error(`自检失败：${name}`);
+  };
 
   await expect('作品列表加载', 'document.querySelectorAll("[data-testid=project-select] option").length > 0');
   // 用快照里的章节数判断，而不是 DOM 前缀匹配（`chapter-title` 这类元素会误命中）
@@ -255,6 +275,55 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
   await run('(() => { const hit = document.querySelector("[data-testid^=hit-] .row"); hit?.click(); })()');
   await expect('阅读窗口有高亮', '(window.__wenmoSmoke.referenceState().highlight ?? "").length > 0', 10000);
+
+  // ---- E1：资料浮窗（独立窗口 / 内容真的加载 / 位置夹回可见屏幕 / 关闭后落盘）
+  const readerClick = (await run('window.__wenmoSmoke.click("open-reader-window")')) as boolean;
+  if (!readerClick) {
+    const where = await run('document.querySelector("[data-testid=status-text]")?.textContent ?? ""');
+    log(`FAIL 「在浮窗打开」按钮不在界面上（当前阅读面板是否打开？状态：${String(where)}）`);
+    throw new Error('自检失败：「在浮窗打开」按钮不存在');
+  }
+  await check('资料浮窗已打开（独立窗口）', () => readerWindow() !== null);
+  {
+    // 浮窗里的取数要走一次 IPC → 假后端，给它一点时间（不能立刻判定为空）
+    let text = 0;
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const reader = readerWindow();
+      text = reader
+        ? ((await reader.webContents.executeJavaScript(
+            'document.querySelector("[data-testid=reader-text]")?.textContent?.length ?? 0',
+          )) as number)
+        : 0;
+      if (text > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    log(`${text > 0 ? 'ok' : 'FAIL'} 浮窗里正文真的渲染出来（preload 与动作通道在浮窗同样可用）`);
+    if (text <= 0) {
+      const reader = readerWindow();
+      const body = reader
+        ? ((await reader.webContents.executeJavaScript('document.body.innerText.slice(0, 300)')) as string)
+        : '(没有浮窗)';
+      log(`    浮窗现场：${reader?.webContents.getURL() ?? ''} | ${body.replace(/\n/g, ' / ')}`);
+      throw new Error('自检失败：浮窗没有渲染正文');
+    }
+  }
+  {
+    const reader = readerWindow();
+    const display = screen.getPrimaryDisplay().bounds;
+    const bounds = reader?.getBounds() ?? { x: -99999, y: -99999, width: 0, height: 0 };
+    const visible =
+      Math.min(bounds.x + bounds.width, display.x + display.width) > Math.max(bounds.x, display.x) &&
+      Math.min(bounds.y + bounds.height, display.y + display.height) > Math.max(bounds.y, display.y);
+    log(`${visible ? 'ok' : 'FAIL'} 浮窗位置落在可见屏幕内`);
+    if (!visible) throw new Error('自检失败：浮窗位置不在任何屏幕内（会"存在但看不见"）');
+  }
+  readerWindow()?.close();
+  await check('浮窗关闭后位置已落盘', () => {
+    const file = path.join(app.getPath('userData'), 'reader-bounds.json');
+    return fs.existsSync(file);
+  });
+
   await run('(() => { const cite = document.querySelector("[data-testid^=cite-]"); cite?.click(); })()');
   await expect('引用已登记', 'window.__wenmoSmoke.referenceState().citations >= 1', 10000);
   await run('(() => { const verify = document.querySelector("[data-testid^=verify-]"); verify?.click(); })()');
@@ -265,6 +334,7 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
   await run('(() => { const jump = document.querySelector("[data-testid^=jump-]"); jump?.click(); })()');
   await expect('回到章节并选中区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
+
   await run('window.__wenmoSmoke.closeReferences()');
   await expect('资料库抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
 
@@ -502,6 +572,19 @@ if (!hasLock) {
       onStatus: () => pushApiStatus(),
     });
     registerApiIpc(() => mainWindow, apiService);
+
+    // 资料浮窗：位置落盘 + 显示器变化时夹回可见范围（副屏被拔后窗口不能"存在但看不见"）
+    readers = new ReaderWindows({
+      userData: app.getPath('userData'),
+      distDir: here,
+      preloadPath: path.join(here, 'preload.cjs'),
+      show: !smoke,
+    });
+    registerReaderIpc(() => mainWindow, readers);
+    const reclamp = (): void => readers?.reclampAll();
+    screen.on('display-removed', reclamp);
+    screen.on('display-added', reclamp);
+    screen.on('display-metrics-changed', reclamp);
     const waitMs = Number(process.env['WENMO_API_WAIT_MS'] ?? 30_000);
     const apiStatus = await apiService.ensureReady(Number.isFinite(waitMs) ? waitMs : 30_000);
     if (apiStatus.state !== 'ready') {
@@ -537,6 +620,7 @@ if (!hasLock) {
 
   app.on('will-quit', (event) => {
     stopAllStreams();
+    readers?.closeAll();
     unregisterIpc();
     // 只关自己拉起来的后端；外部实例/手动模式 stop() 内部会直接返回。
     // 先拦一次退出，等进程真的收尾了再退，避免留下孤儿 uvicorn。

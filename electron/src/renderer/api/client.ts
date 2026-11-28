@@ -24,6 +24,11 @@ export interface WenmoBridgeLike {
   streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
   onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
   offRunEvent: (id: number) => void;
+  openReader: (target: { projectId: string; documentId: string; start: number }) => Promise<{
+    ok: boolean;
+    status: number;
+    data: unknown;
+  }>;
   apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -42,6 +47,16 @@ export interface ApiStatusView {
   hint?: string | null;
   logPath?: string | null;
   label?: string;
+}
+
+/** 在独立的资料浮窗里打开这段文档（位置由主进程按真实屏幕夹好）。 */
+export async function openReader(
+  target: { projectId: string; documentId: string; start: number },
+): Promise<{ ok: boolean; code?: string }> {
+  const response = await bridge().openReader(target);
+  if (response.ok) return { ok: true };
+  const body = (response.data ?? {}) as Partial<ApiErrorBody>;
+  return { ok: false, code: typeof body.code === 'string' ? body.code : 'INTERNAL_ERROR' };
 }
 
 /** 查一次本地服务状态（主进程负责"谁启动的"，界面只显示）。 */

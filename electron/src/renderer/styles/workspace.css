@@ -881,3 +881,50 @@ button.danger {
   color: var(--danger);
   font-size: 12px;
 }
+
+/* ---- 资料浮窗（E1）：独立窗口里的一屏阅读，不沿用主窗口的三栏骨架 ---- */
+.reader-body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.7 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+.reader-window {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100vh;
+  padding: 14px 18px;
+  box-sizing: border-box;
+}
+
+.reader-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+
+.reader-text {
+  flex: 1;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: none;
+}
+
+.reader-text mark {
+  background: #ffe9a8;
+  color: inherit;
+  padding: 0 1px;
+}
+
+.reader-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { errorText } from '../../shared/errors.ts';
-import { call, uploadDocument } from '../api/client.ts';
+import { call, openReader, uploadDocument } from '../api/client.ts';
 import { AssetsTab } from './AssetsTab.tsx';
 import { StorylinesTab } from './StorylinesTab.tsx';
 
@@ -143,6 +143,13 @@ export function ReferencesDrawer({
             ? `索引需重建：${result.data.degraded_reason ?? '向量模型不一致'}`
             : '没有命中',
     );
+  };
+
+  /** 浮窗只是另一块画布：真正的坐标与落盘都在主进程，这里只发一个请求。 */
+  const openWindowReader = async (documentId: string, start: number): Promise<void> => {
+    if (!projectId) return;
+    const result = await openReader({ projectId, documentId, start });
+    onStatus(result.ok ? '已在浮窗里打开（可拖到副屏，位置会记住）' : errorText(result.code ?? 'INTERNAL_ERROR'));
   };
 
   const openRead = async (documentId: string, start?: number, end?: number): Promise<void> => {
@@ -446,6 +453,15 @@ export function ReferencesDrawer({
                     onClick={() => void openRead(reading.document_id, reading.next_start ?? 0)}
                   >
                     下一段
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void openWindowReader(reading.document_id, reading.highlight?.[0] ?? reading.window_start)
+                    }
+                    data-testid="open-reader-window"
+                  >
+                    在浮窗打开
                   </button>
                 </div>
               </>
