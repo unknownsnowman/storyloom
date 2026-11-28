@@ -2,3 +2,5 @@ node_modules/
 dist/
 .npm-cache/
 .scratch/
+# electron-builder 产物（安装包 / 免安装目录）
+dist-release/

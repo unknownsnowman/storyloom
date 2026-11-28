@@ -1050,6 +1050,46 @@ def e5_perf(suite: Suite) -> None:
     )
 
 
+def e5_nsis(suite: Suite) -> None:
+    """E5-07 Windows 安装包：构建（没有就现打）→ 装 → 跑自检 → 静默卸载。"""
+    import os
+
+    release = ELECTRON / "dist-release"
+    setups = sorted(release.glob("WenMo-Setup-*.exe")) if release.exists() else []
+    if not setups:
+        build = subprocess.run(
+            [NPM, "run", "dist:win"],
+            cwd=ELECTRON,
+            env={
+                **BASE_ENV,
+                **ELECTRON_NPM_ENV,
+                "ELECTRON_BUILDER_BINARIES_MIRROR": "https://npmmirror.com/mirrors/electron-builder-binaries/",
+            },
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=1800,
+            check=False,
+        )
+        if build.returncode != 0:
+            tail = (build.stdout + build.stderr).strip().splitlines()
+            suite.add("E5-07 Windows 安装包（NSIS）", False, (tail[-1] if tail else "构建失败")[:160])
+            return
+    proc = _node_run(["scripts/verify-installer.mjs"], timeout=900)
+    out = (proc.stdout + proc.stderr).strip()
+    tail = out.splitlines()[-1][:160] if out else "失败"
+    ok = proc.returncode == 0 and "installer ok" in out
+    oks = [line for line in out.splitlines() if line.startswith("ok ")]
+    suite.add(
+        "E5-07 Windows 安装包（装 → 跑 → 卸载）",
+        ok,
+        ("；".join(oks))[:160] if ok else tail,
+    )
+    if os.name != "nt":
+        suite.add("E5-08 安装包仅在 Windows 上验证", True, "非 Windows：跳过")
+
+
 E5_CHECKS = [
     e5_api_unit,
     e5_api_lifecycle,
@@ -1057,6 +1097,7 @@ E5_CHECKS = [
     e5_entry,
     e5_compat,
     e5_perf,
+    e5_nsis,
     e0_tests,
     e0_build,
 ]

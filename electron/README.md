@@ -101,6 +101,8 @@ cd electron && npm run test                                        :: contract.t
   重试 → 快照历史 → 结案预览/结案/重开）；冲突以后端为准（`409 SNAPSHOT_STALE` /
   `409 ARCHIVE_BATCH_NOT_REVIEWABLE`），界面不自己发明状态
 
+- **E5 安装包**：`npm run dist:win` → `dist-release/WenMo-Setup-<version>.exe`（NSIS，可改目录、非单用户、
+  asInvoker、卸载保留用户数据）；`node scripts/verify-installer.mjs` 装→跑→卸自检
 - **E5 性能走查**：`node scripts/measure-perf.mjs` 量启动/开章/长章输入/流式/浮窗内存，写 `docs/PERF-ELECTRON.md`
 - **E5 默认入口**：仓库根 `start-desktop.cmd` 默认拉起 Electron（`--qt` 回退 Qt，`--dry-run` 只打印命令）
 - **E5 便携包**：`node scripts/package-portable.mjs --verify` 组装可双击目录并拉起产物自检
@@ -114,4 +116,4 @@ cd electron && npm run test                                        :: contract.t
   + 来源面板列含/省略原因
 
 下一步：E3 真实模型联调 → E1 剩余（高 DPI 实机走查）→ E4 剩余（资产批量确认/导出）
-→ E5 剩余（NSIS 安装包；自包含 Python 运行时）。
+→ E5 剩余（自包含 Python 运行时；代码签名；真实模型验收）。

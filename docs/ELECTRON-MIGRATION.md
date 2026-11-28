@@ -82,7 +82,12 @@
 
 - [x] 主进程管理本地 API 的启动、健康探测、退出和日志：**先探测再启动**（已有服务就沿用，不撞端口）、**只关自己拉起的进程**（外部实例/手动模式一律不碰）、日志落 `userData/logs/api.log` 并按尾部归因（`DB_NOT_READY` / `PORT_IN_USE` / `PYTHON_ENV_BAD` / `API_START_FAILED`）；界面显示「外部服务 / 本机托管 · 状态」并可「重启服务」。显式 `WENMO_API_BASE` = 只连不管；`WENMO_MANAGED_API=0` = 完全手动。真实验证 `scripts/verify-api-lifecycle.mjs`（启动 → 健康 → 退出释放端口）。未做：把 PostgreSQL 与本地向量模型打进安装包（分发方式仍走 docs/SETUP.md）。
 - [x] **便携包**（`electron/scripts/package-portable.mjs`）：Electron 运行时 + 已 bundle 的前端组装成可双击目录，并真的把产物拉起来跑自检（验证 `__dirname` 路径、preload、CSP 在打包后仍成立）；没有后端时降级为「手动模式 + 明确原因」而不是白屏。
-- [ ] 生成 Windows 安装包（NSIS）。本机离线，`electron-builder` 装不上，未做；在干净机器验证安装、运行、升级、卸载、数据保留与故障恢复。核对依赖许可及安装说明。
+- [x] **生成 Windows 安装包（NSIS）**：`electron-builder` + `electron-builder.config.cjs`
+  （`npm run dist:win` → `dist-release/WenMo-Setup-<version>.exe`；可改安装目录、非单用户、
+  `asInvoker` 不提权、卸载保留用户数据）。**本机实测装→跑→卸**：
+  `electron/scripts/verify-installer.mjs` 静默安装到 `.scratch/install` → 校验 `文墨.exe` + `resources/app.asar` →
+  跑 `--smoke` 通过 → 静默卸载干净。
+  未做/需人工：代码签名（无证书，Windows 会提示未知发布者）、干净机器上的升级与故障恢复走查、依赖许可清单复核。
 - [x] **可量化的部分已量出来**（`electron/scripts/measure-perf.mjs`，结果落在 `docs/PERF-ELECTRON.md`）：
   启动→可交互、打开一章、12 万字长章加载、长章输入延迟（5 次中位数）、流式运行到终态、
   浮窗渲染进程私有内存（并与主窗口对比）。文档里**明确分开**"自动测量"与"必须真机"两类：

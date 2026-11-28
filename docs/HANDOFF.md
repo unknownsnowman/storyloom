@@ -137,6 +137,7 @@ cd /d D:\文墨\wenmo
 | E4 资产批量确认/导出 | 批量确认是客户端串行（后端无批量端点）：先判能否确认并逐条列原因（冲突必须逐条裁决），执行后回报成功数与失败码；导出经主进程系统保存框写 Markdown 清单（按参与状态分组、带证据数） | 单测 7 例；自检 6 项（含导出文件内容核对）；自检总数 109 |
 | E4 资产审核 | 抽屉「资产审核」：五组队列（冲突/待补证据/待审核/待复核/已确认）+ 版本列表 + 证据（回跳章节并选中）+ 确认/拒绝/冲突裁决 | 自检 8 项（确认后 `participates` 为真） |
 | E4 资料库（读路径） | 资料抽屉：列表/上传（主进程文件框 + 原始字节）/状态/重建索引/软删除恢复 + 检索（mode 如实显示）+ 窗口阅读（高亮、前后翻页）+ 引用登记/核对/回到章节 | `--phase e4` 4/4（自检 79 项中的资料 10 项） |
+| E5 Windows 安装包 | `electron-builder`（配置 `electron-builder.config.cjs`）：`npm run dist:win` → `dist-release/WenMo-Setup-<ver>.exe`（可改目录 / 非单用户 / asInvoker / 卸载保留用户数据）；`scripts/verify-installer.mjs` 实测装→跑→卸（校验 asar、`--smoke`、卸载干净） | `--phase e5` 9/9；边界：只含客户端、未签名 |
 | E5 性能走查 | `electron/scripts/measure-perf.mjs`（假后端 + 真界面）：启动→可交互 / 开章 / 12 万字长章 / 长章输入中位数 / 流式到终态 / 浮窗与主窗渲染进程内存，结果自动写 `docs/PERF-ELECTRON.md`，并单列"必须真机"的项（IME / 高 DPI / 热插拔观感 / 真实模型流式） | `--phase e5` 8/8 |
 | E5 默认入口 + 双端兼容 | `start-desktop.cmd` 默认 Electron、`--qt` 回退、`--dry-run` 可无头验证；`tests/integration/test_desktop_compat.py` 用 Qt 客户端真实解析代码与 Electron 动作路径交替读写同一章（修订号 / 正文往返含 emoji / 409 `STALE_REVISION` / UTF-16 码元偏移） | `--phase e5` 7/7 |
 | E5 便携包 | `electron/scripts/package-portable.mjs`：Electron 运行时 + bundle 产物 → 可双击目录（只含客户端），并真的拉起打包产物做自检；无后端时降级为「手动模式 + 原因」 | `--phase e5` 7/7；NSIS 安装包与自包含 Python 运行时未做（本机离线） |

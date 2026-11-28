@@ -314,6 +314,8 @@ smoke ok
 | E5-01 | 主进程管本地 API（启动/健康/退出/日志） | `scripts/verify-api-lifecycle.mjs` 真跑：不设 `WENMO_API_BASE` → Electron 自己拉 uvicorn → `/healthz` 就绪 → 自检退出 → 端口释放（不留孤儿） | 通过 |
 | E5-02 | 不误启动、不误关闭 | `tests/api-service.test.ts`：显式地址 → 只连不管；`WENMO_MANAGED_API=0` → 手动；缺 `.venv`/`.env`/目录 → 明确报缺什么；失败按日志归因（库未起/端口占用/环境坏/其它） | 通过 |
 | E5-03 | 重启不误杀外部实例 | 冒烟（指向假后端 = 外部服务）：状态显示「外部服务 · 就绪」→ 点「重启服务」→ 状态栏「外部实例，未被终止」且服务仍可用 | 通过 |
+| E5-09 | Windows 安装包（NSIS） | `npm run dist:win` 产出 `WenMo-Setup-0.2.0.exe`；`scripts/verify-installer.mjs` 静默安装 → 校验 `文墨.exe`/`resources/app.asar` → `--smoke` 通过 → 静默卸载（`文墨.exe` 移除、用户数据保留） | `--phase e5` 实测 6 条 ok | 通过 |
+| E5-10 | 安装包边界（诚实） | 只含客户端（后端仍按 `docs/SETUP.md` 部署或 `WENMO_API_BASE` 指向）；无代码签名（Windows 会提示未知发布者）；干净机器升级/故障恢复未做 | 文档已如实标注 | 通过（有边界） |
 | E5-08 | 性能走查（可量化部分） | `scripts/measure-perf.mjs`：9 项数值写入 `docs/PERF-ELECTRON.md`（启动→可交互 0.9s、开章 27ms、12 万字长章 127ms、长章输入中位 44ms、流式 218ms、浮窗 29.1MB / 主窗 105.9MB）；文档把"自动测量"与"必须真机"分开列 | `--phase e5` 实测 9 项 | 通过 |
 | E5-06 | 默认启动入口 | `start-desktop.cmd` 默认 Electron（找不到运行时报错并说明）、`--qt` 回退 Qt、`--dry-run` 打印解析结果 | `--phase e5` 实测两条 dry-run（electron.exe / python -m wenmo.desktop） | 通过 |
 | E5-07 | 双端数据兼容 | Qt 客户端真实解析代码 ↔ Electron 动作表路径：Electron 写的 Qt 能读到、Qt 写的 Electron 能读到、409 冲突语义一致、UTF-16 码元偏移一致（emoji 代理对） | `tests/integration/test_desktop_compat.py` 4 例通过 | 通过 |
