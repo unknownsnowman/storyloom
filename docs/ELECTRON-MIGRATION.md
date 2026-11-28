@@ -72,7 +72,11 @@
   界面先挡，后端也会以 409 `STORYLINE_CLOSED` / 422 `ARCHIVE_SOURCE_INVALID` 拒绝）。
   未做：真实模型归档（本机没有可用模型）。
 - [x] 迁移 Agent 显式选线与上下文来源面板：对话面板「故事线」下拉（自动 = 按目标章关联进行中的线；显式 = 之后的新运行都带上它，已结案的线也可选并在界面标注）；运行状态栏显示这次运行冻结了哪几条线，上下文来源面板逐条列出含/省略原因。选线走 `sessions.storyline`（`null` = 移除，跨作品 422）。整链验收「多会话归档 → 确认 → 新会话续写 → 回写旧章时过滤后续揭晓 → 结案」的 Electron 侧数据自检覆盖选线 + 运行带线 + 结案，跨会话消息多选仍待补（见上一条）。
-- [ ] 将 Agent 自动检索独立验收。若后端仍缺资料工具，单列后端接入项。通过标准是运行日志出现实际资料命中、上下文来源和可回跳引用。
+- [x] **Agent 按需检索已接入**：后端补了只读工具 `reference_search`（`query` + `top_k`，返回
+  `hits[]`：`document_id`/`filename`/`chunk_id`/`start`/`end`/`text`/`score`）；
+  前端工具卡直接列出命中片段，点一条就在**资料浮窗**里打开原文（`document_id + start`，UTF-16 偏移）。
+  验收：运行日志出现实际资料命中（工具卡带 `hits`）、命中坐标可回跳、查不到不算失败（`ok=true` + 空 hits）、
+  未绑作品/空查询明确失败。`tests/integration/test_agent_reference_tool.py`（4 例）+ 自检 4 项。
 
 ## E5 · Windows 发布与切换
 

@@ -65,6 +65,7 @@ def test_chat_completion_parses_tool_calls_and_sends_tools() -> None:
         assert [item["function"]["name"] for item in body["tools"]] == [
             "novel_get_context",
             "chapter_read",
+            "reference_search",
             "candidate_list",
             "chapter_propose",
             "candidate_apply",

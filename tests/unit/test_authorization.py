@@ -22,9 +22,16 @@ from wenmo.agent.tools.registry import assemble_registry
 from wenmo.agent.tools.spec import Access, DisplayKind, DisplaySpec, PermissionLevel, ToolSpec, allow_all
 from wenmo.core.errors import ApiError
 
-ALL_TOOLS = ("novel_get_context", "chapter_read", "candidate_list", "chapter_propose", "candidate_apply")
+ALL_TOOLS = (
+    "novel_get_context",
+    "chapter_read",
+    "reference_search",
+    "candidate_list",
+    "chapter_propose",
+    "candidate_apply",
+)
 WRITE_TOOLS = ("chapter_propose", "candidate_apply")
-READ_TOOLS = ("novel_get_context", "chapter_read", "candidate_list")
+READ_TOOLS = ("novel_get_context", "chapter_read", "reference_search", "candidate_list")
 
 
 def tools_by_name() -> dict[str, ToolSpec]:

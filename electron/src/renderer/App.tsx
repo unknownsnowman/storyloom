@@ -41,6 +41,7 @@ import {
   call,
   loadLayout,
   onApiStatus,
+  openReader,
   resetLayout,
   saveLayout,
   startRunStream,
@@ -919,6 +920,7 @@ export function App(): React.JSX.Element {
           tool: call.tool,
           status: call.status,
           candidateId: call.candidateId ?? null,
+          hits: call.hits ?? [],
         })),
         candidates: runRef.current.candidates,
         lastSeq: runRef.current.lastSeq,
@@ -1350,6 +1352,15 @@ export function App(): React.JSX.Element {
           onStop={() => void stopRun()}
           onConfirmCall={(callId) => void confirmCall(callId)}
           onOpenCandidate={(candidateId) => void openCandidateById(candidateId)}
+          onOpenHit={({ documentId, start }) => {
+            if (!state.projectId) return;
+            void openReader({ projectId: state.projectId, documentId, start }).then((result) => {
+              dispatch({
+                type: 'status',
+                status: result.ok ? '已在浮窗打开命中的资料片段' : errorText(result.code ?? 'INTERNAL_ERROR'),
+              });
+            });
+          }}
         />
         ) : null}
         {isPanelVisible(layout, 'agent') && isPanelVisible(layout, 'editor') ? (

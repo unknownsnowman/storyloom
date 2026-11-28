@@ -161,6 +161,17 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 - 检索响应的 `mode` 可能是 `model_mismatch`：库里的向量由别的模型生成，
   此时**不返回结果**，`degraded_reason` 直接写"请重建索引"（返回不可比的余弦才是骗人）
 - 文档行与分块行都记 `embedding_model`（如 `local:bge-small-zh-v1.5`），换模型后可据此判断
+### 9.1 Agent 侧的资料检索工具（`reference_search`）
+
+| 项 | 契约 |
+|---|---|
+| 入参 | `query`（必填，关键词或一句话）+ `top_k`（可选，默认 5，上限 10） |
+| 出参 `display` | `kind=list`、`label=资料检索`、`query`、`mode`、`hits[]` |
+| `hits[]` | `document_id` / `filename` / `chunk_id` / `start` / `end` / `text` / `score` |
+| 失败 | 未绑作品 → `ok=false, failure_code=NO_PROJECT`；空查询 → `EMPTY_QUERY`；**查不到不算失败**（`ok=true` + 空 `hits`） |
+| 回跳 | 界面点命中项 → 用 `document_id` + `start` 在资料浮窗打开原文；`start/end` 是**规范化原文的 UTF-16 偏移** |
+| 授权 | 只读工具：`requires_write=false`、`always_confirm=false`；三档权限全放行 |
+
 - 作品「仅本地模型」+ 远程向量端点：上传 / 重建 / 检索一律 `409 LOCAL_ONLY_POLICY`，
   在**发出请求之前**拦下（私网/环回端点不算外发，本地 Ollama 可用）
 

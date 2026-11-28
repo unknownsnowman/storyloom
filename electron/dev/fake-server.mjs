@@ -546,15 +546,76 @@ function scriptRun(run, { message, references, targetChapterId }) {
     db.candidates.set(candidate.id, candidate);
   }
 
+  // 资料检索：消息里提到这些词就模拟 `reference_search` 的返回（真后端命中带可回跳坐标）
+  const searchQuery = ['断剑', '雨夜', '设定', '资料'].find((keyword) => message.includes(keyword)) ?? null;
+  let searchHit = null;
+  if (searchQuery) {
+    for (const document of db.documents.values()) {
+      if (document.deleted_at) continue;
+      const index = document.text.indexOf(searchQuery);
+      if (index < 0) continue;
+      const start = Math.max(0, index - 2);
+      const end = Math.min(document.text.length, index + searchQuery.length + 18);
+      searchHit = {
+        document_id: document.id,
+        filename: document.filename,
+        chunk_id: document.chunks.find((chunk) => chunk.start <= index && index < chunk.end)?.id ?? uuid(),
+        start,
+        end,
+        text: document.text.slice(start, end),
+        score: 0.87,
+      };
+      break;
+    }
+  }
+
   const events = [
     {
       type: 'message.start',
       intent: chapter ? 'edit_content' : 'discuss',
       tier: 'build',
       confirmed: true,
-      allowed_tools: candidate ? ['chapter_propose'] : [],
+      allowed_tools: [
+        ...(candidate ? ['chapter_propose'] : []),
+        ...(searchHit ? ['reference_search'] : []),
+      ],
     },
   ];
+  if (searchHit) {
+    events.push({
+      type: 'tool.call',
+      call_id: 'call_search',
+      tool: 'reference_search',
+      title: '检索资料库',
+      args: { query: searchQuery },
+      needs_confirmation: false,
+      display: { kind: 'list', label: '资料检索' },
+    });
+    events.push({
+      type: 'tool.result',
+      call_id: 'call_search',
+      tool: 'reference_search',
+      ok: true,
+      summary: `在资料库检索「${searchQuery}」命中 1 段（模式 vector_lexical）`,
+      display: { kind: 'list', label: '资料检索', query: searchQuery, mode: 'vector_lexical', hits: [searchHit] },
+      duration_ms: 4,
+    });
+    run.toolCalls = [
+      {
+        call_id: 'call_search',
+        tool: 'reference_search',
+        status: 'ok',
+        args: { query: searchQuery },
+        confirmed_by_user: false,
+        result: {
+          summary: `在资料库检索「${searchQuery}」命中 1 段`,
+          display: { kind: 'list', label: '资料检索', hits: [searchHit] },
+        },
+        started_at: now(),
+        ended_at: now(),
+      },
+    ];
+  }
   if (candidate) {
     events.push({
       type: 'tool.call',
@@ -575,6 +636,7 @@ function scriptRun(run, { message, references, targetChapterId }) {
       duration_ms: 5,
     });
     run.toolCalls = [
+      ...(run.toolCalls ?? []),
       {
         call_id: 'call_1',
         tool: 'chapter_propose',

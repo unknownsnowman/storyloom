@@ -61,6 +61,8 @@ export interface AgentPanelProps {
   onStop: () => void;
   onConfirmCall: (callId: string) => void;
   onOpenCandidate: (candidateId: string) => void;
+  /** 工具命中的资料片段：在浮窗里打开原文（E4 自动检索的回跳路径） */
+  onOpenHit?: ((hit: { documentId: string; start: number }) => void) | undefined;
 }
 
 function messageText(message: ChatMessage): string {
@@ -213,6 +215,23 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
                 <button type="button" onClick={() => props.onConfirmCall(call.callId)} data-testid={`confirm-${call.callId}`}>
                   允许执行
                 </button>
+              ) : null}
+              {call.hits.length > 0 ? (
+                <ul className="list hit-list" data-testid={`hits-${call.callId}`}>
+                  {call.hits.slice(0, 3).map((hit, index) => (
+                    <li key={`${hit.documentId}-${hit.start}-${index}`}>
+                      <button
+                        type="button"
+                        className="row"
+                        onClick={() => props.onOpenHit?.({ documentId: hit.documentId, start: hit.start })}
+                        title={`${hit.filename} [${hit.start}, ${hit.end})`}
+                        data-testid={`hit-${call.callId}-${index}`}
+                      >
+                        {hit.filename}：[{hit.start}, {hit.end}) {hit.text.slice(0, 40)}…
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               ) : null}
               {call.candidateId ? (
                 <button

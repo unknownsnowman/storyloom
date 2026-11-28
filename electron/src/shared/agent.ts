@@ -54,6 +54,16 @@ export interface ToolCallView {
   failureCode?: string;
   candidateId?: string;
   displayKind?: string;
+  /** 资料检索命中的片段（工具返回 display.hits；界面据此回跳原文） */
+  hits: SearchHit[];
+}
+
+export interface SearchHit {
+  documentId: string;
+  filename: string;
+  start: number;
+  end: number;
+  text: string;
 }
 
 export interface RunView {
@@ -98,6 +108,22 @@ function str(value: unknown, fallback = ''): string {
 
 function strArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+/** 从工具 display 里抽检索命中（形状与后端 `reference_search` 的 display.hits 一致）。 */
+export function hitsFromDisplay(display: unknown): SearchHit[] {
+  const data = display as { hits?: unknown } | null;
+  const rows = Array.isArray(data?.hits) ? data?.hits : [];
+  return (rows as Array<Record<string, unknown>>)
+    .filter((row) => row && typeof row === 'object')
+    .map((row) => ({
+      documentId: str(row['document_id']),
+      filename: str(row['filename']),
+      start: typeof row['start'] === 'number' ? (row['start'] as number) : 0,
+      end: typeof row['end'] === 'number' ? (row['end'] as number) : 0,
+      text: str(row['text']),
+    }))
+    .filter((hit) => hit.documentId.length > 0 && hit.end > hit.start);
 }
 
 /** 从 `run.context_sources`（后端落库的形状）里抽"这次用了什么"。 */
@@ -145,6 +171,7 @@ export function viewFromRun(run: Record<string, unknown>): RunView {
         ...(typeof result['failure_code'] === 'string' ? { failureCode: result['failure_code'] as string } : {}),
         ...(typeof display['candidate_id'] === 'string' ? { candidateId: display['candidate_id'] as string } : {}),
         ...(typeof display['kind'] === 'string' ? { displayKind: display['kind'] as string } : {}),
+        hits: hitsFromDisplay(display),
       };
     }),
   };
@@ -175,6 +202,7 @@ export function applyRunEvent(state: RunView, event: RunEvent): RunView {
         confirmed: false,
         status: 'pending',
         summary: '',
+        hits: [],
         ...(typeof (event['display'] as Record<string, unknown> | undefined)?.['kind'] === 'string'
           ? { displayKind: String((event['display'] as Record<string, unknown>)['kind']) }
           : {}),
@@ -193,6 +221,7 @@ export function applyRunEvent(state: RunView, event: RunEvent): RunView {
               summary: str(event['summary']),
               ...(typeof event['failure_code'] === 'string' ? { failureCode: event['failure_code'] as string } : {}),
               ...(typeof display['candidate_id'] === 'string' ? { candidateId: display['candidate_id'] as string } : {}),
+              hits: hitsFromDisplay(display),
             }
           : item,
       );

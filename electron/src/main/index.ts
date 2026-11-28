@@ -227,6 +227,39 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     10000,
   );
 
+  // ---- E4：Agent 按需检索资料（工具卡带命中片段 → 点命中在浮窗里看原文）
+  await run('window.__wenmoSmoke.fill("agent-input", "帮我查一下断剑的资料")');
+  await run('window.__wenmoSmoke.click("send-message")');
+  await expect(
+    '运行里出现资料检索工具卡（带命中）',
+    'window.__wenmoSmoke.snapshot().toolCalls.some((call) => call.tool === "reference_search" && call.hits.length > 0)',
+    20000,
+  );
+  await expect(
+    '命中片段显示文件名与坐标',
+    '(() => { const el = document.querySelector("[data-testid^=hit-]"); const text = el?.textContent ?? ""; return text.includes(".md") && text.includes(",") && text.includes("断剑"); })()',
+    10000,
+  );
+  await run('(() => { const hit = document.querySelector("[data-testid^=hit-]"); hit?.click(); })()');
+  await check('点命中会在浮窗里打开原文', () => readerWindow() !== null);
+  {
+    let hasHitText = false;
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline && !hasHitText) {
+      const reader = readerWindow();
+      if (reader && !reader.isDestroyed()) {
+        const content = (await reader.webContents.executeJavaScript(
+          'document.querySelector("[data-testid=reader-text]")?.textContent ?? ""',
+        )) as string;
+        hasHitText = content.includes('断剑');
+      }
+      if (!hasHitText) await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    log(`${hasHitText ? 'ok' : 'FAIL'} 浮窗里是检索命中的那段原文`);
+    if (!hasHitText) throw new Error('自检失败：浮窗没有显示命中的原文');
+    readerWindow()?.close();
+  }
+
   // ---- E1：卷章维护（新建卷/章、重命名、上下移）
   await run('window.__wenmoSmoke.newVolume("第二卷 断剑")');
   await expect(

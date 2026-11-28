@@ -31,6 +31,7 @@ from wenmo.agent.tools.spec import (
     ToolSpec,
     allow_all,
 )
+from wenmo.references import search as search_service
 from wenmo.storage.models.writing import Chapter
 from wenmo.writing import candidates as candidate_service
 from wenmo.writing import structure
@@ -43,6 +44,8 @@ WRITE_PERMISSION: dict[PermissionLevel, Access] = {
 }
 
 PREVIEW_CHARS = 280
+# 检索一次给模型看几条：多了会挤掉正文，少了不够用
+SEARCH_HITS = 5
 
 
 class ToolArgumentError(Exception):
@@ -170,6 +173,73 @@ def chapter_read(ctx: ToolContext, args: Mapping[str, Any]) -> ToolResult:
             "content": content,
             "truncated": truncated,
         },
+    )
+
+
+def reference_search(ctx: ToolContext, args: Mapping[str, Any]) -> ToolResult:
+    """在作品资料库里检索（作者上传的设定/笔记/参考文献）。
+
+    为什么让 Agent 自己检索而不是每个运行都塞全库：资料库会越写越大，
+    全塞既烧上下文又让模型分心；"按需检索"才是作者真实的工作方式。
+
+    返回值两条都重要：`text` 给模型看，`document_id/start/end` 让界面能回跳到原文
+    （界面上点命中的那一条，就在浮窗里打开对应片段）。
+    """
+    if ctx.project_id is None:
+        return ToolResult(
+            ok=False,
+            summary="这个会话没有绑定作品，无法检索资料库",
+            display={"kind": DisplayKind.list.value, "label": "资料检索", "query": "", "hits": []},
+            failure_code="NO_PROJECT",
+        )
+    query = str(args.get("query") or "").strip()
+    if not query:
+        return ToolResult(
+            ok=False,
+            summary="检索需要关键词或一句话描述",
+            display={"kind": DisplayKind.list.value, "label": "资料检索", "query": "", "hits": []},
+            failure_code="EMPTY_QUERY",
+        )
+    limit = _optional_int(args.get("top_k"), key="top_k") or SEARCH_HITS
+    limit = max(1, min(limit, SEARCH_HITS * 2))
+
+    result = search_service.search(ctx.session, project_id=ctx.project_id, query=query, top_k=limit)
+    hits = [
+        {
+            "document_id": str(hit.document_id),
+            "filename": hit.filename,
+            "chunk_id": str(hit.chunk_id),
+            "start": hit.start,
+            "end": hit.end,
+            "text": hit.text,
+            "score": round(hit.score, 4),
+        }
+        for hit in result.hits[:limit]
+    ]
+    if not hits:
+        return ToolResult(
+            ok=True,
+            summary=f"资料库里没有与「{query}」相关的内容（模式 {result.mode}）",
+            display={
+                "kind": DisplayKind.list.value,
+                "label": "资料检索",
+                "query": query,
+                "mode": result.mode,
+                "hits": [],
+            },
+            data={"query": query, "mode": result.mode, "hits": []},
+        )
+    return ToolResult(
+        ok=True,
+        summary=f"在资料库检索「{query}」命中 {len(hits)} 段（模式 {result.mode}）",
+        display={
+            "kind": DisplayKind.list.value,
+            "label": "资料检索",
+            "query": query,
+            "mode": result.mode,
+            "hits": hits,
+        },
+        data={"query": query, "mode": result.mode, "hits": hits},
     )
 
 
@@ -341,6 +411,31 @@ def builtin_tools() -> list[ToolSpec]:
                 show_fields=("title", "revision", "word_count", "preview"),
             ),
             handler=chapter_read,
+        ),
+        ToolSpec(
+            name="reference_search",
+            title="检索资料库",
+            description=(
+                "在作者上传的资料库里按关键词或一句话检索，返回命中片段与可回跳的原文坐标。"
+                "需要具体设定、时间线、名词解释时先检索，不要凭空编。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "关键词或一句话描述要查什么"},
+                    "top_k": {"type": "integer", "minimum": 1, "description": "最多要几段（默认 5）"},
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+            permission=allow_all(),
+            display=DisplaySpec(
+                kind=DisplayKind.list,
+                label="资料检索",
+                target="document",
+                show_fields=("query", "mode", "hits"),
+            ),
+            handler=reference_search,
         ),
         ToolSpec(
             name="candidate_list",

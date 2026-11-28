@@ -292,6 +292,8 @@ smoke ok
 | E4-04 | 作品隔离与来源撤回反馈 | 隔离由后端保证（跨作品 403）；撤回用 `citations.verify.reason`（`source_withdrawn`/`excerpt_changed`/`document_missing`）在界面显示 | 通过 |
 | E4-05 | 资产审核（队列 / 版本 / 证据 / 确认 / 拒绝 / 冲突裁决） | 抽屉「资产审核」标签；自检 8 项：标签打开 / 队列条目 / 分组标签 / 详情 / 确认后参与写作 / 证据可点 / 证据回跳选中正文 / 抽屉关闭；契约测试固定 `assets.*` 字段 | 通过 |
 | E4-06 | 故事线归档审核（批次差异 / 结案 / 快照历史） | 抽屉「故事线」标签；数据自检 9 项：标签打开 / 列表有预置条目 / 详情打开 / 当前快照有条目 / 批次列表有条目 / 批次审核打开 / 缺坐标问题被列出 / 确认后快照前进一版 / 结案后状态变为已结案；契约测试固定 `storylines.*` + `archiveBatches.*` 共 11 个动作的路径与字段 | 通过 |
+| E4-14 | Agent 按需检索资料（后端工具） | 新工具 `reference_search`：命中带 `document_id + start/end`，`hits[].text` 就是规范化原文那一段；未绑作品 `NO_PROJECT`、空查询 `EMPTY_QUERY`、查不到 `ok=true` + 空 hits；`top_k` 上限 10。`tests/integration/test_agent_reference_tool.py` 4 例 | 通过 |
+| E4-15 | 命中回跳到浮窗 | 工具卡渲染 `data-testid=hit-*`，点一条经 `wenmo:reader-open` 在资料浮窗打开该片段。数据自检 4 项：工具卡带 hits / 命中显示文件名与坐标 / 浮窗已打开 / 浮窗正文含关键词 | 通过 |
 | E4-13 | 任务面板 | `jobs.list/get/retry`；状态映射（`ok`/`needs_review` 分开）、失败原因不截断、按"要人处理"排序、`retryable` 以后端为准（假后端镜像 409 `JOB_NOT_RETRYABLE`）。自检 7 项：面板打开 / 预置任务 ≥3 / 失败排最前 / 原因可见 / 可重试按钮 1–2 个 / 重试回报 / 重试后失败数下降；`tests/jobs.test.ts` 6 例 | 通过 |
 | E4-11 | 资产批量确认 | 勾选 → `batchPlan` 判定（冲突/缺证据/已参与都进 blocked 并显示原因）→ 逐条串行 `assets.confirm` → `summarizeBatch` 如实回报成功数与失败码。数据自检 4 项：单条确认已进队列 / 可确认条数 / blocked ≥2 / 结果含「已确认 1 条」/ 参与数正好 +1；`tests/asset-batch.test.ts` 7 例 | 通过 |
 | E4-12 | 资产清单导出 | 渲染层拼 Markdown（按参与状态分组、带证据数）→ 主进程系统保存框写文件（`--smoke` 下可用 `WENMO_SMOKE_EXPORT` 固定路径）。数据自检 2 项：导出成功提示 / 文件内容含分组表头与刚批量确认的条目 | 通过 |
