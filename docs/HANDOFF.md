@@ -137,12 +137,12 @@ cd /d D:\文墨\wenmo
 | E4 任务面板 | 抽屉「任务」标签读 `jobs.*`：状态说人话（`ok`=已完成、`needs_review`=待审核）、失败原因原文、按「要人处理」排序、只有 `retryable` 才给重试按钮（假后端镜像 409 `JOB_NOT_RETRYABLE`） | 单测 6 例；自检 7 项；自检总数 116；契约夹具 73 条 |
 | E4 资产批量确认/导出 | 批量确认是客户端串行（后端无批量端点）：先判能否确认并逐条列原因（冲突必须逐条裁决），执行后回报成功数与失败码；导出经主进程系统保存框写 Markdown 清单（按参与状态分组、带证据数） | 单测 7 例；自检 6 项（含导出文件内容核对）；自检总数 109 |
 | E4 资产审核 | 抽屉「资产审核」：五组队列（冲突/待补证据/待审核/待复核/已确认）+ 版本列表 + 证据（回跳章节并选中）+ 确认/拒绝/冲突裁决 | 自检 8 项（确认后 `participates` 为真） |
-| E4 资料库（读路径） | 资料抽屉：列表/上传（主进程文件框 + 原始字节）/状态/重建索引/软删除恢复 + 检索（mode 如实显示）+ 窗口阅读（高亮、前后翻页）+ 引用登记/核对/回到章节 | `--phase e4` 4/4（自检 79 项中的资料 10 项） |
-| E5 Windows 安装包 | `electron-builder`（配置 `electron-builder.config.cjs`）：`npm run dist:win` → `dist-release/WenMo-Setup-<ver>.exe`（可改目录 / 非单用户 / asInvoker / 卸载保留用户数据）；`scripts/verify-installer.mjs` 实测装→跑→卸（校验 asar、`--smoke`、卸载干净） | `--phase e5` 9/9；边界：只含客户端、未签名 |
-| E5 性能走查 | `electron/scripts/measure-perf.mjs`（假后端 + 真界面）：启动→可交互 / 开章 / 12 万字长章 / 长章输入中位数 / 流式到终态 / 浮窗与主窗渲染进程内存，结果自动写 `docs/PERF-ELECTRON.md`，并单列"必须真机"的项（IME / 高 DPI / 热插拔观感 / 真实模型流式） | `--phase e5` 8/8 |
-| E5 默认入口 + 双端兼容 | `start-desktop.cmd` 默认 Electron、`--qt` 回退、`--dry-run` 可无头验证；`tests/integration/test_desktop_compat.py` 用 Qt 客户端真实解析代码与 Electron 动作路径交替读写同一章（修订号 / 正文往返含 emoji / 409 `STALE_REVISION` / UTF-16 码元偏移） | `--phase e5` 7/7 |
-| E5 便携包 | `electron/scripts/package-portable.mjs`：Electron 运行时 + bundle 产物 → 可双击目录（只含客户端），并真的拉起打包产物做自检；无后端时降级为「手动模式 + 原因」 | `--phase e5` 7/7；NSIS 安装包与自包含 Python 运行时未做（本机离线） |
-| E5 本地服务托管 | 主进程 `ApiService`：先探测（已有服务就沿用，绝不重复启动）→ 只在"无显式地址 + 无服务 + 环境齐"时拉起 `python -m wenmo.api` → 日志落 `userData/logs/api.log` → 退出时**只关自己拉起的进程**；界面显示「外部服务/本机托管 · 状态」+「重启服务」。失败按日志尾部归因（库未起/端口占用/环境坏/其它） | `--phase e5` 4/4；`scripts/verify-api-lifecycle.mjs` 真跑（启动→就绪→退出释放端口）；冒烟证明重启不误杀外部实例 |
+| E4 资料库（读路径） | 资料抽屉：列表/上传（主进程文件框 + 原始字节）/状态/重建索引/软删除恢复 + 检索（mode 如实显示）+ 窗口阅读（高亮、前后翻页）+ 引用登记/核对/回到章节 | `--phase e4` 4/4（自检 126 项中的资料 10 项） |
+| E5 Windows 安装包 | `electron-builder`（配置 `electron-builder.config.cjs`）：`npm run dist:win` → `dist-release/WenMo-Setup-<ver>.exe`（可改目录 / 非单用户 / asInvoker / 卸载保留用户数据）；`scripts/verify-installer.mjs` 实测装→跑→卸（校验 asar、`--smoke`、卸载干净） | `--phase e5` 9/9（同一阶段含托管/便携包/默认入口/双端兼容/性能）；边界：只含客户端、未签名 |
+| E5 性能走查 | `electron/scripts/measure-perf.mjs`（假后端 + 真界面）：启动→可交互 / 开章 / 12 万字长章 / 长章输入中位数 / 流式到终态 / 浮窗与主窗渲染进程内存，结果自动写 `docs/PERF-ELECTRON.md`，并单列"必须真机"的项（IME / 高 DPI / 热插拔观感 / 真实模型流式） | `--phase e5` 9/9 中的 E5-06 |
+| E5 默认入口 + 双端兼容 | `start-desktop.cmd` 默认 Electron、`--qt` 回退、`--dry-run` 可无头验证；`tests/integration/test_desktop_compat.py` 用 Qt 客户端真实解析代码与 Electron 动作路径交替读写同一章（修订号 / 正文往返含 emoji / 409 `STALE_REVISION` / UTF-16 码元偏移） | `--phase e5` 9/9 中的 E5-04/E5-05 |
+| E5 便携包 | `electron/scripts/package-portable.mjs`：Electron 运行时 + bundle 产物 → 可双击目录（只含客户端），并真的拉起打包产物做自检；无后端时降级为「手动模式 + 原因」 | `--phase e5` 9/9 中的 E5-03；自包含 Python 运行时未做（分发方式见 docs/SETUP.md） |
+| E5 本地服务托管 | 主进程 `ApiService`：先探测（已有服务就沿用，绝不重复启动）→ 只在"无显式地址 + 无服务 + 环境齐"时拉起 `python -m wenmo.api` → 日志落 `userData/logs/api.log` → 退出时**只关自己拉起的进程**；界面显示「外部服务/本机托管 · 状态」+「重启服务」。失败按日志尾部归因（库未起/端口占用/环境坏/其它） | `--phase e5` 9/9 中的 E5-01/E5-02；`scripts/verify-api-lifecycle.mjs` 真跑（启动→就绪→退出释放端口）；冒烟证明重启不误杀外部实例 |
 | E4 引用锚到正文 | 新列 `citations.chapter_start/chapter_end`（迁移 `0014_citation_anchor`）；正文标记只按锚点画（来源偏移是另一个坐标系，混用会标错位置），没锚点不画；点标记在浮窗打开来源 | `tests/integration/test_citation_anchor.py` 4 例 + 自检 3 项 |
 | E4 正文引用标记 | ProseMirror decoration（不是 mark）：只画不改、正文仍是纯文本；只画与当前修订匹配的引用，交易只带 meta 不触发变脏 | 自检 2 项（出现标记 / 标记前后正文长度不变）；自检总数 99 |
 | E4 跨会话归档 | 「归档消息…」对话框：列出全部会话 → 勾会话加载其消息（默认全选、逐条可撤）→ 一次提交一个批次；结案线与空来源在界面/后端两侧都挡（409 `STORYLINE_CLOSED` / 422 `ARCHIVE_SOURCE_INVALID`） | 自检 6 项（两段预置历史会话 + 当前会话，勾到 2 个会话后登记成功）；自检总数 90 |
