@@ -339,3 +339,22 @@ test('浮出后的布局仍可规范化（重启后按 floated 恢复）', () =>
   assert.deepEqual(docked.floated, []);
   assert.ok(collectPanels(docked.root).includes('jobs'));
 });
+
+test('布局树可序列化往返（重启后按保存的树恢复）', () => {
+  // 造一个"自定义"布局：目录叠进对话组、资料停靠在底部、任务浮出
+  let layout = fresh();
+  layout = stackInto(layout, 'catalog', 'agent');
+  const agentNode = findPanel(layout.root, 'agent');
+  assert.ok(agentNode);
+  layout = movePanel(layout, 'references', { nodeId: agentNode.node.id, edge: 'bottom' });
+  layout = markFloated(layout, 'jobs', true);
+  layout = toggleCatalogCollapsed(layout);
+  const summary = describeLayout(layout);
+
+  // 重启 = 存盘 JSON → 读回规范化
+  const restored = normalizeDockLayout(JSON.parse(JSON.stringify(layout)));
+  assert.equal(describeLayout(restored), summary);
+  assert.deepEqual(restored.floated, ['jobs']);
+  assert.deepEqual(restored.hidden.sort(), [...DRAWER_PANELS].filter((panel) => panel !== 'references' && panel !== 'jobs').sort());
+  assert.equal(restored.catalogCollapsed, true);
+});
