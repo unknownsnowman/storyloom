@@ -88,6 +88,8 @@ export interface ReferencesDrawerProps {
   onClose: () => void;
   onJumpToChapter: (chapterId: string, start: number, end: number) => void;
   onStatus: (text: string) => void;
+  /** 引用集合变了（新建/核对）→ 让主界面重画正文里的引用标记 */
+  onCitationsChanged?: () => void;
 }
 
 export function ReferencesDrawer({
@@ -97,6 +99,7 @@ export function ReferencesDrawer({
   onClose,
   onJumpToChapter,
   onStatus,
+  onCitationsChanged,
 }: ReferencesDrawerProps): React.JSX.Element {
   const [panel, setPanel] = useState<'references' | 'assets' | 'storylines'>('references');
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
@@ -241,6 +244,8 @@ export function ReferencesDrawer({
       return;
     }
     onStatus('已引用到当前章（可在「引用」标签里核对来源）');
+    onCitationsChanged?.();
+    setCitations((prev) => [result.data, ...prev]);
     setTab('citations');
     await reload();
   };

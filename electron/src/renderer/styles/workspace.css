@@ -928,3 +928,10 @@ button.danger {
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
+
+/* 正文里的引用标记（装饰层，不进正文）：虚线下划线 + 悬停说明 */
+.tiptap .citation-mark {
+  border-bottom: 2px dotted #b9892f;
+  background: rgba(255, 233, 168, 0.35);
+  cursor: help;
+}

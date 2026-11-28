@@ -324,8 +324,16 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     return fs.existsSync(file);
   });
 
+  const textBeforeCite = (await run('(document.querySelector(".tiptap")?.textContent ?? "").length')) as number;
   await run('(() => { const cite = document.querySelector("[data-testid^=cite-]"); cite?.click(); })()');
   await expect('引用已登记', 'window.__wenmoSmoke.referenceState().citations >= 1', 10000);
+
+  // ---- E4：正文里的引用标记（装饰层；不能改正文）
+  await expect('正文出现引用标记', 'document.querySelectorAll(".tiptap .citation-mark").length >= 1', 15000);
+  await expect(
+    '引用标记不改正文（装饰不是 mark）',
+    `(document.querySelector(".tiptap")?.textContent ?? "").length === ${textBeforeCite}`,
+  );
   await run('(() => { const verify = document.querySelector("[data-testid^=verify-]"); verify?.click(); })()');
   await expect(
     '引用核对通过（来源仍在）',

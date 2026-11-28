@@ -55,6 +55,7 @@ import { RevisionDialog } from './components/RevisionDialog.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { SelectionRewriteDialog } from './components/SelectionRewriteDialog.tsx';
 import { UnsavedGuard } from './components/UnsavedGuard.tsx';
+import type { CitationRange } from './editor/CitationMarks.ts';
 import { PlainTextEditor, type EditorHandle } from './editor/PlainTextEditor.tsx';
 import { initialWorkspaceState, isDirty, workspaceReducer } from './state/model.ts';
 
@@ -102,6 +103,9 @@ export function App(): React.JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [storylines, setStorylines] = useState<Array<{ id: string; title: string; status: string }>>([]);
+  // 正文里的引用标记（E4）：只算"与当前修订匹配"的那些，旧稿引用不画
+  const [citationRanges, setCitationRanges] = useState<CitationRange[]>([]);
+  const [citationsReload, setCitationsReload] = useState(0);
   const [model, setModel] = useState<{ credentialId: string; modelName: string } | null>(null);
   const [run, setRun] = useState<RunView>(emptyRunView);
   const runRef = useRef<RunView>(emptyRunView);
@@ -293,6 +297,35 @@ export function App(): React.JSX.Element {
       }
     })();
   }, [state.projectId]);
+
+  // 引用标记：随当前章节/修订变化重拉（引用绑定修订，旧稿的引用不画）
+  useEffect(() => {
+    const projectId = state.projectId;
+    const chapter = state.chapter;
+    if (!projectId || !chapter) {
+      setCitationRanges([]);
+      return;
+    }
+    void (async () => {
+      const result = await call<
+        Array<{ id: string; chapter_id: string; revision: number; start: number; end: number; note: string }>
+      >({ action: 'citations.list', projectId });
+      if (!result.ok) {
+        setCitationRanges([]);
+        return;
+      }
+      setCitationRanges(
+        result.data
+          .filter((item) => item.chapter_id === chapter.id && item.revision === chapter.current_revision)
+          .map((item) => ({
+            id: item.id,
+            start: item.start,
+            end: item.end,
+            label: item.note || '引用',
+          })),
+      );
+    })();
+  }, [state.projectId, state.chapter?.id, state.chapter?.current_revision, citationsReload]);
 
   // 切换会话 → 拉历史 + 还原交接标签
   useEffect(() => {
@@ -1231,6 +1264,7 @@ export function App(): React.JSX.Element {
             initialText={state.chapter?.content ?? ''}
             editable={Boolean(state.chapter) && !finalStatus}
             onChange={(text) => dispatch({ type: 'draftChanged', text })}
+            citationRanges={citationRanges}
           />
         </section>
         ) : null}
@@ -1243,6 +1277,7 @@ export function App(): React.JSX.Element {
           currentSessionId={session?.id ?? null}
           onClose={() => setDrawer(false)}
           onStatus={(text) => dispatch({ type: 'status', status: text })}
+          onCitationsChanged={() => setCitationsReload((value) => value + 1)}
           onJumpToChapter={(chapterId, start, end) => {
             void (async () => {
               if (chapterId !== latest.current.state.chapter?.id) await openChapter(chapterId);

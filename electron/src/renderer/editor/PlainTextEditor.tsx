@@ -16,6 +16,7 @@ import Text from '@tiptap/extension-text';
 import { UndoRedo } from '@tiptap/extensions';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
+import { CitationMarks, setCitationRanges, type CitationRange } from './CitationMarks.ts';
 import { docToPlainText, plainTextToDoc } from '../../shared/plaintext.ts';
 import { pmPosForOffset, selectionToUtf16, type Utf16Range } from '../../shared/selection.ts';
 
@@ -39,13 +40,15 @@ export interface EditorHandle {
 export interface EditorProps {
   initialText: string;
   editable: boolean;
+  /** 已登记的引用区间（UTF-16）：只画标记，不改正文 */
+  citationRanges?: CitationRange[];
   onChange: (text: string) => void;
   /** 数据自检用：属性会渲染到可编辑区域的 DOM 上 */
   testId?: string;
 }
 
 export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function PlainTextEditor(
-  { initialText, editable, onChange, testId = 'chapter-editor' },
+  { initialText, editable, onChange, citationRanges = [], testId = 'chapter-editor' },
   ref,
 ) {
   const host = useRef<HTMLDivElement | null>(null);
@@ -56,7 +59,7 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
     if (!host.current) return;
     const instance = new Editor({
       element: host.current,
-      extensions: [Document, Paragraph, Text, HardBreak, UndoRedo],
+      extensions: [Document, Paragraph, Text, HardBreak, UndoRedo, CitationMarks],
       content: plainTextToDoc(initialText) as Content,
       editable,
       injectCSS: false,
@@ -82,6 +85,13 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
     if (!instance) return;
     instance.setEditable(editable, false);
   }, [editable]);
+
+  // 引用区间变了就重画装饰（交易只带 meta，不改文档也不触发 onChange）
+  useEffect(() => {
+    const instance = editor.current;
+    if (!instance) return;
+    setCitationRanges(instance.view, citationRanges);
+  }, [citationRanges]);
 
   useImperativeHandle(
     ref,
