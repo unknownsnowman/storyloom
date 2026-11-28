@@ -50,6 +50,9 @@ const documentId = '99999999-9999-4999-8999-999999999999';
 const chunkId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const citationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const assetId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const storylineId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const batchId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const messageId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -142,6 +145,27 @@ const SAMPLES: Record<string, ActionRequest> = {
   'assets.confirm': { action: 'assets.confirm', assetId },
   'assets.reject': { action: 'assets.reject', assetId, reason: '契约拒绝' },
   'assets.resolveConflict': { action: 'assets.resolveConflict', assetId, keepVersion: 1 },
+  'storylines.list': { action: 'storylines.list', projectId },
+  'storylines.detail': { action: 'storylines.detail', storylineId },
+  'storylines.snapshots': { action: 'storylines.snapshots', storylineId },
+  'storylines.snapshot': { action: 'storylines.snapshot', storylineId, version: 1 },
+  'storylines.closePreview': { action: 'storylines.closePreview', storylineId },
+  'storylines.close': { action: 'storylines.close', storylineId, note: '契约结案', promote: false },
+  'storylines.reopen': { action: 'storylines.reopen', storylineId, note: '契约重开' },
+  'storylines.archive': {
+    action: 'storylines.archive',
+    storylineId,
+    messageIds: [messageId],
+    requestKey: 'contract-archive',
+  },
+  'archiveBatches.get': { action: 'archiveBatches.get', batchId },
+  'archiveBatches.apply': {
+    action: 'archiveBatches.apply',
+    batchId,
+    decisions: [{ key: '契约条目', action: 'accept' }],
+    note: '契约确认',
+  },
+  'archiveBatches.retry': { action: 'archiveBatches.retry', batchId },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
@@ -160,6 +184,8 @@ const substitute = (template: string, sample: Record<string, unknown>): string =
       chunkId,
       citationId,
       assetId,
+      storylineId,
+      batchId,
     };
     const value = fixed[key] ?? sample[key];
     return String(value ?? '');
@@ -261,6 +287,34 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'assets.confirm': ['id', 'status', 'participates'],
     'assets.reject': ['id', 'status'],
     'assets.resolveConflict': ['id', 'status', 'current_version'],
+    'storylines.list': ['id', 'title', 'status', 'status_label', 'chapter_count', 'pending_archive_count'],
+    'storylines.detail': [
+      'id',
+      'chapters',
+      'batches',
+      'current_snapshot',
+      'current_snapshot_version',
+      'snapshot_count',
+      'pending_archive_count',
+    ],
+    'storylines.closePreview': ['storyline_id', 'status', 'version', 'entries', 'drifted', 'promotable', 'counts'],
+    'storylines.close': ['storyline_id', 'status', 'snapshot_version', 'frozen_version', 'promoted', 'already_closed'],
+    'storylines.reopen': ['storyline_id', 'status', 'already_closed'],
+    'storylines.archive': ['batch_id', 'storyline_id', 'status', 'created', 'job_id'],
+    'storylines.snapshot': ['id', 'storyline_id', 'version', 'base_version', 'entries', 'counts', 'created_at'],
+    'archiveBatches.get': [
+      'id',
+      'storyline_id',
+      'status',
+      'status_label',
+      'base_snapshot_version',
+      'entries',
+      'diff',
+      'problems',
+      'sources',
+    ],
+    'archiveBatches.apply': ['batch_id', 'accepted', 'rejected', 'edited', 'applied_snapshot_version', 'already_applied'],
+    'archiveBatches.retry': ['batch_id', 'storyline_id', 'status', 'created', 'job_id'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测

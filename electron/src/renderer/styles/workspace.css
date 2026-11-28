@@ -843,3 +843,41 @@ button.danger {
   text-align: left;
   font-size: 12px;
 }
+
+/* ---------------------------------------------------------------- 故事线（E4） */
+
+.storyline-list,
+.storyline-detail {
+  min-width: 0;
+  overflow: auto;
+}
+
+.storyline-detail h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.storyline-detail h4 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.snapshot-entry {
+  padding: 3px 0;
+  font-size: 12px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.batch-review {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf7;
+}
+
+.problems {
+  color: var(--danger);
+  font-size: 12px;
+}

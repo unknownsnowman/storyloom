@@ -823,6 +823,16 @@ export function App(): React.JSX.Element {
       openReferences: () => setDrawer(true),
       closeReferences: () => setDrawer(false),
       openAssetTab: () => setDrawer(true),
+      storylineState: () => ({
+        tabVisible: Boolean(document.querySelector('[data-testid=storylines-tab]')),
+        lines: document.querySelectorAll('[data-testid^=storyline-row-]').length,
+        title: document.querySelector('[data-testid=storyline-title]')?.textContent ?? '',
+        state: document.querySelector('[data-testid=storyline-state]')?.textContent ?? '',
+        entries: document.querySelectorAll('[data-testid=snapshot-entries] li').length,
+        batches: document.querySelectorAll('[data-testid^=batch-row-]').length,
+        review: Boolean(document.querySelector('[data-testid=batch-review]')),
+        problems: document.querySelectorAll('[data-testid=batch-problems] li').length,
+      }),
       assetState: () => ({
         tabVisible: Boolean(document.querySelector('[data-testid=assets-tab]')),
         summary: document.querySelector('[data-testid=assets-summary]')?.textContent ?? '',
@@ -1116,6 +1126,7 @@ export function App(): React.JSX.Element {
         <ReferencesDrawer
           projectId={state.projectId}
           currentChapterId={state.chapter?.id ?? null}
+          currentSessionId={session?.id ?? null}
           onClose={() => setDrawer(false)}
           onStatus={(text) => dispatch({ type: 'status', status: text })}
           onJumpToChapter={(chapterId, start, end) => {

@@ -258,6 +258,34 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await run('window.__wenmoSmoke.click("close-references")');
   await expect('抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
 
+  // ---- E4：故事线归档审核（列表 / 详情 / 批次差异 / 确认 / 结案）
+  await run('window.__wenmoSmoke.openAssetTab()');
+  await run('window.__wenmoSmoke.click("tab-panel-storylines")');
+  await expect('故事线标签打开', 'window.__wenmoSmoke.storylineState().tabVisible');
+  await expect('故事线列表有预置条目', 'window.__wenmoSmoke.storylineState().lines >= 1');
+  await run('(() => { const first = document.querySelector("[data-testid^=storyline-row-]"); first?.click(); })()');
+  await expect('故事线详情打开', '(window.__wenmoSmoke.storylineState().state ?? "").length > 0', 10000);
+  await expect('当前快照有条目', 'window.__wenmoSmoke.storylineState().entries >= 1');
+  await expect('批次列表有条目', 'window.__wenmoSmoke.storylineState().batches >= 1');
+  await run('(() => { const batch = document.querySelector("[data-testid^=batch-row-]"); batch?.click(); })()');
+  await expect('批次审核打开', 'window.__wenmoSmoke.storylineState().review', 10000);
+  await expect('缺坐标问题被列出', 'window.__wenmoSmoke.storylineState().problems >= 1');
+  // 拒绝一条（取消勾选）再确认 → 快照前进一版
+  await run('(() => { const box = document.querySelector("[data-testid^=accept-]"); box?.click(); })()');
+  await run('window.__wenmoSmoke.click("apply-batch")');
+  await expect(
+    '确认后快照前进一版',
+    '(window.__wenmoSmoke.storylineState().state ?? "").includes("当前快照 v2")',
+    15000,
+  );
+  await run('window.__wenmoSmoke.click("close-storyline")');
+  await expect(
+    '结案后状态变为已结案',
+    '(window.__wenmoSmoke.storylineState().state ?? "").includes("已结案")',
+    10000,
+  );
+  await run('window.__wenmoSmoke.click("close-references")');
+
   // ---- E3 收尾：设置（凭据 / 连接测试 / 默认模型 / 向量化）
   await run('window.__wenmoSmoke.openDialog("settings")');
   await expect('设置对话框打开', 'window.__wenmoSmoke.dialogState().settings');

@@ -1103,6 +1103,221 @@
    ]
   },
   {
+   "action": "storylines.list",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/storylines",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chapter_count",
+    "chapter_indexes",
+    "closed_snapshot_version",
+    "current_snapshot_version",
+    "description",
+    "id",
+    "pending_archive_count",
+    "project_id",
+    "status",
+    "status_label",
+    "title",
+    "updated_at"
+   ]
+  },
+  {
+   "action": "storylines.detail",
+   "method": "GET",
+   "path_template": "/api/storylines/{storylineId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "batches",
+    "chapter_count",
+    "chapter_indexes",
+    "chapters",
+    "closed_snapshot_version",
+    "current_snapshot",
+    "current_snapshot_version",
+    "description",
+    "id",
+    "pending_archive_count",
+    "project_id",
+    "snapshot_count",
+    "status",
+    "status_label",
+    "title",
+    "updated_at"
+   ]
+  },
+  {
+   "action": "storylines.snapshots",
+   "method": "GET",
+   "path_template": "/api/storylines/{storylineId}/snapshots",
+   "request_body": null,
+   "status": 200,
+   "fields": []
+  },
+  {
+   "action": "storylines.closePreview",
+   "method": "GET",
+   "path_template": "/api/storylines/{storylineId}/close-preview",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "counts",
+    "drifted",
+    "entries",
+    "promotable",
+    "status",
+    "storyline_id",
+    "title",
+    "version"
+   ]
+  },
+  {
+   "action": "storylines.archive",
+   "method": "POST",
+   "path_template": "/api/storylines/{storylineId}/archives",
+   "request_body": {
+    "message_ids": [
+     "…"
+    ],
+    "request_key": "…"
+   },
+   "status": 201,
+   "fields": [
+    "batch_id",
+    "created",
+    "job_id",
+    "status",
+    "storyline_id"
+   ],
+   "note": "登记归档任务（幂等：同 request_key 回同一批次）"
+  },
+  {
+   "action": "archiveBatches.get",
+   "method": "GET",
+   "path_template": "/api/archive-batches/{batchId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "applied_at",
+    "applied_snapshot_version",
+    "attempts",
+    "base_snapshot_version",
+    "created_at",
+    "diff",
+    "entries",
+    "error",
+    "id",
+    "model_name",
+    "ops_applied",
+    "problems",
+    "project_id",
+    "prompt_version",
+    "review",
+    "sources",
+    "status",
+    "status_label",
+    "storyline_id",
+    "summary"
+   ],
+   "note": "候选条目/差异/问题/来源一次给全"
+  },
+  {
+   "action": "archiveBatches.retry",
+   "method": "POST",
+   "path_template": "/api/archive-batches/{batchId}/retry",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "batch_id",
+    "created",
+    "job_id",
+    "status",
+    "storyline_id"
+   ],
+   "note": "重新生成候选（基于当前快照）"
+  },
+  {
+   "action": "archiveBatches.apply",
+   "method": "POST",
+   "path_template": "/api/archive-batches/{batchId}/apply",
+   "request_body": {
+    "decisions": [
+     "…"
+    ],
+    "note": "…"
+   },
+   "status": 200,
+   "fields": [
+    "accepted",
+    "already_applied",
+    "applied_snapshot_version",
+    "batch_id",
+    "edited",
+    "rejected"
+   ],
+   "note": "确认后追加快照；基础版本过期会 409 SNAPSHOT_STALE"
+  },
+  {
+   "action": "storylines.close",
+   "method": "POST",
+   "path_template": "/api/storylines/{storylineId}/close",
+   "request_body": {
+    "note": "…",
+    "promote": false
+   },
+   "status": 200,
+   "fields": [
+    "already_closed",
+    "frozen_version",
+    "promoted",
+    "snapshot_version",
+    "status",
+    "storyline_id"
+   ]
+  },
+  {
+   "action": "storylines.reopen",
+   "method": "POST",
+   "path_template": "/api/storylines/{storylineId}/reopen",
+   "request_body": {
+    "note": "…"
+   },
+   "status": 200,
+   "fields": [
+    "already_closed",
+    "frozen_version",
+    "promoted",
+    "snapshot_version",
+    "status",
+    "storyline_id"
+   ]
+  },
+  {
+   "action": "storylines.snapshot",
+   "method": "GET",
+   "path_template": "/api/storylines/{storylineId}/snapshots/{version}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "base_version",
+    "counts",
+    "created_at",
+    "created_by",
+    "entries",
+    "id",
+    "model_name",
+    "note",
+    "prompt_version",
+    "source_batch_id",
+    "storyline_id",
+    "summary",
+    "version"
+   ],
+   "note": "快照不可变：版本历史只追加"
+  },
+  {
    "action": "volumes.create",
    "method": "POST",
    "path_template": "/api/projects/{projectId}/volumes",

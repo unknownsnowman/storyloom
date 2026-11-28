@@ -34,9 +34,38 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import delete  # noqa: E402
+from sqlalchemy import delete, select  # noqa: E402
+
+ARC_CH_NAME = "契约故事线"
+ARCHIVE_CANDIDATE = {
+    "summary": "契约候选",
+    "entries": [
+        {
+            "key": "契约条目",
+            "section": "happened",
+            "section_label": "已发生",
+            "title": "契约条目",
+            "detail": "契约说明",
+            "plot": {"chapter_id": None, "chapter_index": 1, "scene_order": 0},
+            "plot_complete": True,
+            "sources": [],
+        }
+    ],
+    "problems": [],
+    "ops_applied": 1,
+    "diff": {
+        "added": [{"key": "契约条目", "title": "契约条目"}],
+        "updated": [],
+        "discarded": [],
+        "unchanged": 0,
+        "added_count": 1,
+        "updated_count": 0,
+        "discarded_count": 0,
+    },
+}
 
 from wenmo.api.app import app  # noqa: E402
+from wenmo.storage.models.agent import AgentMessage  # noqa: E402
 from wenmo.storage.models.references import Document  # noqa: E402
 from wenmo.storage.models.writing import Project  # noqa: E402
 from wenmo.storage.session import SessionLocal  # noqa: E402
@@ -735,6 +764,139 @@ def main() -> int:
                 client.post(f"/api/assets/{second_id}/reject", json={"reason": "契约拒绝"}),
                 path_template="/api/assets/{assetId}/reject",
                 request_body={"reason": "…"},
+            )
+
+        # ---- 故事线与归档批次（E4）：本机无模型，候选用服务层直接造（只为固定接口形状）
+        storyline = client.post(
+            f"/api/projects/{project_id}/storylines",
+            json={"title": "契约故事线", "description": "契约测试"},
+        )
+        record(
+            "storylines.list",
+            "GET",
+            client.get(f"/api/projects/{project_id}/storylines"),
+            path_template="/api/projects/{projectId}/storylines",
+        )
+        storyline_id = storyline.json().get("id") if storyline.status_code == 201 else None
+        if storyline_id:
+            client.post(f"/api/storylines/{storyline_id}/chapters", json={"chapter_id": chapter_id})
+            record(
+                "storylines.detail",
+                "GET",
+                client.get(f"/api/storylines/{storyline_id}"),
+                path_template="/api/storylines/{storylineId}",
+            )
+            record(
+                "storylines.snapshots",
+                "GET",
+                client.get(f"/api/storylines/{storyline_id}/snapshots"),
+                path_template="/api/storylines/{storylineId}/snapshots",
+            )
+            record(
+                "storylines.closePreview",
+                "GET",
+                client.get(f"/api/storylines/{storyline_id}/close-preview"),
+                path_template="/api/storylines/{storylineId}/close-preview",
+            )
+
+            # 造一个"待审核"批次：先经 API 建批次（会登记任务），再把候选直接写进库
+            with SessionLocal() as session:
+                from sqlalchemy import update as sa_update
+
+                from wenmo.storage.models.storyline import ArchiveBatch
+
+                first_message = session.scalars(
+                    select(AgentMessage.id).where(AgentMessage.session_id == uuid.UUID(session_id)).limit(1)
+                ).first()
+                source_id = str(first_message) if first_message else None
+            if source_id:
+                archived = client.post(
+                    f"/api/storylines/{storyline_id}/archives",
+                    json={"message_ids": [source_id], "request_key": f"contract-{uuid.uuid4().hex[:8]}"},
+                )
+                record(
+                    "storylines.archive",
+                    "POST",
+                    archived,
+                    path_template="/api/storylines/{storylineId}/archives",
+                    request_body={"message_ids": ["…"], "request_key": "…"},
+                    expected_status=201,
+                    note="登记归档任务（幂等：同 request_key 回同一批次）",
+                )
+                batch_id = archived.json().get("batch_id") if archived.status_code == 201 else None
+                if batch_id:
+                    with SessionLocal() as session:
+                        session.execute(
+                            sa_update(ArchiveBatch)
+                            .where(ArchiveBatch.id == uuid.UUID(batch_id))
+                            .values(
+                                status="needs_review",
+                                candidate=dict(
+                                    ARCHIVE_CANDIDATE,
+                                    entries=[
+                                        dict(
+                                            ARCHIVE_CANDIDATE["entries"][0],
+                                            plot={"chapter_id": chapter_id, "chapter_index": 1, "scene_order": 0},
+                                        )
+                                    ],
+                                ),
+                                base_snapshot_version=0,
+                            )
+                        )
+                        session.commit()
+                    record(
+                        "archiveBatches.get",
+                        "GET",
+                        client.get(f"/api/archive-batches/{batch_id}"),
+                        path_template="/api/archive-batches/{batchId}",
+                        note="候选条目/差异/问题/来源一次给全",
+                    )
+                    record(
+                        "archiveBatches.retry",
+                        "POST",
+                        client.post(f"/api/archive-batches/{batch_id}/retry"),
+                        path_template="/api/archive-batches/{batchId}/retry",
+                        note="重新生成候选（基于当前快照）",
+                    )
+                    # retry 会把批次打回 pending 并清空候选，这里再造一次待审核态给 apply 用
+                    with SessionLocal() as session:
+                        session.execute(
+                            sa_update(ArchiveBatch)
+                            .where(ArchiveBatch.id == uuid.UUID(batch_id))
+                            .values(status="needs_review", candidate=ARCHIVE_CANDIDATE)
+                        )
+                        session.commit()
+                    record(
+                        "archiveBatches.apply",
+                        "POST",
+                        client.post(
+                            f"/api/archive-batches/{batch_id}/apply",
+                            json={"decisions": [{"key": "契约条目", "action": "accept"}], "note": "契约确认"},
+                        ),
+                        path_template="/api/archive-batches/{batchId}/apply",
+                        request_body={"decisions": ["…"], "note": "…"},
+                        note="确认后追加快照；基础版本过期会 409 SNAPSHOT_STALE",
+                    )
+            record(
+                "storylines.close",
+                "POST",
+                client.post(f"/api/storylines/{storyline_id}/close", json={"note": "契约结案", "promote": False}),
+                path_template="/api/storylines/{storylineId}/close",
+                request_body={"note": "…", "promote": False},
+            )
+            record(
+                "storylines.reopen",
+                "POST",
+                client.post(f"/api/storylines/{storyline_id}/reopen", json={"note": "契约重开"}),
+                path_template="/api/storylines/{storylineId}/reopen",
+                request_body={"note": "…"},
+            )
+            record(
+                "storylines.snapshot",
+                "GET",
+                client.get(f"/api/storylines/{storyline_id}/snapshots/1"),
+                path_template="/api/storylines/{storylineId}/snapshots/{version}",
+                note="快照不可变：版本历史只追加",
             )
 
         # ---- 目录维护（E1 需要）

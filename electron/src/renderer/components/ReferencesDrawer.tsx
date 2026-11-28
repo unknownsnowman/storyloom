@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorText } from '../../shared/errors.ts';
 import { call, uploadDocument } from '../api/client.ts';
 import { AssetsTab } from './AssetsTab.tsx';
+import { StorylinesTab } from './StorylinesTab.tsx';
 
 export interface LibraryView {
   library_id: string;
@@ -83,6 +84,7 @@ export interface CitationView {
 export interface ReferencesDrawerProps {
   projectId: string | null;
   currentChapterId: string | null;
+  currentSessionId: string | null;
   onClose: () => void;
   onJumpToChapter: (chapterId: string, start: number, end: number) => void;
   onStatus: (text: string) => void;
@@ -91,11 +93,12 @@ export interface ReferencesDrawerProps {
 export function ReferencesDrawer({
   projectId,
   currentChapterId,
+  currentSessionId,
   onClose,
   onJumpToChapter,
   onStatus,
 }: ReferencesDrawerProps): React.JSX.Element {
-  const [panel, setPanel] = useState<'references' | 'assets'>('references');
+  const [panel, setPanel] = useState<'references' | 'assets' | 'storylines'>('references');
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [documents, setDocuments] = useState<DocumentView[]>([]);
@@ -289,6 +292,14 @@ export function ReferencesDrawer({
         >
           资产审核
         </button>
+        <button
+          type="button"
+          className={panel === 'storylines' ? 'primary' : ''}
+          onClick={() => setPanel('storylines')}
+          data-testid="tab-panel-storylines"
+        >
+          故事线
+        </button>
         {panel === 'references' ? (
           <>
             <button type="button" onClick={() => setTab('documents')} data-testid="tab-documents">
@@ -309,6 +320,8 @@ export function ReferencesDrawer({
 
       {panel === 'assets' ? (
         <AssetsTab projectId={projectId} onStatus={onStatus} onJumpToEvidence={onJumpToChapter} />
+      ) : panel === 'storylines' ? (
+        <StorylinesTab projectId={projectId} currentSessionId={currentSessionId} onStatus={onStatus} />
       ) : tab === 'documents' ? (
         <div className="drawer-body two-col">
           <div className="documents">

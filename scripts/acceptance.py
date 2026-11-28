@@ -863,7 +863,7 @@ def e0_smoke(suite: Suite) -> None:
     if proc.returncode == 2:
         suite.add("E0-05 Electron 冒烟（待验：环境不允许创建命名管道）", True, out.splitlines()[-1][:160])
         return
-    checks = out.count("ok ")
+    checks = _smoke_checks(out)
     suite.add(
         "E0-05 Electron 冒烟（窗口 / React / Tiptap / preload 桥）",
         proc.returncode == 0 and checks >= 4,
@@ -887,13 +887,31 @@ def e0_contract(suite: Suite) -> None:
     )
 
 
+def _smoke_checks(fallback: str) -> int:
+    """统计 DOM 断言条数。
+
+    为什么读日志文件而不是只看 stdout：`scripts/smoke.mjs` 只把日志**尾部**转发到终端
+    （避免刷屏），完整输出落在 `electron/.scratch/smoke.log`。按 stdout 数会把阈值算少，
+    白白误报失败。
+    """
+    log = ROOT / "electron" / ".scratch" / "smoke.log"
+    text = ""
+    if log.exists():
+        try:
+            text = log.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+    source = text if text.count("ok ") > fallback.count("ok ") else fallback
+    return sum(1 for line in source.splitlines() if line.startswith("ok "))
+
+
 def _smoke_data(suite: Suite, *, label: str, minimum: int) -> None:
     proc = _node_run(["scripts/smoke-data.mjs"], timeout=600)
     out = (proc.stdout + proc.stderr).strip()
     if proc.returncode == 2:
         suite.add(f"{label}（待验：环境不允许创建命名管道）", True, out.splitlines()[-1][:160])
         return
-    checks = out.count("ok ")
+    checks = _smoke_checks(out)
     ok = proc.returncode == 0 and checks >= minimum
     suite.add(
         label,
@@ -909,7 +927,7 @@ def e2_smoke_data(suite: Suite) -> None:
 
 def e3_smoke_data(suite: Suite) -> None:
     """E3 数据模式自检：选区改写 → Agent 运行（SSE）→ 候选 → 确认 → 恢复旧稿。"""
-    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=68)
+    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=77)
 
 
 E2_CHECKS = [
@@ -929,7 +947,7 @@ E3_CHECKS = [
 
 def e1_smoke_data(suite: Suite) -> None:
     """E1 数据模式自检：折叠 / 隐藏 / 拖拽 / 落盘 / 恢复默认（同一份 smoke 的布局段）。"""
-    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=68)
+    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=77)
 
 
 E1_CHECKS = [
@@ -941,7 +959,7 @@ E1_CHECKS = [
 
 def e4_smoke_data(suite: Suite) -> None:
     """E4 资料库自检：文档列表 / 检索 / 阅读高亮 / 引用登记与核对 / 回跳章节。"""
-    _smoke_data(suite, label="E4-03 数据模式自检（资料 / 检索 / 阅读 / 引用回跳）", minimum=68)
+    _smoke_data(suite, label="E4-04 数据模式自检（资料 / 检索 / 阅读 / 引用回跳 / 资产 / 故事线归档）", minimum=77)
 
 
 E4_CHECKS = [

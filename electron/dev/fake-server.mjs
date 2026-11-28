@@ -38,6 +38,9 @@ const db = {
   documents: new Map(), // id → {id, filename, text, chunks: [{id,index,start,end,text}]}
   citations: new Map(), // id → citation
   assets: new Map(), // id → asset（含 versions/evidence）
+  storylines: new Map(), // id → storyline
+  batches: new Map(), // id → archive batch
+  snapshots: new Map(), // `${storylineId}:${version}` → snapshot
   preference: null, // {credential_id, model_name}
   handoffs: new Map(), // id → handoff
   localOnly: false,
@@ -219,6 +222,98 @@ seedAsset({
   versions: [{ summary: '砚字是沈砚自己刻的，第 11 章揭晓' }],
   evidence: [],
 });
+
+/** 预置一条故事线 + 一个待审核批次（含新增/修正/废弃与一个缺坐标问题）。 */
+function seedStoryline() {
+  const id = uuid();
+  const chapters = [...db.chapters.values()].sort((a, b) => a.global_index - b.global_index);
+  const plot = (index) => ({ chapter_id: chapters[index]?.id ?? null, chapter_index: chapters[index]?.global_index ?? null });
+  const v1 = [
+    {
+      key: '断剑来自北境',
+      section: 'happened',
+      section_label: '已发生',
+      title: '断剑来自北境',
+      detail: '顾青认出了砚字',
+      plot: plot(1),
+      plot_complete: true,
+      sources: [],
+    },
+    {
+      key: '砚字归属',
+      section: 'open',
+      section_label: '未解决',
+      title: '砚字是谁刻的',
+      detail: '还没定',
+      plot: plot(0),
+      plot_complete: true,
+      sources: [],
+    },
+  ];
+  db.storylines.set(id, {
+    id,
+    project_id: db.projectId,
+    title: '断剑线',
+    description: '假后端预置：追查断剑来历',
+    status: 'active',
+    current_snapshot_version: 1,
+    closed_snapshot_version: null,
+    chapter_ids: chapters.map((chapter) => chapter.id),
+  });
+  db.snapshots.set(`${id}:1`, { version: 1, base_version: null, entries: v1, counts: { happened: 1, open: 1 }, summary: '第一版进度' });
+  const v2 = [
+    v1[0],
+    { ...v1[1], detail: '改成：砚字是沈砚自己刻的' },
+    {
+      key: '第 9 章让沈砚开口',
+      section: 'decided',
+      section_label: '已决定待写',
+      title: '第 9 章让沈砚开口',
+      detail: '不要逼问',
+      plot: plot(2),
+      plot_complete: true,
+      sources: [{ kind: 'message', id: uuid(), excerpt: '让沈砚自己说' }],
+    },
+    {
+      key: '军中传言',
+      section: 'alternative',
+      section_label: '备选',
+      title: '军中传言',
+      detail: '还没坐标',
+      plot: { chapter_id: null, chapter_index: null },
+      plot_complete: false,
+      sources: [],
+    },
+  ];
+  const batchId = uuid();
+  db.batches.set(batchId, {
+    id: batchId,
+    project_id: db.projectId,
+    storyline_id: id,
+    status: 'needs_review',
+    base_snapshot_version: 1,
+    candidate: {
+      summary: '这一批消息把断剑的来历说清楚了',
+      entries: v2,
+      problems: ['军中传言：缺少剧情坐标（哪一章可以开始使用）'],
+      diff: {
+        added: [v2[2]].map((entry) => ({ key: entry.key, title: entry.title })),
+        updated: [v2[1]].map((entry) => ({ key: entry.key, title: entry.title, changed_fields: ['detail'] })),
+        discarded: [],
+        unchanged: 1,
+        added_count: 1,
+        updated_count: 1,
+        discarded_count: 0,
+      },
+      ops_applied: 2,
+    },
+    applied_snapshot_version: null,
+    review: null,
+    sources: [{ ref: 'msg-1', kind: 'message', excerpt: '让沈砚自己开口' }],
+    created_at: now(),
+  });
+}
+seedStoryline();
 
 // ---------------------------------------------------------------- 会话与运行（E3）
 
@@ -793,6 +888,150 @@ function route(method, pathname, query, body) {
     if (method === 'POST' && suffix === '/reject') {
       candidate.status = 'rejected';
       return json(200, candidateOut(candidate));
+    }
+  }
+
+  // ---- 故事线 / 归档批次（E4）
+  const storylineSummary = (line) => ({
+    id: line.id,
+    project_id: line.project_id,
+    title: line.title,
+    description: line.description,
+    status: line.status,
+    status_label: line.status === 'closed' ? '已结案' : '进行中',
+    current_snapshot_version: line.current_snapshot_version,
+    closed_snapshot_version: line.closed_snapshot_version,
+    chapter_count: line.chapter_ids.length,
+    chapter_indexes: line.chapter_ids
+      .map((chapterId) => db.chapters.get(chapterId)?.global_index ?? 0)
+      .sort((a, b) => a - b),
+    pending_archive_count: [...db.batches.values()].filter(
+      (batch) => batch.storyline_id === line.id && batch.status === 'needs_review',
+    ).length,
+  });
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/storylines`) {
+    return json(200, [...db.storylines.values()].map(storylineSummary));
+  }
+  const storylineMatch = pathname.match(/^\/api\/storylines\/([0-9a-f-]{36})(\/close|\/reopen|\/snapshots|\/archives)?$/);
+  if (storylineMatch) {
+    const line = db.storylines.get(storylineMatch[1]);
+    if (!line) return error(404, 'STORYLINE_NOT_FOUND', '故事线不存在', {});
+    const suffix = storylineMatch[2] ?? '';
+    if (method === 'GET' && suffix === '') {
+      return json(200, {
+        ...storylineSummary(line),
+        chapters: line.chapter_ids.map((chapterId) => {
+          const chapter = db.chapters.get(chapterId);
+          return { chapter_id: chapterId, title: chapter?.title ?? '', global_index: chapter?.global_index ?? 0 };
+        }),
+        current_snapshot: db.snapshots.get(`${line.id}:${line.current_snapshot_version}`) ?? null,
+        snapshot_count: [...db.snapshots.keys()].filter((key) => key.startsWith(`${line.id}:`)).length,
+        batches: [...db.batches.values()]
+          .filter((batch) => batch.storyline_id === line.id)
+          .map((batch) => ({
+            id: batch.id,
+            status: batch.status,
+            base_snapshot_version: batch.base_snapshot_version,
+            applied_snapshot_version: batch.applied_snapshot_version,
+            created_at: batch.created_at,
+            error: '',
+          })),
+      });
+    }
+    if (method === 'POST' && suffix === '/close') {
+      line.status = 'closed';
+      line.closed_snapshot_version = line.current_snapshot_version;
+      return json(200, { status: 'closed', frozen_version: line.closed_snapshot_version, already_closed: false });
+    }
+    if (method === 'POST' && suffix === '/reopen') {
+      line.status = 'active';
+      line.closed_snapshot_version = null;
+      line.current_snapshot_version += 1;
+      return json(200, { status: 'active', frozen_version: 0, snapshot_version: line.current_snapshot_version });
+    }
+    if (method === 'POST' && suffix === '/archives') {
+      const batchId = uuid();
+      const base = db.snapshots.get(`${line.id}:${line.current_snapshot_version}`);
+      db.batches.set(batchId, {
+        id: batchId,
+        project_id: db.projectId,
+        storyline_id: line.id,
+        status: 'needs_review',
+        base_snapshot_version: line.current_snapshot_version,
+        candidate: {
+          summary: '（假后端）从当前会话归档',
+          entries: base?.entries ?? [],
+          problems: [],
+          diff: { added: [], updated: [], discarded: [], unchanged: base?.entries?.length ?? 0, added_count: 0, updated_count: 0, discarded_count: 0 },
+          ops_applied: 0,
+        },
+        applied_snapshot_version: null,
+        review: null,
+        sources: (body?.message_ids ?? []).map((id) => ({ ref: id, kind: 'message', excerpt: '' })),
+        created_at: now(),
+      });
+      return json(201, { batch_id: batchId, storyline_id: line.id, status: 'needs_review', created: true });
+    }
+  }
+  const batchMatch = pathname.match(/^\/api\/archive-batches\/([0-9a-f-]{36})(\/apply|\/retry)?$/);
+  if (batchMatch) {
+    const batch = db.batches.get(batchMatch[1]);
+    if (!batch) return error(404, 'ARCHIVE_BATCH_NOT_FOUND', '批次不存在', {});
+    const suffix = batchMatch[2] ?? '';
+    if (method === 'GET' && suffix === '') {
+      return json(200, {
+        id: batch.id,
+        status: batch.status,
+        status_label:
+          batch.status === 'needs_review' ? '待审核' : batch.status === 'applied' ? '已归档' : batch.status,
+        base_snapshot_version: batch.base_snapshot_version,
+        applied_snapshot_version: batch.applied_snapshot_version,
+        summary: batch.candidate.summary,
+        entries: batch.candidate.entries,
+        problems: batch.candidate.problems,
+        diff: batch.candidate.diff,
+        sources: batch.sources,
+        review: batch.review,
+      });
+    }
+    if (method === 'POST' && suffix === '/apply') {
+      const line = db.storylines.get(batch.storyline_id);
+      if (!line) return error(404, 'STORYLINE_NOT_FOUND', '故事线不存在', {});
+      if (line.current_snapshot_version !== batch.base_snapshot_version) {
+        batch.status = 'stale';
+        return error(409, 'SNAPSHOT_STALE', '基础快照已过期', {
+          base_version: batch.base_snapshot_version,
+          current_version: line.current_snapshot_version,
+        });
+      }
+      const rejectedKeys = new Set(
+        (body?.decisions ?? []).filter((item) => item.action === 'reject').map((item) => item.key),
+      );
+      const entries = batch.candidate.entries.filter((entry) => !rejectedKeys.has(entry.key));
+      const version = line.current_snapshot_version + 1;
+      db.snapshots.set(`${line.id}:${version}`, {
+        version,
+        base_version: batch.base_snapshot_version,
+        entries,
+        counts: {},
+        summary: batch.candidate.summary,
+      });
+      line.current_snapshot_version = version;
+      batch.status = 'applied';
+      batch.applied_snapshot_version = version;
+      batch.review = { decisions: body?.decisions ?? [], note: body?.note ?? '' };
+      return json(200, {
+        batch_id: batch.id,
+        applied_snapshot_version: version,
+        already_applied: false,
+        accepted: entries.length,
+        rejected: rejectedKeys.size,
+        edited: 0,
+      });
+    }
+    if (method === 'POST' && suffix === '/retry') {
+      batch.status = 'needs_review';
+      return json(200, { batch_id: batch.id, status: 'needs_review', created: false });
     }
   }
 

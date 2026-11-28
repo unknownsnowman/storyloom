@@ -133,7 +133,24 @@ export type ActionRequest =
   | { action: 'assets.get'; assetId: string }
   | { action: 'assets.confirm'; assetId: string; version?: number }
   | { action: 'assets.reject'; assetId: string; reason?: string }
-  | { action: 'assets.resolveConflict'; assetId: string; keepVersion: number };
+  | { action: 'assets.resolveConflict'; assetId: string; keepVersion: number }
+  | { action: 'storylines.list'; projectId: string }
+  | { action: 'storylines.detail'; storylineId: string }
+  | { action: 'storylines.snapshots'; storylineId: string }
+  | { action: 'storylines.snapshot'; storylineId: string; version: number }
+  | { action: 'storylines.closePreview'; storylineId: string }
+  | { action: 'storylines.close'; storylineId: string; note?: string; promote?: boolean }
+  | { action: 'storylines.reopen'; storylineId: string; note?: string }
+  | {
+      action: 'storylines.archive';
+      storylineId: string;
+      messageIds?: string[];
+      chapterIds?: string[];
+      requestKey?: string;
+    }
+  | { action: 'archiveBatches.get'; batchId: string }
+  | { action: 'archiveBatches.apply'; batchId: string; decisions?: Array<Record<string, unknown>>; note?: string }
+  | { action: 'archiveBatches.retry'; batchId: string };
 
 export type ActionName = ActionRequest['action'];
 
@@ -552,6 +569,58 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       if (args['reason'] !== undefined) body['reason'] = optionalText(args, 'reason', 1000) ?? '';
       return { method: 'POST', path: `/api/assets/${assetId}/reject`, body };
     }
+    case 'storylines.list':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/storylines` };
+    case 'storylines.detail':
+      return { method: 'GET', path: `/api/storylines/${requireUuid(args, 'storylineId')}` };
+    case 'storylines.snapshots':
+      return { method: 'GET', path: `/api/storylines/${requireUuid(args, 'storylineId')}/snapshots` };
+    case 'storylines.snapshot': {
+      const storylineId = requireUuid(args, 'storylineId');
+      const version = requireInt(args, 'version', 0, MAX_REVISION);
+      return { method: 'GET', path: `/api/storylines/${storylineId}/snapshots/${version}` };
+    }
+    case 'storylines.closePreview':
+      return { method: 'GET', path: `/api/storylines/${requireUuid(args, 'storylineId')}/close-preview` };
+    case 'storylines.close': {
+      const storylineId = requireUuid(args, 'storylineId');
+      const body: Record<string, unknown> = {};
+      if (args['note'] !== undefined) body['note'] = optionalText(args, 'note', 1000) ?? '';
+      if (args['promote'] !== undefined) body['promote'] = args['promote'] === true;
+      return { method: 'POST', path: `/api/storylines/${storylineId}/close`, body };
+    }
+    case 'storylines.reopen': {
+      const storylineId = requireUuid(args, 'storylineId');
+      const body: Record<string, unknown> = {};
+      if (args['note'] !== undefined) body['note'] = optionalText(args, 'note', 1000) ?? '';
+      return { method: 'POST', path: `/api/storylines/${storylineId}/reopen`, body };
+    }
+    case 'storylines.archive': {
+      const storylineId = requireUuid(args, 'storylineId');
+      const messageIds = Array.isArray(args['messageIds'])
+        ? args['messageIds'].map((item) => requireUuid({ id: item }, 'id'))
+        : [];
+      const chapterRevisions = Array.isArray(args['chapterIds'])
+        ? args['chapterIds'].map((item) => ({ chapter_id: requireUuid({ id: item }, 'id') }))
+        : [];
+      if (messageIds.length === 0 && chapterRevisions.length === 0) {
+        throw new BridgeError('INVALID_REQUEST', '归档至少要选一条消息或一章修订', {});
+      }
+      const body: Record<string, unknown> = { message_ids: messageIds, chapter_revisions: chapterRevisions };
+      if (args['requestKey'] !== undefined) body['request_key'] = requireText(args, 'requestKey', 64);
+      return { method: 'POST', path: `/api/storylines/${storylineId}/archives`, body };
+    }
+    case 'archiveBatches.get':
+      return { method: 'GET', path: `/api/archive-batches/${requireUuid(args, 'batchId')}` };
+    case 'archiveBatches.apply': {
+      const batchId = requireUuid(args, 'batchId');
+      const body: Record<string, unknown> = {};
+      if (Array.isArray(args['decisions'])) body['decisions'] = args['decisions'];
+      if (args['note'] !== undefined) body['note'] = optionalText(args, 'note', 1000) ?? '';
+      return { method: 'POST', path: `/api/archive-batches/${batchId}/apply`, body };
+    }
+    case 'archiveBatches.retry':
+      return { method: 'POST', path: `/api/archive-batches/${requireUuid(args, 'batchId')}/retry` };
     case 'assets.resolveConflict': {
       const assetId = requireUuid(args, 'assetId');
       const keepVersion = requireInt(args, 'keepVersion', 0, MAX_REVISION);
@@ -643,4 +712,15 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'assets.confirm',
   'assets.reject',
   'assets.resolveConflict',
+  'storylines.list',
+  'storylines.detail',
+  'storylines.snapshots',
+  'storylines.snapshot',
+  'storylines.closePreview',
+  'storylines.close',
+  'storylines.reopen',
+  'storylines.archive',
+  'archiveBatches.get',
+  'archiveBatches.apply',
+  'archiveBatches.retry',
 ];
