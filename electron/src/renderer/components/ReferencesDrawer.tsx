@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorText } from '../../shared/errors.ts';
 import { call, openReader, uploadDocument } from '../api/client.ts';
 import { AssetsTab } from './AssetsTab.tsx';
+import { JobsTab } from './JobsTab.tsx';
 import { StorylinesTab } from './StorylinesTab.tsx';
 
 export interface LibraryView {
@@ -104,7 +105,7 @@ export function ReferencesDrawer({
   onStatus,
   onCitationsChanged,
 }: ReferencesDrawerProps): React.JSX.Element {
-  const [panel, setPanel] = useState<'references' | 'assets' | 'storylines'>('references');
+  const [panel, setPanel] = useState<'references' | 'assets' | 'storylines' | 'jobs'>('references');
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [documents, setDocuments] = useState<DocumentView[]>([]);
@@ -315,6 +316,14 @@ export function ReferencesDrawer({
         >
           故事线
         </button>
+        <button
+          type="button"
+          className={panel === 'jobs' ? 'primary' : ''}
+          onClick={() => setPanel('jobs')}
+          data-testid="tab-panel-jobs"
+        >
+          任务
+        </button>
         {panel === 'references' ? (
           <>
             <button type="button" onClick={() => setTab('documents')} data-testid="tab-documents">
@@ -337,6 +346,8 @@ export function ReferencesDrawer({
         <AssetsTab projectId={projectId} projectTitle={projectTitle} onStatus={onStatus} onJumpToEvidence={onJumpToChapter} />
       ) : panel === 'storylines' ? (
         <StorylinesTab projectId={projectId} currentSessionId={currentSessionId} onStatus={onStatus} />
+      ) : panel === 'jobs' ? (
+        <JobsTab projectId={projectId} onStatus={onStatus} />
       ) : tab === 'documents' ? (
         <div className="drawer-body two-col">
           <div className="documents">

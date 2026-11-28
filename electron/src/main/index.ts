@@ -440,6 +440,31 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await expect('证据可点（能回跳章节）', 'window.__wenmoSmoke.assetState().evidence >= 1');
   await run('(() => { const ev = document.querySelector("[data-testid^=evidence-]"); ev?.click(); })()');
   await expect('证据回跳会选中正文区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
+  // ---- E4：任务面板（状态说人话 / 失败原因 / 可重试性以后端为准）
+  await run('window.__wenmoSmoke.click("tab-panel-jobs")');
+  await expect('任务面板打开', 'window.__wenmoSmoke.jobsState().tabVisible');
+  await expect('任务列表有预置任务', 'window.__wenmoSmoke.jobsState().rows >= 3');
+  await expect(
+    '要人处理的排最前（失败在最上面）',
+    '(window.__wenmoSmoke.jobsState().first ?? "").includes("失败")',
+  );
+  await expect('失败原因原文可见', 'window.__wenmoSmoke.jobsState().errors >= 1');
+  await expect(
+    '只有后端说可重试的才给重试按钮',
+    '(() => { const s = window.__wenmoSmoke.jobsState(); return s.retryable >= 1 && s.retryable <= 2; })()',
+  );
+  await run('(() => { const btn = document.querySelector("[data-testid^=retry-]"); btn?.click(); })()');
+  await expect(
+    '重试后状态变化并回报',
+    '(document.querySelector("[data-testid=status-text]")?.textContent ?? "").includes("已重试")',
+    15000,
+  );
+  await expect(
+    '重试后不再需要人处理（失败数下降）',
+    '(() => { const s = window.__wenmoSmoke.jobsState(); return s.errors === 0 || !(s.first ?? "").includes("失败"); })()',
+    15000,
+  );
+
   await run('window.__wenmoSmoke.click("close-references")');
   await expect('抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
 

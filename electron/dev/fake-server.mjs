@@ -37,6 +37,7 @@ const db = {
   credentials: new Map(), // id → credential
   documents: new Map(), // id → {id, filename, text, chunks: [{id,index,start,end,text}]}
   citations: new Map(), // id → citation
+  jobs: new Map(), // id → job（后台任务面板）
   assets: new Map(), // id → asset（含 versions/evidence）
   storylines: new Map(), // id → storyline
   batches: new Map(), // id → archive batch
@@ -314,6 +315,53 @@ function seedStoryline() {
   });
 }
 seedStoryline();
+
+function seedJob({ kind, status, stage, attempts, lastError = '', result = null, minutesAgo = 0 }) {
+  const id = uuid();
+  const created = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  db.jobs.set(id, {
+    id,
+    kind,
+    status,
+    stage,
+    attempts,
+    max_attempts: 3,
+    project_id: db.projectId,
+    target_type: kind === 'archive_storyline' ? 'storyline' : 'document',
+    target_id: uuid(),
+    last_error: lastError,
+    result,
+    created_at: created,
+    started_at: created,
+    ended_at: status === 'running' ? null : created,
+  });
+}
+
+// 一条失败（可重试）、一条待审核、一条已完成：任务面板的三类都要有东西可看
+seedJob({
+  kind: 'extract_assets',
+  status: 'failed',
+  stage: 'extract',
+  attempts: 3,
+  lastError: 'MODEL_NOT_CONFIGURED：没有可用模型，抽取被跳过',
+  minutesAgo: 30,
+});
+seedJob({
+  kind: 'archive_storyline',
+  status: 'needs_review',
+  stage: 'candidate_ready',
+  attempts: 1,
+  result: { batch_id: uuid() },
+  minutesAgo: 10,
+});
+seedJob({
+  kind: 'ingest_document',
+  status: 'ok',
+  stage: 'done',
+  attempts: 1,
+  result: { document_id: uuid(), chunk_count: 12 },
+  minutesAgo: 90,
+});
 
 function seedConversation(title, turns) {
   const id = uuid();
@@ -1105,6 +1153,24 @@ function route(method, pathname, query, body) {
 
   // ---- 资产审核（E4）
   const validEvidence = (asset) => asset.evidence.filter((item) => item.valid !== false).length;
+  const jobOut = (job) => ({
+    id: job.id,
+    kind: job.kind,
+    status: job.status,
+    stage: job.stage,
+    attempts: job.attempts,
+    max_attempts: job.max_attempts,
+    project_id: job.project_id,
+    target_type: job.target_type,
+    target_id: job.target_id,
+    last_error: job.last_error,
+    result: job.result,
+    retryable: ['failed', 'needs_review', 'cancelled'].includes(job.status),
+    created_at: job.created_at,
+    started_at: job.started_at,
+    ended_at: job.ended_at,
+  });
+
   const assetSummary = (asset) => ({
     id: asset.id,
     kind: asset.kind,
@@ -1142,6 +1208,37 @@ function route(method, pathname, query, body) {
   if (method === 'GET' && pathname === `/api/projects/${db.projectId}/assets`) {
     return json(200, [...db.assets.values()].map(assetSummary));
   }
+  // ---- 后台任务（任务面板）
+  if (method === 'GET' && pathname === '/api/jobs') {
+    const projectId = query.get('project_id');
+    const limit = Number(query.get('limit') ?? 50);
+    const rows = [...db.jobs.values()]
+      .filter((job) => !projectId || job.project_id === projectId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, limit)
+      .map(jobOut);
+    // 真后端 `JobListOut` 只有 `jobs`（没有 total）：别在假后端里多造字段
+    return json(200, { jobs: rows });
+  }
+  const jobMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})(\/retry)?$/);
+  if (jobMatch) {
+    const job = db.jobs.get(jobMatch[1]);
+    if (!job) return error(404, 'NOT_FOUND', '任务不存在', {});
+    if (method === 'POST' && jobMatch[2] === '/retry') {
+      // 真后端语义：只有 failed/needs_review/cancelled 可重试，其它回 409
+      if (!['failed', 'needs_review', 'cancelled'].includes(job.status)) {
+        return error(409, 'JOB_NOT_RETRYABLE', '这个任务当前状态不能重试', { status: job.status });
+      }
+      job.status = 'ok';
+      job.stage = 'done';
+      job.attempts = Math.min(job.attempts + 1, job.max_attempts);
+      job.last_error = '';
+      job.ended_at = now();
+      return json(200, jobOut(job));
+    }
+    if (method === 'GET' && !jobMatch[2]) return json(200, jobOut(job));
+  }
+
   const assetMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]{36})(\/confirm|\/reject|\/resolve-conflict)?$/);
   if (assetMatch) {
     const asset = db.assets.get(assetMatch[1]);

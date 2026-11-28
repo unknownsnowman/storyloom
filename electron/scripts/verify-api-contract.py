@@ -893,6 +893,34 @@ def main() -> int:
                         request_body={"decisions": ["…"], "note": "…"},
                         note="确认后追加快照；基础版本过期会 409 SNAPSHOT_STALE",
                     )
+            # 后台任务（任务面板）：归档刚登记了一个任务，正好拿它固定 jobs.* 的形状
+            listed_jobs = client.get("/api/jobs", params={"project_id": project_id, "limit": 20})
+            record(
+                "jobs.list",
+                "GET",
+                listed_jobs,
+                path_template="/api/jobs",
+                note="按创建时间倒序；retryable 由后端判定",
+            )
+            job_id = None
+            if listed_jobs.status_code == 200:
+                rows = listed_jobs.json().get("jobs") or []
+                job_id = rows[0].get("id") if rows else None
+            if job_id:
+                record(
+                    "jobs.get",
+                    "GET",
+                    client.get(f"/api/jobs/{job_id}"),
+                    path_template="/api/jobs/{jobId}",
+                )
+                record(
+                    "jobs.retry",
+                    "POST",
+                    client.post(f"/api/jobs/{job_id}/retry"),
+                    path_template="/api/jobs/{jobId}/retry",
+                    note="只有 failed/needs_review/cancelled 可重试，否则 409 JOB_NOT_RETRYABLE",
+                )
+
             record(
                 "storylines.close",
                 "POST",

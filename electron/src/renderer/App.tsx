@@ -992,6 +992,7 @@ export function App(): React.JSX.Element {
       openReferences: () => setDrawer(true),
       closeReferences: () => setDrawer(false),
       openAssetTab: () => setDrawer(true),
+      openJobsTab: () => setDrawer(true),
       agentStoryline: () => {
         const select = document.querySelector('[data-testid=storyline-select]') as HTMLSelectElement | null;
         return {
@@ -1001,6 +1002,14 @@ export function App(): React.JSX.Element {
           runLine: document.querySelector('[data-testid=run-storylines]')?.textContent ?? '',
         };
       },
+      jobsState: () => ({
+        tabVisible: Boolean(document.querySelector('[data-testid=jobs-tab]')),
+        summary: document.querySelector('[data-testid=jobs-summary]')?.textContent ?? '',
+        rows: document.querySelectorAll('[data-testid^=job-status-]').length,
+        retryable: document.querySelectorAll('[data-testid^=retry-]').length,
+        errors: document.querySelectorAll('[data-testid^=job-] .job-error').length,
+        first: document.querySelector('[data-testid^=job-status-]')?.textContent ?? '',
+      }),
       archiveState: () => ({
         open: Boolean(document.querySelector('[data-testid=archive-dialog]')),
         sessions: document.querySelectorAll('[data-testid^=archive-session-]').length,

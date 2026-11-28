@@ -927,7 +927,7 @@ def e2_smoke_data(suite: Suite) -> None:
 
 def e3_smoke_data(suite: Suite) -> None:
     """E3 数据模式自检：选区改写 → Agent 运行（SSE）→ 候选 → 确认 → 恢复旧稿。"""
-    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=107)
+    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=114)
 
 
 E2_CHECKS = [
@@ -947,7 +947,7 @@ E3_CHECKS = [
 
 def e1_smoke_data(suite: Suite) -> None:
     """E1 数据模式自检：折叠 / 隐藏 / 拖拽 / 落盘 / 恢复默认（同一份 smoke 的布局段）。"""
-    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=107)
+    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=114)
 
 
 E1_CHECKS = [
@@ -959,7 +959,7 @@ E1_CHECKS = [
 
 def e4_smoke_data(suite: Suite) -> None:
     """E4 资料库自检：文档列表 / 检索 / 阅读高亮 / 引用登记与核对 / 回跳章节。"""
-    _smoke_data(suite, label="E4-04 数据模式自检（资料 / 检索 / 阅读 / 引用回跳 / 资产 / 故事线归档）", minimum=107)
+    _smoke_data(suite, label="E4-04 数据模式自检（资料 / 检索 / 阅读 / 引用回跳 / 资产 / 故事线归档）", minimum=114)
 
 
 def e5_api_lifecycle(suite: Suite) -> None:

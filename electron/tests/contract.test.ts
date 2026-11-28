@@ -53,6 +53,7 @@ const assetId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const storylineId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const batchId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const messageId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+const jobId = '11111111-1111-4111-8111-111111111111';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -167,6 +168,9 @@ const SAMPLES: Record<string, ActionRequest> = {
     note: '契约确认',
   },
   'archiveBatches.retry': { action: 'archiveBatches.retry', batchId },
+  'jobs.list': { action: 'jobs.list', projectId, limit: 20 },
+  'jobs.get': { action: 'jobs.get', jobId },
+  'jobs.retry': { action: 'jobs.retry', jobId },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
@@ -187,6 +191,7 @@ const substitute = (template: string, sample: Record<string, unknown>): string =
       assetId,
       storylineId,
       batchId,
+      jobId,
     };
     const value = fixed[key] ?? sample[key];
     return String(value ?? '');
@@ -317,6 +322,9 @@ test('前端依赖的响应字段在后端真实存在', () => {
     ],
     'archiveBatches.apply': ['batch_id', 'accepted', 'rejected', 'edited', 'applied_snapshot_version', 'already_applied'],
     'archiveBatches.retry': ['batch_id', 'storyline_id', 'status', 'created', 'job_id'],
+    'jobs.list': ['jobs'],
+    'jobs.get': ['id', 'kind', 'status', 'stage', 'attempts', 'max_attempts', 'retryable', 'last_error', 'result'],
+    'jobs.retry': ['id', 'status', 'attempts', 'retryable'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测

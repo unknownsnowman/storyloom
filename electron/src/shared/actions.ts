@@ -151,7 +151,10 @@ export type ActionRequest =
     }
   | { action: 'archiveBatches.get'; batchId: string }
   | { action: 'archiveBatches.apply'; batchId: string; decisions?: Array<Record<string, unknown>>; note?: string }
-  | { action: 'archiveBatches.retry'; batchId: string };
+  | { action: 'archiveBatches.retry'; batchId: string }
+  | { action: 'jobs.list'; projectId?: string; limit?: number }
+  | { action: 'jobs.get'; jobId: string }
+  | { action: 'jobs.retry'; jobId: string };
 
 export type ActionName = ActionRequest['action'];
 
@@ -629,6 +632,16 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'archiveBatches.retry':
       return { method: 'POST', path: `/api/archive-batches/${requireUuid(args, 'batchId')}/retry` };
+    case 'jobs.list': {
+      const query: Record<string, string | number> = {};
+      if (args['projectId'] !== undefined) query['project_id'] = requireUuid(args, 'projectId');
+      query['limit'] = args['limit'] === undefined ? 50 : requireInt(args, 'limit', 1, 200);
+      return { method: 'GET', path: '/api/jobs', query };
+    }
+    case 'jobs.get':
+      return { method: 'GET', path: `/api/jobs/${requireUuid(args, 'jobId')}` };
+    case 'jobs.retry':
+      return { method: 'POST', path: `/api/jobs/${requireUuid(args, 'jobId')}/retry` };
     case 'assets.resolveConflict': {
       const assetId = requireUuid(args, 'assetId');
       const keepVersion = requireInt(args, 'keepVersion', 0, MAX_REVISION);
@@ -732,4 +745,7 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'archiveBatches.get',
   'archiveBatches.apply',
   'archiveBatches.retry',
+  'jobs.list',
+  'jobs.get',
+  'jobs.retry',
 ];

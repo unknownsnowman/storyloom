@@ -1281,6 +1281,66 @@
    "note": "确认后追加快照；基础版本过期会 409 SNAPSHOT_STALE"
   },
   {
+   "action": "jobs.list",
+   "method": "GET",
+   "path_template": "/api/jobs",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "jobs"
+   ],
+   "note": "按创建时间倒序；retryable 由后端判定"
+  },
+  {
+   "action": "jobs.get",
+   "method": "GET",
+   "path_template": "/api/jobs/{jobId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "attempts",
+    "created_at",
+    "ended_at",
+    "id",
+    "kind",
+    "last_error",
+    "max_attempts",
+    "project_id",
+    "result",
+    "retryable",
+    "stage",
+    "started_at",
+    "status",
+    "target_id",
+    "target_type"
+   ]
+  },
+  {
+   "action": "jobs.retry",
+   "method": "POST",
+   "path_template": "/api/jobs/{jobId}/retry",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "attempts",
+    "created_at",
+    "ended_at",
+    "id",
+    "kind",
+    "last_error",
+    "max_attempts",
+    "project_id",
+    "result",
+    "retryable",
+    "stage",
+    "started_at",
+    "status",
+    "target_id",
+    "target_type"
+   ],
+   "note": "只有 failed/needs_review/cancelled 可重试，否则 409 JOB_NOT_RETRYABLE"
+  },
+  {
    "action": "storylines.close",
    "method": "POST",
    "path_template": "/api/storylines/{storylineId}/close",
