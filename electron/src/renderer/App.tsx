@@ -1019,6 +1019,11 @@ export function App(): React.JSX.Element {
       }),
       assetState: () => ({
         tabVisible: Boolean(document.querySelector('[data-testid=assets-tab]')),
+        participating: [...document.querySelectorAll('button[data-testid^=asset-]')].filter((element) =>
+          (element.textContent ?? '').includes('参与写作'),
+        ).length,
+        picked: document.querySelector('[data-testid=assets-picked]')?.textContent ?? '',
+        blocked: document.querySelectorAll('[data-testid=batch-blocked] li').length,
         summary: document.querySelector('[data-testid=assets-summary]')?.textContent ?? '',
         items: document.querySelectorAll('[data-testid^=asset-]:not([data-testid=asset-detail]):not([data-testid=asset-state]):not([data-testid=asset-versions]):not([data-testid=asset-evidence])').length,
         state: document.querySelector('[data-testid=asset-state]')?.textContent ?? '',
@@ -1367,6 +1372,7 @@ export function App(): React.JSX.Element {
       {drawer ? (
         <ReferencesDrawer
           projectId={state.projectId}
+          projectTitle={state.tree?.project.title ?? ''}
           currentChapterId={state.chapter?.id ?? null}
           currentSessionId={session?.id ?? null}
           onClose={() => setDrawer(false)}

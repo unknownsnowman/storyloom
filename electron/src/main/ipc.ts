@@ -9,7 +9,8 @@
  * 以后加能力（Agent 运行、资料、故事线）只往动作表里加，不加通道。
  */
 
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -30,6 +31,7 @@ export const LAYOUT_SAVE = 'wenmo:layout-save';
 export const LAYOUT_RESET = 'wenmo:layout-reset';
 export const UPLOAD_DOCUMENT = 'wenmo:upload-document';
 export const READER_OPEN = 'wenmo:reader-open';
+export const EXPORT_TEXT = 'wenmo:export-text';
 export const API_STATUS = 'wenmo:api-status';
 export const API_LOG = 'wenmo:api-log';
 export const API_RESTART = 'wenmo:api-restart';
@@ -240,6 +242,49 @@ export function registerApiIpc(getWindow: () => BrowserWindow | null, service: A
   });
 }
 
+/**
+ * 导出文本通道：系统保存框 → 写文件（渲染层没有文件权限）。
+ *
+ * 自检时用 `WENMO_SMOKE_EXPORT=<路径>` 跳过系统对话框——**只在 `--smoke` 下生效**，
+ * 正常启动永远走用户选择，免得出现"没问就写进某个固定路径"的行为。
+ */
+export function registerExportIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle(EXPORT_TEXT, async (event: IpcMainInvokeEvent, raw: unknown) => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
+    const payload = (raw ?? {}) as Record<string, unknown>;
+    const defaultName = typeof payload['defaultName'] === 'string' ? payload['defaultName'] : 'export.md';
+    const content = typeof payload['content'] === 'string' ? payload['content'] : '';
+    if (!content) return failure('INVALID_REQUEST', '没有可导出的内容', {});
+    const safeName = defaultName.replace(/[\\/:*?"<>|]/g, '_');
+
+    const smokePath = process.argv.includes('--smoke') ? process.env['WENMO_SMOKE_EXPORT'] : undefined;
+    if (smokePath) {
+      try {
+        fs.mkdirSync(path.dirname(smokePath), { recursive: true });
+        fs.writeFileSync(smokePath, content, 'utf8');
+        return { ok: true, status: 0, data: { path: smokePath, saved: true } };
+      } catch (error) {
+        return failure('EXPORT_FAILED', error instanceof Error ? error.message : String(error));
+      }
+    }
+
+    const picked = await dialog.showSaveDialog(window, {
+      title: '导出资产清单',
+      defaultPath: path.join(app.getPath('documents'), safeName),
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (picked.canceled || !picked.filePath) return { ok: true, status: 0, data: { canceled: true, saved: false } };
+    try {
+      fs.writeFileSync(picked.filePath, content, 'utf8');
+      return { ok: true, status: 0, data: { path: picked.filePath, saved: true } };
+    } catch (error) {
+      return failure('EXPORT_FAILED', error instanceof Error ? error.message : String(error));
+    }
+  });
+}
+
 /** 浮窗通道：开一个资料阅读浮窗（位置由主进程按真实屏幕夹好）。 */
 export function registerReaderIpc(getWindow: () => BrowserWindow | null, readers: ReaderWindows): void {
   ipcMain.handle(READER_OPEN, async (event: IpcMainInvokeEvent, raw: unknown) => {
@@ -268,6 +313,7 @@ export function unregisterIpc(): void {
   ipcMain.removeHandler(LAYOUT_RESET);
   ipcMain.removeHandler(UPLOAD_DOCUMENT);
   ipcMain.removeHandler(READER_OPEN);
+  ipcMain.removeHandler(EXPORT_TEXT);
   ipcMain.removeHandler(API_STATUS);
   ipcMain.removeHandler(API_LOG);
   ipcMain.removeHandler(API_RESTART);

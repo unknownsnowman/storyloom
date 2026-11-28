@@ -29,6 +29,11 @@ export interface WenmoBridgeLike {
     status: number;
     data: unknown;
   }>;
+  exportText: (payload: { defaultName: string; content: string }) => Promise<{
+    ok: boolean;
+    status: number;
+    data: unknown;
+  }>;
   apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -57,6 +62,17 @@ export async function openReader(
   if (response.ok) return { ok: true };
   const body = (response.data ?? {}) as Partial<ApiErrorBody>;
   return { ok: false, code: typeof body.code === 'string' ? body.code : 'INTERNAL_ERROR' };
+}
+
+/** 导出文本到文件（主进程弹系统保存框；渲染层没有文件权限）。 */
+export async function exportText(
+  defaultName: string,
+  content: string,
+): Promise<{ ok: boolean; path?: string; canceled?: boolean; code?: string }> {
+  const response = await bridge().exportText({ defaultName, content });
+  const data = (response.data ?? {}) as { path?: string; canceled?: boolean; code?: string };
+  if (response.ok) return { ok: true, ...(data.path ? { path: data.path } : {}), ...(data.canceled ? { canceled: true } : {}) };
+  return { ok: false, code: typeof data.code === 'string' ? data.code : 'EXPORT_FAILED' };
 }
 
 /** 查一次本地服务状态（主进程负责"谁启动的"，界面只显示）。 */

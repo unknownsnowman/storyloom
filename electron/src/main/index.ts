@@ -17,6 +17,7 @@ import {
   registerApiIpc,
   registerIpc,
   registerLayoutIpc,
+  registerExportIpc,
   registerReaderIpc,
   registerStreamIpc,
   registerUploadIpc,
@@ -397,6 +398,45 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     '(window.__wenmoSmoke.assetState().state ?? "").includes("参与写作")',
     10000,
   );
+  // ---- E4：批量确认（逐条串行、失败逐条回报）+ 导出清单
+  // 先把"单条确认"的结果等进队列，否则批量断言会被上一次 reload 污染成假绿
+  await expect('单条确认已反映到队列', 'window.__wenmoSmoke.assetState().participating === 1', 15000);
+  await run('window.__wenmoSmoke.click("pick-all")');
+  await expect('全选后显示可确认条数', '(window.__wenmoSmoke.assetState().picked ?? "").includes("可确认 1 条")');
+  await expect('冲突与缺证据的条目被挡在批量确认外（列出原因）', 'window.__wenmoSmoke.assetState().blocked >= 2');
+  await run('window.__wenmoSmoke.click("confirm-batch")');
+  await expect(
+    '批量确认逐条回报结果（数量与失败明细都在）',
+    '(document.querySelector("[data-testid=status-text]")?.textContent ?? "").includes("已确认 1 条（参与写作）")',
+    20000,
+  );
+  await expect('批量确认后参与写作的资产正好多一条', 'window.__wenmoSmoke.assetState().participating === 2', 20000);
+  await run('window.__wenmoSmoke.click("export-assets")');
+  await expect(
+    '导出清单已落盘',
+    '(document.querySelector("[data-testid=status-text]")?.textContent ?? "").includes("已导出资产清单")',
+    15000,
+  );
+
+  const exportPath = process.env['WENMO_SMOKE_EXPORT'];
+  if (exportPath) {
+    await check('导出文件里是给人看的清单（分组 + 表头 + 批量刚确认的那条）', () => {
+      try {
+        const text = fs.readFileSync(exportPath, 'utf8');
+        return (
+          text.includes('资产清单') &&
+          text.includes('共 3 条：参与写作 2 条') &&
+          text.includes('| 类型 |') &&
+          /\| 实体 \| 沈砚 \| confirmed \|[^|]+\| 1 \| 是 \|/.test(text) &&
+          text.includes('## 参与写作') &&
+          text.includes('## 未参与')
+        );
+      } catch {
+        return false;
+      }
+    });
+  }
+
   await expect('证据可点（能回跳章节）', 'window.__wenmoSmoke.assetState().evidence >= 1');
   await run('(() => { const ev = document.querySelector("[data-testid^=evidence-]"); ev?.click(); })()');
   await expect('证据回跳会选中正文区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
@@ -623,6 +663,7 @@ if (!hasLock) {
       show: !smoke,
     });
     registerReaderIpc(() => mainWindow, readers);
+    registerExportIpc(() => mainWindow);
     const reclamp = (): void => readers?.reclampAll();
     screen.on('display-removed', reclamp);
     screen.on('display-added', reclamp);

@@ -42,6 +42,8 @@ const env = {
   ...process.env,
   WENMO_USER_DATA: userData,
   ...(apiBase ? { WENMO_API_BASE: apiBase, WENMO_SMOKE_EXPECT_DATA: '1' } : {}),
+  // 导出走系统保存框，头less 自检没法点它：给一个固定路径（只在 `--smoke` 下被主进程采用）
+  ...(apiBase ? { WENMO_SMOKE_EXPORT: path.join(scratch, 'export-assets.md') } : {}),
 };
 
 const logFd = openSync(logPath, 'w');

@@ -10,8 +10,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { assetsToMarkdown, batchPlan, exportFilename, summarizeBatch, type AssetRow } from '../../shared/asset-batch.ts';
 import { errorText } from '../../shared/errors.ts';
-import { call } from '../api/client.ts';
+import { call, exportText } from '../api/client.ts';
 
 export interface AssetSummary {
   id: string;
@@ -70,14 +71,17 @@ const GROUP_LABELS: Array<{ key: keyof ReviewQueue; label: string }> = [
 
 export interface AssetsTabProps {
   projectId: string | null;
+  projectTitle?: string;
   onStatus: (text: string) => void;
   onJumpToEvidence: (chapterId: string, start: number, end: number) => void;
 }
 
-export function AssetsTab({ projectId, onStatus, onJumpToEvidence }: AssetsTabProps): React.JSX.Element {
+export function AssetsTab({ projectId, projectTitle, onStatus, onJumpToEvidence }: AssetsTabProps): React.JSX.Element {
   const [queue, setQueue] = useState<ReviewQueue | null>(null);
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [busy, setBusy] = useState(false);
+  // 批量确认：勾选的是"要确认的资产 id"（能不能确认由 `batchPlan` 判定，界面把不能的列出来）
+  const [picked, setPicked] = useState<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
     if (!projectId) return;
@@ -141,7 +145,62 @@ export function AssetsTab({ projectId, onStatus, onJumpToEvidence }: AssetsTabPr
     await reload();
   };
 
-  const total = queue ? Object.values(queue).reduce((sum, items) => sum + items.length, 0) : 0;
+  const allAssets: AssetRow[] = queue
+    ? [
+        ...queue.conflict,
+        ...queue.missing_evidence,
+        ...queue.candidate,
+        ...queue.needs_review,
+        ...queue.confirmed,
+      ]
+    : [];
+  const pickedRows = allAssets.filter((asset) => picked.has(asset.id));
+  const plan = batchPlan(pickedRows);
+
+  const togglePick = (assetId: string): void => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(assetId)) next.delete(assetId);
+      else next.add(assetId);
+      return next;
+    });
+  };
+
+  /** 批量确认：逐条串行（后端没有批量端点），失败逐条回报，绝不"看起来都成功"。 */
+  const confirmBatch = async (): Promise<void> => {
+    if (plan.ready.length === 0) {
+      onStatus(plan.blocked.length ? `选中的都不能确认：${plan.blocked.map((item) => item.asset.name).join('、')}` : '先勾选要确认的资产');
+      return;
+    }
+    setBusy(true);
+    const confirmed: string[] = [];
+    const failed: Array<{ name: string; code: string }> = [];
+    for (const asset of plan.ready) {
+      const result = await call<AssetDetail>({
+        action: 'assets.confirm',
+        assetId: asset.id,
+        version: asset.current_version,
+      });
+      if (result.ok) confirmed.push(result.data.name);
+      else failed.push({ name: asset.name, code: result.code });
+    }
+    setBusy(false);
+    setPicked(new Set());
+    onStatus(summarizeBatch({ confirmed, failed }));
+    await reload();
+  };
+
+  const exportList = async (): Promise<void> => {
+    const markdown = assetsToMarkdown(allAssets);
+    const result = await exportText(exportFilename(projectTitle || '作品'), markdown);
+    if (!result.ok) {
+      onStatus(errorText(result.code ?? 'EXPORT_FAILED'));
+      return;
+    }
+    onStatus(result.canceled ? '已取消导出' : `已导出资产清单：${result.path ?? ''}`);
+  };
+
+  const total = allAssets.length;
 
   return (
     <div className="drawer-body two-col" data-testid="assets-tab">
@@ -149,6 +208,38 @@ export function AssetsTab({ projectId, onStatus, onJumpToEvidence }: AssetsTabPr
         <p className="hint" data-testid="assets-summary">
           {total ? `共 ${total} 条资产（含已确认）` : '还没有资产：定稿一章会自动抽取候选'}
         </p>
+        <div className="drawer-row" data-testid="assets-bulk">
+          <span className="hint" data-testid="assets-picked">
+            已选 {pickedRows.length} 条（可确认 {plan.ready.length} 条）
+          </span>
+          <button type="button" onClick={() => setPicked(new Set(allAssets.map((item) => item.id)))} data-testid="pick-all">
+            全选
+          </button>
+          <button type="button" onClick={() => setPicked(new Set())} data-testid="pick-none">
+            清空
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void confirmBatch()}
+            disabled={busy || pickedRows.length === 0}
+            data-testid="confirm-batch"
+          >
+            批量确认
+          </button>
+          <button type="button" onClick={() => void exportList()} disabled={total === 0} data-testid="export-assets">
+            导出清单
+          </button>
+        </div>
+        {plan.blocked.length ? (
+          <ul className="list" data-testid="batch-blocked">
+            {plan.blocked.map((item) => (
+              <li key={item.asset.id} className="warn-text">
+                {item.asset.name}：{item.reason}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {(queue ? GROUP_LABELS : []).map((group) => {
           const items = queue?.[group.key] ?? [];
           return (
@@ -159,6 +250,14 @@ export function AssetsTab({ projectId, onStatus, onJumpToEvidence }: AssetsTabPr
               <ul className="list">
                 {items.map((asset) => (
                   <li key={asset.id}>
+                    <label className="asset-pick">
+                      <input
+                        type="checkbox"
+                        checked={picked.has(asset.id)}
+                        onChange={() => togglePick(asset.id)}
+                        data-testid={`pick-${asset.id}`}
+                      />
+                    </label>
                     <button
                       type="button"
                       className={detail?.id === asset.id ? 'row current' : 'row'}

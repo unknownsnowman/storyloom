@@ -85,6 +85,8 @@ export interface ReferencesDrawerProps {
   projectId: string | null;
   currentChapterId: string | null;
   currentSessionId: string | null;
+  /** 资产导出用（文件名带作品名） */
+  projectTitle?: string;
   onClose: () => void;
   onJumpToChapter: (chapterId: string, start: number, end: number) => void;
   onStatus: (text: string) => void;
@@ -96,6 +98,7 @@ export function ReferencesDrawer({
   projectId,
   currentChapterId,
   currentSessionId,
+  projectTitle,
   onClose,
   onJumpToChapter,
   onStatus,
@@ -331,7 +334,7 @@ export function ReferencesDrawer({
       </header>
 
       {panel === 'assets' ? (
-        <AssetsTab projectId={projectId} onStatus={onStatus} onJumpToEvidence={onJumpToChapter} />
+        <AssetsTab projectId={projectId} projectTitle={projectTitle} onStatus={onStatus} onJumpToEvidence={onJumpToChapter} />
       ) : panel === 'storylines' ? (
         <StorylinesTab projectId={projectId} currentSessionId={currentSessionId} onStatus={onStatus} />
       ) : tab === 'documents' ? (
