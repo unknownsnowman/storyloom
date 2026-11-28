@@ -22,7 +22,20 @@ import { errorText } from '../shared/errors.ts';
 import { wordCount } from '../shared/plaintext.ts';
 import { selectedText } from '../shared/selection.ts';
 import type { Chapter, ChapterNode, Project, ProjectTree } from '../shared/types.ts';
-import { call, startRunStream, subscribeRunEvents } from './api/client.ts';
+import {
+  applyWindowWidth,
+  defaultLayout,
+  gridColumns,
+  isPanelVisible,
+  maxPaneWidth,
+  normalizeLayout,
+  resizePane,
+  toggleCatalog,
+  togglePanel,
+  type LayoutState,
+  type PanelId,
+} from '../shared/layout.ts';
+import { call, loadLayout, resetLayout, saveLayout, startRunStream, subscribeRunEvents } from './api/client.ts';
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
 import { HandoffDialog } from './components/HandoffDialog.tsx';
@@ -67,6 +80,92 @@ export function App(): React.JSX.Element {
   // 自检钩子经常在 effect 之后才被调用：用 ref 读"最新"状态，避免拿到过期闭包
   const latest = useRef({ state, session });
   latest.current = { state, session };
+
+  // 布局（E1）：宽窄、折叠、可见性；持久化在主进程
+  const [layout, setLayout] = useState<LayoutState>(defaultLayout);
+  const layoutRef = useRef<LayoutState>(defaultLayout);
+  layoutRef.current = layout;
+  const layoutLoaded = useRef(false);
+
+  const updateLayout = useCallback((next: LayoutState) => {
+    layoutRef.current = next;
+    setLayout(next);
+  }, []);
+
+  // 载入已保存布局
+  useEffect(() => {
+    void (async () => {
+      const result = await loadLayout();
+      if (result.ok) updateLayout(normalizeLayout(result.data));
+      layoutLoaded.current = true;
+    })();
+  }, [updateLayout]);
+
+  // 布局变化 → 防抖落盘（只在载入完成后写，避免用默认值覆盖作者保存的布局）
+  useEffect(() => {
+    if (!layoutLoaded.current) return;
+    const timer = window.setTimeout(() => void saveLayout(layout), 300);
+    return () => window.clearTimeout(timer);
+  }, [layout]);
+
+  // 窄窗口自动折叠目录；变宽还原（尊重手动折叠）
+  useEffect(() => {
+    const onResize = (): void => {
+      updateLayout(applyWindowWidth(layoutRef.current, window.innerWidth));
+    };
+    window.addEventListener('resize', onResize);
+    onResize();
+    return () => window.removeEventListener('resize', onResize);
+  }, [updateLayout]);
+
+  // 快捷键：Ctrl+1/2/3 显隐面板；Ctrl+Shift+L 恢复默认布局
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.shiftKey && event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        void (async () => {
+          const result = await resetLayout();
+          if (result.ok) updateLayout(normalizeLayout(result.data));
+        })();
+        return;
+      }
+      const map: Record<string, PanelId> = { '1': 'catalog', '2': 'agent', '3': 'editor' };
+      const panel = map[event.key];
+      if (event.shiftKey || !panel) return;
+      event.preventDefault();
+      updateLayout(togglePanel(layoutRef.current, panel));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [updateLayout]);
+
+  // 拖拽分栏
+  const dragRef = useRef<{ panel: 'catalog' | 'agent'; startX: number; startWidth: number } | null>(null);
+  const startDrag = useCallback((panel: 'catalog' | 'agent') => (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    dragRef.current = {
+      panel,
+      startX: event.clientX,
+      startWidth: panel === 'catalog' ? layoutRef.current.catalogWidth : layoutRef.current.agentWidth,
+    };
+    const onMove = (move: PointerEvent): void => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const delta = move.clientX - drag.startX;
+      const container = document.querySelector('.body')?.getBoundingClientRect().width ?? window.innerWidth;
+      const limit = maxPaneWidth(layoutRef.current, drag.panel, container);
+      const width = Math.min(limit, drag.startWidth + delta);
+      updateLayout(resizePane(layoutRef.current, drag.panel, width));
+    };
+    const onUp = (): void => {
+      dragRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }, [updateLayout]);
 
   const applyRun = useCallback((next: RunView) => {
     runRef.current = next;
@@ -605,6 +704,14 @@ export function App(): React.JSX.Element {
         element.click();
         return true;
       },
+      layout: () => layoutRef.current,
+      togglePanel: (panel: 'catalog' | 'agent' | 'editor') => updateLayout(togglePanel(layoutRef.current, panel)),
+      toggleCatalog: () => updateLayout(toggleCatalog(layoutRef.current)),
+      resizePane: (panel: 'catalog' | 'agent', width: number) => updateLayout(resizePane(layoutRef.current, panel, width)),
+      resetLayout: async () => {
+        const result = await resetLayout();
+        if (result.ok) updateLayout(normalizeLayout(result.data));
+      },
       dialogState: () => ({
         settings: Boolean(document.querySelector('[data-testid=settings-dialog]')),
         handoff: Boolean(document.querySelector('[data-testid=handoff-dialog]')),
@@ -627,6 +734,7 @@ export function App(): React.JSX.Element {
     sendMessage,
     setTargetToCurrent,
     stopRun,
+    updateLayout,
   ]);
 
   return (
@@ -654,6 +762,27 @@ export function App(): React.JSX.Element {
         <button type="button" onClick={() => void save()} disabled={!dirty || state.saving} data-testid="save">
           {state.saving ? '保存中…' : '保存正文'}
         </button>
+        <span className="panel-toggles">
+          <button
+            type="button"
+            onClick={() => updateLayout(togglePanel(layout, 'catalog'))}
+            data-testid="toggle-catalog"
+            title="Ctrl+1"
+          >
+            目录
+          </button>
+          <button type="button" onClick={() => updateLayout(togglePanel(layout, 'agent'))} data-testid="toggle-agent" title="Ctrl+2">
+            对话
+          </button>
+          <button
+            type="button"
+            onClick={() => updateLayout(togglePanel(layout, 'editor'))}
+            data-testid="toggle-editor"
+            title="Ctrl+3"
+          >
+            正文
+          </button>
+        </span>
         <button type="button" onClick={() => setDialog('settings')} data-testid="open-settings">
           模型设置
         </button>
@@ -684,9 +813,15 @@ export function App(): React.JSX.Element {
         </button>
       </header>
 
-      <main className="body">
+      <main className="body" style={{ gridTemplateColumns: gridColumns(layout) }} data-testid="workspace-body">
+        {isPanelVisible(layout, 'catalog') ? (
         <aside className="tree" data-testid="chapter-tree">
-          <h2>章节目录</h2>
+          <div className="tree-head">
+            <h2>章节目录</h2>
+            <button type="button" onClick={() => updateLayout(toggleCatalog(layout))} data-testid="collapse-catalog" title="折叠目录">
+              «
+            </button>
+          </div>
           {(state.tree?.volumes ?? []).map((volume) => (
             <section key={volume.id}>
               <p className="volume-title">{volume.title}</p>
@@ -707,7 +842,22 @@ export function App(): React.JSX.Element {
           ))}
           {chapterCount === 0 ? <p className="empty">这个作品还没有章节</p> : null}
         </aside>
+        ) : (
+          <button
+            type="button"
+            className="catalog-reopen"
+            onClick={() => updateLayout(toggleCatalog(layout))}
+            data-testid="reopen-catalog"
+            title="展开目录"
+          >
+            »
+          </button>
+        )}
+        {isPanelVisible(layout, 'catalog') ? (
+          <div className="splitter" onPointerDown={startDrag('catalog')} data-testid="splitter-catalog" role="separator" />
+        ) : null}
 
+        {isPanelVisible(layout, 'agent') ? (
         <AgentPanel
           sessions={sessions}
           session={session}
@@ -730,7 +880,12 @@ export function App(): React.JSX.Element {
           onConfirmCall={(callId) => void confirmCall(callId)}
           onOpenCandidate={(candidateId) => void openCandidateById(candidateId)}
         />
+        ) : null}
+        {isPanelVisible(layout, 'agent') && isPanelVisible(layout, 'editor') ? (
+          <div className="splitter" onPointerDown={startDrag('agent')} data-testid="splitter-agent" role="separator" />
+        ) : null}
 
+        {isPanelVisible(layout, 'editor') ? (
         <section className="writing">
           <div className="chapter-head">
             <h1 data-testid="chapter-title">{state.chapter?.title ?? '选择一章开始写'}</h1>
@@ -748,6 +903,7 @@ export function App(): React.JSX.Element {
             onChange={(text) => dispatch({ type: 'draftChanged', text })}
           />
         </section>
+        ) : null}
       </main>
 
       <footer className="statusbar">

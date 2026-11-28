@@ -109,6 +109,53 @@ button:disabled {
   display: grid;
   grid-template-columns: 200px 340px minmax(0, 1fr);
   min-height: 0;
+  position: relative;
+}
+
+.splitter {
+  width: 5px;
+  cursor: col-resize;
+  background: linear-gradient(to right, transparent 2px, #e2dbcf 2px, #e2dbcf 3px, transparent 3px);
+  touch-action: none;
+}
+
+.splitter:hover {
+  background: linear-gradient(to right, transparent 1px, #b9cfc2 1px, #b9cfc2 4px, transparent 4px);
+}
+
+.tree-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tree-head h2 {
+  flex: 1;
+}
+
+.tree-head button,
+.catalog-reopen {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.catalog-reopen {
+  position: absolute;
+  left: 0;
+  top: 40%;
+  z-index: 5;
+  border-radius: 0 6px 6px 0;
+}
+
+.panel-toggles {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.panel-toggles button {
+  padding: 4px 8px;
+  font-size: 12px;
 }
 
 .tree {

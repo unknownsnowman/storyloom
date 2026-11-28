@@ -16,6 +16,9 @@ export type RunEventPayload =
 export interface WenmoBridgeLike {
   call: (request: ActionRequest) => Promise<{ ok: boolean; status: number; data: unknown }>;
   actions: readonly string[];
+  layoutGet: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  layoutSave: (layout: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  layoutReset: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   streamStart: (runId: string, after: number) => Promise<{ ok: boolean; status: number; data: unknown }>;
   streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
   onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
@@ -73,4 +76,20 @@ export async function startRunStream(runId: string, after: number): Promise<Resu
 
 export async function stopRunStream(runId: string): Promise<void> {
   await bridge().streamStop(runId);
+}
+
+// ---------------------------------------------------------------- 布局（E1）
+
+export async function loadLayout(): Promise<Result<unknown>> {
+  const response = await bridge().layoutGet();
+  return response.ok ? { ok: true, data: response.data } : { ok: false, code: 'LAYOUT_GET_FAILED', message: '读取布局失败', context: {} };
+}
+
+export async function saveLayout(layout: unknown): Promise<void> {
+  await bridge().layoutSave(layout);
+}
+
+export async function resetLayout(): Promise<Result<unknown>> {
+  const response = await bridge().layoutReset();
+  return response.ok ? { ok: true, data: response.data } : { ok: false, code: 'LAYOUT_RESET_FAILED', message: '恢复默认布局失败', context: {} };
 }

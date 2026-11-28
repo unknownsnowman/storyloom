@@ -9,9 +9,10 @@
  */
 
 import { app, BrowserWindow, session } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 
-import { registerIpc, registerStreamIpc, unregisterIpc } from './ipc.ts';
+import { registerIpc, registerLayoutIpc, registerStreamIpc, unregisterIpc } from './ipc.ts';
 import { stopAllStreams } from './stream.ts';
 
 // 主进程产物是 CommonJS（dist/main.cjs）：这里必须用 __dirname，
@@ -216,6 +217,41 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     10000,
   );
   await expect('面板显示交接标签', '(window.__wenmoSmoke.dialogState().handoffLabel ?? "").includes("交接")');
+
+  // ---- E1：可折叠 / 可隐藏 / 可拖拽 / 布局持久化
+  await expect(
+    '默认布局：目录+对话+正文三栏',
+    '(() => { const l = window.__wenmoSmoke.layout(); return l.visible.catalog && l.visible.agent && l.catalogCollapsed === false; })()',
+  );
+  await run('window.__wenmoSmoke.toggleCatalog()');
+  await expect('折叠目录后不再占列宽', 'window.__wenmoSmoke.layout().catalogCollapsed === true');
+  await expect('折叠后出现「展开目录」按钮', 'Boolean(document.querySelector("[data-testid=reopen-catalog]"))');
+  await run('window.__wenmoSmoke.toggleCatalog()');
+  await expect('再点一次展开目录', 'window.__wenmoSmoke.layout().catalogCollapsed === false');
+
+  await run('window.__wenmoSmoke.togglePanel("agent")');
+  await expect('隐藏对话栏', 'window.__wenmoSmoke.layout().visible.agent === false');
+  await expect('对话栏 DOM 已移除', '!document.querySelector("[data-testid=agent-panel]")');
+  await run('window.__wenmoSmoke.togglePanel("agent")');
+  await expect('对话栏恢复', 'Boolean(document.querySelector("[data-testid=agent-panel]"))');
+
+  await run('window.__wenmoSmoke.resizePane("catalog", 300)');
+  await expect('拖拽后目录宽度变化', 'window.__wenmoSmoke.layout().catalogWidth === 300');
+  await run('window.__wenmoSmoke.resizePane("catalog", 10)');
+  await expect('拖到极窄会被夹住（不会消失）', 'window.__wenmoSmoke.layout().catalogWidth >= 160');
+
+  // 布局落盘：主进程写了 wenmo-layout.json 才算持久化
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const layoutFile = path.join(app.getPath('userData'), 'wenmo-layout.json');
+  const persisted = fs.existsSync(layoutFile) ? JSON.parse(fs.readFileSync(layoutFile, 'utf8')) : null;
+  log(`${persisted && persisted.catalogWidth >= 160 && persisted.visible ? 'ok' : 'FAIL'} 布局已落盘（${layoutFile}）`);
+  if (!persisted) throw new Error('自检失败：布局没有落盘');
+
+  await run('window.__wenmoSmoke.resetLayout()');
+  await expect(
+    '恢复默认布局',
+    '(() => { const l = window.__wenmoSmoke.layout(); return l.catalogWidth === 200 && l.visible.agent && !l.catalogCollapsed; })()',
+  );
 }
 
 /** 自检：窗口能起来、React 挂上、Tiptap 编辑器在、动作表拒绝非法动作。 */
@@ -257,6 +293,7 @@ if (!hasLock) {
 
     registerIpc(() => mainWindow);
     registerStreamIpc(() => mainWindow);
+    registerLayoutIpc(() => mainWindow);
     mainWindow = createWindow();
 
     if (smoke) {

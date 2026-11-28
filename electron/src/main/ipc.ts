@@ -14,11 +14,15 @@ import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { resolveAction, type ActionRequest } from '../shared/actions.ts';
 import { BridgeError } from '../shared/errors.ts';
 import { apiBaseUrl, callApi } from './api.ts';
+import { loadLayout, resetLayout, saveLayout } from './layout-store.ts';
 import { assertRunId, startStream, stopStream } from './stream.ts';
 
 export const CHANNEL = 'wenmo:call';
 export const STREAM_START = 'wenmo:stream-start';
 export const STREAM_STOP = 'wenmo:stream-stop';
+export const LAYOUT_GET = 'wenmo:layout-get';
+export const LAYOUT_SAVE = 'wenmo:layout-save';
+export const LAYOUT_RESET = 'wenmo:layout-reset';
 
 export interface CallEnvelope {
   ok: boolean;
@@ -96,7 +100,45 @@ export function registerStreamIpc(getWindow: () => BrowserWindow | null): void {
   });
 }
 
+/** 布局通道：读 / 存 / 恢复默认（渲染层没有文件权限，落盘只能在主进程做）。 */
+export function registerLayoutIpc(getWindow: () => BrowserWindow | null): void {
+  const guard = (event: IpcMainInvokeEvent): CallFailure | null => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (event.senderFrame !== window.webContents.mainFrame) {
+      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
+    }
+    return null;
+  };
+
+  ipcMain.handle(LAYOUT_GET, async (event: IpcMainInvokeEvent) => {
+    const denied = guard(event);
+    if (denied) return denied;
+    return { ok: true, status: 0, data: loadLayout() };
+  });
+
+  ipcMain.handle(LAYOUT_SAVE, async (event: IpcMainInvokeEvent, raw: unknown) => {
+    const denied = guard(event);
+    if (denied) return denied;
+    try {
+      return { ok: true, status: 0, data: saveLayout(raw) };
+    } catch (error) {
+      if (error instanceof BridgeError) return failure(error.code, error.message, error.context);
+      return failure('INTERNAL_ERROR', error instanceof Error ? error.message : String(error));
+    }
+  });
+
+  ipcMain.handle(LAYOUT_RESET, async (event: IpcMainInvokeEvent) => {
+    const denied = guard(event);
+    if (denied) return denied;
+    return { ok: true, status: 0, data: resetLayout() };
+  });
+}
+
 export function unregisterIpc(): void {
+  ipcMain.removeHandler(LAYOUT_GET);
+  ipcMain.removeHandler(LAYOUT_SAVE);
+  ipcMain.removeHandler(LAYOUT_RESET);
   ipcMain.removeHandler(CHANNEL);
   ipcMain.removeHandler(STREAM_START);
   ipcMain.removeHandler(STREAM_STOP);

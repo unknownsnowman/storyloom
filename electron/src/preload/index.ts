@@ -13,6 +13,9 @@ const CHANNEL = 'wenmo:call';
 const STREAM_START = 'wenmo:stream-start';
 const STREAM_STOP = 'wenmo:stream-stop';
 const RUN_EVENT = 'wenmo:run-event';
+const LAYOUT_GET = 'wenmo:layout-get';
+const LAYOUT_SAVE = 'wenmo:layout-save';
+const LAYOUT_RESET = 'wenmo:layout-reset';
 
 export type RunEventPayload =
   | { kind: 'event'; runId: string; event: Record<string, unknown> }
@@ -27,6 +30,9 @@ export interface WenmoBridge {
   streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
   onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
   offRunEvent: (id: number) => void;
+  layoutGet: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  layoutSave: (layout: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  layoutReset: () => Promise<{ ok: boolean; status: number; data: unknown }>;
 }
 
 let nextSubscription = 1;
@@ -46,6 +52,10 @@ const bridge: WenmoBridge = {
     ipcRenderer.on(RUN_EVENT, listener);
     return id;
   },
+  layoutGet: () => ipcRenderer.invoke(LAYOUT_GET) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  layoutSave: (layout) =>
+    ipcRenderer.invoke(LAYOUT_SAVE, layout) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  layoutReset: () => ipcRenderer.invoke(LAYOUT_RESET) as Promise<{ ok: boolean; status: number; data: unknown }>,
   offRunEvent: (id) => {
     const listener = subscriptions.get(id);
     if (listener) {

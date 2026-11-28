@@ -23,8 +23,8 @@
 | 卷章树 | `GET /api/projects/{id}/tree` | 树控件（卷→章） | ✅ 列表（卷→章，标记定稿、字数提示） | E1 起步 |
 | 新建作品 / 卷 / 章 | `POST /api/projects`、`/volumes`、`/chapters` | 有 | 动作已开放，界面未做 | E1 |
 | 章重命名 / 移动 | `PATCH /api/chapters/{id}`、`POST /move` | 有（含序号重编） | 动作已开放，界面未做 | E1 |
-| 可停靠/叠放/浮窗/布局持久化 | — | 7 个 dock + QSettings | 未开始（先做单窗口固定布局） | E1 |
-| 窄窗口 / 高 DPI / 双屏回收 | — | 已做 | 未开始 | E1 |
+| 可折叠/可隐藏/可拖宽/布局持久化 | — | 7 个 dock + QSettings | ✅ 拖拽分栏、Ctrl+1/2/3 显隐、Ctrl+Shift+L 恢复默认、`userData/wenmo-layout.json` 落盘 | E1 ✅ |
+| 窄窗口 / 高 DPI / 双屏回收 | — | 已做 | 窄窗口自动折叠（<1080）已做；高 DPI 与双屏回收待真机 | E1 部分 |
 | 空状态与错误提示 | 错误体 `{code,message,context}` | 有 | ✅ 状态栏 + 错误横幅（按 code 出人话） | E1 起步 |
 | 主题（暖白/深青） | — | QSS | ✅ CSS 变量 | E1 起步 |
 
