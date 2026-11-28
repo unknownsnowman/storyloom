@@ -59,6 +59,9 @@ D:\文墨\wenmo\start-desktop.cmd
 ```
 
 两个 `.cmd` 自动 `cd` 到项目根、设 `PYTHONPATH=src`、检查 `.venv` 与 `.env`。
+
+`start-desktop.cmd` 现在默认拉起 **Electron** 客户端（它自己探测/托管后端，见 §3.6 的 E5 行）；
+Qt 客户端保留回退：`start-desktop.cmd --qt`。只想看解析出的命令而不启动：`--dry-run`。
 不要直接 `python -m wenmo.api`（会 `No module named 'wenmo'`）：项目是应用不是包，`src/` 不在 `sys.path`。
 
 **验证全绿**（新对话接手时先跑这一条，确认环境没坏）：
@@ -132,7 +135,7 @@ cd /d D:\文墨\wenmo
 | E4 资产审核 | 抽屉「资产审核」：五组队列（冲突/待补证据/待审核/待复核/已确认）+ 版本列表 + 证据（回跳章节并选中）+ 确认/拒绝/冲突裁决 | 自检 8 项（确认后 `participates` 为真） |
 | E4 资料库（读路径） | 资料抽屉：列表/上传（主进程文件框 + 原始字节）/状态/重建索引/软删除恢复 + 检索（mode 如实显示）+ 窗口阅读（高亮、前后翻页）+ 引用登记/核对/回到章节 | `--phase e4` 4/4（自检 79 项中的资料 10 项） |
 | E5 默认入口 + 双端兼容 | `start-desktop.cmd` 默认 Electron、`--qt` 回退、`--dry-run` 可无头验证；`tests/integration/test_desktop_compat.py` 用 Qt 客户端真实解析代码与 Electron 动作路径交替读写同一章（修订号 / 正文往返含 emoji / 409 `STALE_REVISION` / UTF-16 码元偏移） | `--phase e5` 7/7 |
-| E5 便携包 | `electron/scripts/package-portable.mjs`：Electron 运行时 + bundle 产物 → 可双击目录（只含客户端），并真的拉起打包产物做自检；无后端时降级为「手动模式 + 原因」 | `--phase e5` 5/5；NSIS 安装包与自包含 Python 运行时未做（本机离线） |
+| E5 便携包 | `electron/scripts/package-portable.mjs`：Electron 运行时 + bundle 产物 → 可双击目录（只含客户端），并真的拉起打包产物做自检；无后端时降级为「手动模式 + 原因」 | `--phase e5` 7/7；NSIS 安装包与自包含 Python 运行时未做（本机离线） |
 | E5 本地服务托管 | 主进程 `ApiService`：先探测（已有服务就沿用，绝不重复启动）→ 只在"无显式地址 + 无服务 + 环境齐"时拉起 `python -m wenmo.api` → 日志落 `userData/logs/api.log` → 退出时**只关自己拉起的进程**；界面显示「外部服务/本机托管 · 状态」+「重启服务」。失败按日志尾部归因（库未起/端口占用/环境坏/其它） | `--phase e5` 4/4；`scripts/verify-api-lifecycle.mjs` 真跑（启动→就绪→退出释放端口）；冒烟证明重启不误杀外部实例 |
 | E4 正文引用标记 | ProseMirror decoration（不是 mark）：只画不改、正文仍是纯文本；只画与当前修订匹配的引用，交易只带 meta 不触发变脏 | 自检 2 项（出现标记 / 标记前后正文长度不变）；自检总数 99 |
 | E4 跨会话归档 | 「归档消息…」对话框：列出全部会话 → 勾会话加载其消息（默认全选、逐条可撤）→ 一次提交一个批次；结案线与空来源在界面/后端两侧都挡（409 `STORYLINE_CLOSED` / 422 `ARCHIVE_SOURCE_INVALID`） | 自检 6 项（两段预置历史会话 + 当前会话，勾到 2 个会话后登记成功）；自检总数 90 |
