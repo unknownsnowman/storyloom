@@ -10,7 +10,8 @@
 
 项目位于 `D:\文墨\wenmo`，是一个可运行的**桌面写作工作区**（PySide6 桌面端 + FastAPI 服务端 + PostgreSQL）：
 
-- 清单 W0–W5 **与故事线 M1–M5** 全部交付，阶段验收 **51/51**（W0–W5 38 + M1–M5 13）
+- 清单 W0–W5、故事线 M1–M5 **与 Electron 前端 E0–E5** 全部交付，阶段验收 **81/81**
+  （W0–W5 38 + M1–M5 13 + E0–E5 30，含安装包/托管/双端兼容/性能走查）
 - 独立空库验收 **12/12**（另有 1 项因缺真实 API key 待验）
 - 真实本地向量链路 **11/11**；故事线端到端走查 **15/15**（`docs/STORYLINE-E2E.md`）
 - 测试：单元 **195** / 数据库集成 **58** / Qt **37**，全绿；`ruff`、`ruff format`、`mypy`（strict，103 个源文件）全绿
@@ -68,7 +69,7 @@ Qt 客户端保留回退：`start-desktop.cmd --qt`。只想看解析出的命�
 
 ```cmd
 cd /d D:\文墨\wenmo
-.venv\Scripts\python.exe scripts\acceptance.py --all        :: 阶段验收，应 38/38
+.venv\Scripts\python.exe scripts\acceptance.py --all        :: 阶段验收，应 81/81
 ```
 
 ---
@@ -319,7 +320,11 @@ testing/   fake_model（仅测试用假模型）
 | 归档/故事线 | 桌面端一次只勾当前会话的消息（服务端已支持跨会话）；一个运行至多一条显式线 + 目标章关联线 |
 | Electron 手测项 | 中文 IME 组词、长篇滚动、高 DPI、双屏拔插；需真机（见 `electron/README.md`） |
 | **W4 集成用例在共享开发库上会串味** | `pytest tests/integration` 全量跑时，`test_w4_local_embedding::test_reindex_*` / `test_w4_references::test_upload_ingest_and_dedupe` 偶发失败（单文件跑全绿）：库里的历史 `documents`（用户级按内容哈希去重，不随项目删除而清）与残留 `jobs` 让"去重 / 重建索引"走到非预期分支。已给测试资料加"本轮唯一尾巴"（`support.unique_note`）缓解一类；彻底修法是把集成用例切到独立验收库或在用例间清 `documents`/`jobs`（待办） |
-| Electron 后续阶段 | E3 只剩真实模型联调；E1 面板布局、E4 资料/记忆/故事线、E5 打包与默认入口切换 |
+| Electron 剩余（需外部条件） | ① 真实模型改稿 / 真实模型归档：本机无任何模型凭据（库与 env 都没有）；
+② 自包含运行时（打包 Python + PostgreSQL 分发）；③ 代码签名证书；
+④ 真机人工走查：中文 IME、高 DPI 像素级、多显示器热插拔观感 |
+| Electron 标签叠放 / 底部面板 | 未做，且**设计上已用抽屉 + 浮窗替代**（资料/资产/故事线/任务在抽屉里，阅读在浮窗里）；
+要做需先定"底部面板还要不要"，否则是为清单而做 |
 | `run_events` 归档 | 长期运行会堆积 |
 | push + CI | 仓库未 push，CI 首轮结果未出现 |
 | 依赖锁定 | `pyproject` 有声明，但 `uv.lock` 未生成（离线环境装的） |
