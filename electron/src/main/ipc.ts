@@ -14,8 +14,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { resolveAction, type ActionRequest } from '../shared/actions.ts';
+import { describeApi } from '../shared/api-service.ts';
 import { BridgeError } from '../shared/errors.ts';
 import { apiBaseUrl, callApi } from './api.ts';
+import type { ApiService, ApiStatus } from './api-service.ts';
 import { loadLayout, resetLayout, saveLayout } from './layout-store.ts';
 import { assertRunId, startStream, stopStream } from './stream.ts';
 
@@ -26,6 +28,11 @@ export const LAYOUT_GET = 'wenmo:layout-get';
 export const LAYOUT_SAVE = 'wenmo:layout-save';
 export const LAYOUT_RESET = 'wenmo:layout-reset';
 export const UPLOAD_DOCUMENT = 'wenmo:upload-document';
+export const API_STATUS = 'wenmo:api-status';
+export const API_LOG = 'wenmo:api-log';
+export const API_RESTART = 'wenmo:api-restart';
+/** 服务状态变化推给渲染层（启动中 → 就绪/失败，界面不该靠轮询猜） */
+export const API_STATUS_EVENT = 'wenmo:api-status-changed';
 
 export interface CallEnvelope {
   ok: boolean;
@@ -196,11 +203,48 @@ export function registerLayoutIpc(getWindow: () => BrowserWindow | null): void {
   });
 }
 
+/** 本地服务通道：查状态 / 看日志尾部 / 重启（外部实例只重启"探测"，绝不终止别人）。 */
+export function registerApiIpc(getWindow: () => BrowserWindow | null, service: ApiService): void {
+  const guard = (event: IpcMainInvokeEvent): CallFailure | null => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (event.senderFrame !== window.webContents.mainFrame) {
+      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
+    }
+    return null;
+  };
+
+  ipcMain.handle(API_STATUS, async (event: IpcMainInvokeEvent) => {
+    const denied = guard(event);
+    if (denied) return denied;
+    const status: ApiStatus = service.getStatus();
+    return { ok: true, status: 0, data: { ...status, label: describeApi(status) } };
+  });
+
+  ipcMain.handle(API_LOG, async (event: IpcMainInvokeEvent) => {
+    const denied = guard(event);
+    if (denied) return denied;
+    return { ok: true, status: 0, data: { text: service.readLog(80), path: service.getStatus().logPath } };
+  });
+
+  ipcMain.handle(API_RESTART, async (event: IpcMainInvokeEvent) => {
+    const denied = guard(event);
+    if (denied) return denied;
+    // 先把自己的进程停掉（外部实例 stop() 不会动它），再重新探测/启动
+    await service.stop();
+    const status = await service.ensureReady();
+    return { ok: true, status: 0, data: { ...status, label: describeApi(status) } };
+  });
+}
+
 export function unregisterIpc(): void {
   ipcMain.removeHandler(LAYOUT_GET);
   ipcMain.removeHandler(LAYOUT_SAVE);
   ipcMain.removeHandler(LAYOUT_RESET);
   ipcMain.removeHandler(UPLOAD_DOCUMENT);
+  ipcMain.removeHandler(API_STATUS);
+  ipcMain.removeHandler(API_LOG);
+  ipcMain.removeHandler(API_RESTART);
   ipcMain.removeHandler(CHANNEL);
   ipcMain.removeHandler(STREAM_START);
   ipcMain.removeHandler(STREAM_STOP);

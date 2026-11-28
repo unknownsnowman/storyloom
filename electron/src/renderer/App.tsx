@@ -35,7 +35,17 @@ import {
   type LayoutState,
   type PanelId,
 } from '../shared/layout.ts';
-import { call, loadLayout, resetLayout, saveLayout, startRunStream, subscribeRunEvents } from './api/client.ts';
+import {
+  apiRestart,
+  apiStatus,
+  call,
+  loadLayout,
+  onApiStatus,
+  resetLayout,
+  saveLayout,
+  startRunStream,
+  subscribeRunEvents,
+} from './api/client.ts';
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
 import { PromptDialog } from './components/PromptDialog.tsx';
@@ -59,6 +69,14 @@ export function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(workspaceReducer, initialWorkspaceState);
   const editorRef = useRef<EditorHandle | null>(null);
   const [health, setHealth] = useState<Health>('unknown');
+  // 本地服务托管状态（主进程决定"谁启动的"；界面只显示，不自己判断）
+  const [api, setApi] = useState<{
+    label?: string;
+    state?: string;
+    mode?: string;
+    hint?: string | null;
+    logPath?: string | null;
+  } | null>(null);
   const [dialog, setDialog] = useState<Dialog>('none');
   const [pending, setPending] = useState<Pending | null>(null);
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
@@ -212,6 +230,37 @@ export function App(): React.JSX.Element {
       const result = await call<{ status: string }>({ action: 'healthz' });
       setHealth(result.ok ? 'ok' : 'down');
     })();
+  }, []);
+
+  // 本地服务状态：启动时查一次，之后由主进程推（启动中 → 就绪/失败）
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    void (async () => {
+      const status = await apiStatus();
+      if (status) setApi(status as typeof api);
+      unsubscribe = onApiStatus((next) => setApi(next));
+    })();
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  const restartApi = useCallback(async () => {
+    const data = await apiRestart();
+    if (!data) {
+      dispatch({ type: 'status', status: '重启服务失败：主进程没有返回状态' });
+      return;
+    }
+    setApi(data as typeof api);
+    dispatch({
+      type: 'status',
+      status:
+        data.state === 'ready'
+          ? `服务已就绪（${data.mode === 'external' ? '外部实例，未被终止' : '本机托管'}）`
+          : `服务未就绪：${data.hint ?? '看日志'}`,
+    });
+    const probe = await call<{ status: string }>({ action: 'healthz' });
+    setHealth(probe.ok ? 'ok' : 'down');
   }, []);
 
   // 切换作品 → 目录树 + 会话 + 模型
@@ -957,6 +1006,21 @@ export function App(): React.JSX.Element {
         <span className={`health health-${health}`} data-testid="health">
           {health === 'ok' ? '服务在线' : health === 'down' ? '服务未连接' : '探测中…'}
         </span>
+        <span
+          className={`api-status api-${api?.state ?? 'unknown'}`}
+          data-testid="api-status"
+          title={api?.hint ?? api?.logPath ?? ''}
+        >
+          {api?.label ?? '服务状态未知'}
+        </span>
+        {api?.state === 'failed' && api.hint ? (
+          <span className="warn-text" data-testid="api-hint">
+            {api.hint}
+          </span>
+        ) : null}
+        <button type="button" onClick={() => void restartApi()} data-testid="restart-api">
+          重启服务
+        </button>
         <span className="grow" />
         <button type="button" onClick={() => void save()} disabled={!dirty || state.saving} data-testid="save">
           {state.saving ? '保存中…' : '保存正文'}

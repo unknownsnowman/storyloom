@@ -17,6 +17,10 @@ const LAYOUT_GET = 'wenmo:layout-get';
 const LAYOUT_SAVE = 'wenmo:layout-save';
 const LAYOUT_RESET = 'wenmo:layout-reset';
 const UPLOAD_DOCUMENT = 'wenmo:upload-document';
+const API_STATUS = 'wenmo:api-status';
+const API_LOG = 'wenmo:api-log';
+const API_RESTART = 'wenmo:api-restart';
+const API_STATUS_EVENT = 'wenmo:api-status-changed';
 
 export type RunEventPayload =
   | { kind: 'event'; runId: string; event: Record<string, unknown> }
@@ -35,6 +39,11 @@ export interface WenmoBridge {
   layoutSave: (layout: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>;
   layoutReset: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   uploadDocument: (projectId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  onApiStatus: (callback: (status: Record<string, unknown>) => void) => number;
+  offApiStatus: (id: number) => void;
 }
 
 let nextSubscription = 1;
@@ -60,10 +69,27 @@ const bridge: WenmoBridge = {
   layoutReset: () => ipcRenderer.invoke(LAYOUT_RESET) as Promise<{ ok: boolean; status: number; data: unknown }>,
   uploadDocument: (projectId) =>
     ipcRenderer.invoke(UPLOAD_DOCUMENT, projectId) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  apiStatus: () => ipcRenderer.invoke(API_STATUS) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  apiLog: () => ipcRenderer.invoke(API_LOG) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  apiRestart: () => ipcRenderer.invoke(API_RESTART) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  onApiStatus: (callback) => {
+    const id = nextSubscription++;
+    const listener = (_event: Electron.IpcRendererEvent, payload: Record<string, unknown>): void => callback(payload);
+    subscriptions.set(id, listener as (event: Electron.IpcRendererEvent, payload: RunEventPayload) => void);
+    ipcRenderer.on(API_STATUS_EVENT, listener);
+    return id;
+  },
   offRunEvent: (id) => {
     const listener = subscriptions.get(id);
     if (listener) {
       ipcRenderer.removeListener(RUN_EVENT, listener);
+      subscriptions.delete(id);
+    }
+  },
+  offApiStatus: (id) => {
+    const listener = subscriptions.get(id);
+    if (listener) {
+      ipcRenderer.removeListener(API_STATUS_EVENT, listener);
       subscriptions.delete(id);
     }
   },

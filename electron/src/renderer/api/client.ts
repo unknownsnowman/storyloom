@@ -24,6 +24,42 @@ export interface WenmoBridgeLike {
   streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
   onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
   offRunEvent: (id: number) => void;
+  apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  onApiStatus: (callback: (status: Record<string, unknown>) => void) => number;
+  offApiStatus: (id: number) => void;
+}
+
+/** 本地服务托管状态的形状（主进程 `ApiStatus` 的渲染层镜像）。 */
+export interface ApiStatusView {
+  mode?: string;
+  state?: string;
+  baseUrl?: string;
+  owned?: boolean;
+  pid?: number | null;
+  reason?: string;
+  hint?: string | null;
+  logPath?: string | null;
+  label?: string;
+}
+
+/** 查一次本地服务状态（主进程负责"谁启动的"，界面只显示）。 */
+export async function apiStatus(): Promise<ApiStatusView | null> {
+  const response = await bridge().apiStatus();
+  return response.ok ? (response.data as ApiStatusView) : null;
+}
+
+/** 重启：外部实例只会重新探测，不会被终止。 */
+export async function apiRestart(): Promise<ApiStatusView | null> {
+  const response = await bridge().apiRestart();
+  return response.ok ? (response.data as ApiStatusView) : null;
+}
+
+/** 订阅服务状态变化；返回退订函数。 */
+export function onApiStatus(callback: (status: ApiStatusView) => void): () => void {
+  const id = bridge().onApiStatus((status) => callback(status as ApiStatusView));
+  return () => bridge().offApiStatus(id);
 }
 
 export type Result<T> =

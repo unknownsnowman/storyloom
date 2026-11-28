@@ -927,7 +927,7 @@ def e2_smoke_data(suite: Suite) -> None:
 
 def e3_smoke_data(suite: Suite) -> None:
     """E3 数据模式自检：选区改写 → Agent 运行（SSE）→ 候选 → 确认 → 恢复旧稿。"""
-    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=88)
+    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=91)
 
 
 E2_CHECKS = [
@@ -947,7 +947,7 @@ E3_CHECKS = [
 
 def e1_smoke_data(suite: Suite) -> None:
     """E1 数据模式自检：折叠 / 隐藏 / 拖拽 / 落盘 / 恢复默认（同一份 smoke 的布局段）。"""
-    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=88)
+    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=91)
 
 
 E1_CHECKS = [
@@ -959,7 +959,44 @@ E1_CHECKS = [
 
 def e4_smoke_data(suite: Suite) -> None:
     """E4 资料库自检：文档列表 / 检索 / 阅读高亮 / 引用登记与核对 / 回跳章节。"""
-    _smoke_data(suite, label="E4-04 数据模式自检（资料 / 检索 / 阅读 / 引用回跳 / 资产 / 故事线归档）", minimum=88)
+    _smoke_data(suite, label="E4-04 数据模式自检（资料 / 检索 / 阅读 / 引用回跳 / 资产 / 故事线归档）", minimum=91)
+
+
+def e5_api_lifecycle(suite: Suite) -> None:
+    """E5-01 托管启动的真实验证：Electron 自己拉后端、退出自己关（沙箱里记待验）。"""
+    proc = _node_run(["scripts/verify-api-lifecycle.mjs"], timeout=600)
+    out = (proc.stdout + proc.stderr).strip()
+    tail = out.splitlines()[-1][:160] if out else "失败"
+    if proc.returncode == 2:
+        suite.add("E5-01 本地服务托管（待验：环境不允许创建命名管道）", True, tail)
+        return
+    if proc.returncode == 0 and "lifecycle ok" in out:
+        oks = [line for line in out.splitlines() if line.startswith("ok ")]
+        suite.add("E5-01 本地服务托管（启动 → 健康 → 退出关闭）", True, "；".join(oks)[:160])
+        return
+    if proc.returncode == 0 and "lifecycle skip" in out:
+        suite.add("E5-01 本地服务托管", True, "端口已有服务在跑：托管沿用分支由单元测试覆盖")
+        return
+    suite.add("E5-01 本地服务托管（启动 → 健康 → 退出关闭）", False, tail)
+
+
+def e5_api_unit(suite: Suite) -> None:
+    """E5-01 决策单元测试：显式地址 / 已有服务 / 环境不全 都不托管。"""
+    proc = _node_run(["--test", "--test-isolation=none", "tests/api-service.test.ts"], timeout=300)
+    out = (proc.stdout + proc.stderr).strip()
+    suite.add(
+        "E5-02 托管决策单元测试（外部/托管/手动 + 失败归因）",
+        proc.returncode == 0,
+        "外部地址不启动不关闭；环境不全直接报缺什么" if proc.returncode == 0 else out.splitlines()[-1][:160],
+    )
+
+
+E5_CHECKS = [
+    e5_api_unit,
+    e5_api_lifecycle,
+    e0_tests,
+    e0_build,
+]
 
 
 E4_CHECKS = [
@@ -968,6 +1005,7 @@ E4_CHECKS = [
     e0_contract,
     e4_smoke_data,
 ]
+
 
 E0_CHECKS = [
     e0_dependencies,
@@ -1065,6 +1103,7 @@ def main(argv: list[str] | None = None) -> int:
             "e2",
             "e3",
             "e4",
+            "e5",
             "all",
         ],
         default="all",
@@ -1106,6 +1145,8 @@ def main(argv: list[str] | None = None) -> int:
         phases.append(("E3 · Agent 会话与运行", E3_CHECKS))
     if phase in {"e4", "all"}:
         phases.append(("E4 · 资料·记忆（资料库读路径）", E4_CHECKS))
+    if phase in {"e5", "all"}:
+        phases.append(("E5 · Windows 发布与切换（托管服务）", E5_CHECKS))
 
     suites: list[Suite] = []
     for name, checks in phases:

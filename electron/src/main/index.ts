@@ -12,7 +12,16 @@ import { app, BrowserWindow, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { registerIpc, registerLayoutIpc, registerStreamIpc, registerUploadIpc, unregisterIpc } from './ipc.ts';
+import {
+  API_STATUS_EVENT,
+  registerApiIpc,
+  registerIpc,
+  registerLayoutIpc,
+  registerStreamIpc,
+  registerUploadIpc,
+  unregisterIpc,
+} from './ipc.ts';
+import { ApiService } from './api-service.ts';
 import { stopAllStreams } from './stream.ts';
 
 // 主进程产物是 CommonJS（dist/main.cjs）：这里必须用 __dirname，
@@ -26,6 +35,13 @@ if (process.env['WENMO_USER_DATA']) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let apiService: ApiService | null = null;
+
+/** 把服务状态变化推到渲染层（窗口没起来就先记在服务对象里，界面启动后再查一次）。 */
+function pushApiStatus(): void {
+  if (!apiService || !mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send(API_STATUS_EVENT, apiService.getStatus());
+}
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -103,6 +119,23 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await expect('目录树有章节', 'window.__wenmoSmoke.snapshot().chapters > 0');
   await window.webContents.executeJavaScript('window.__wenmoSmoke.openFirstChapter()');
   await expect('章节已打开', 'Boolean(window.__wenmoSmoke.snapshot().chapterId)');
+
+  // ---- E5：本地服务托管（这次冒烟指向假后端 = 外部服务：只连不管）
+  await expect(
+    '服务状态显示为外部服务且就绪',
+    '(() => { const t = document.querySelector("[data-testid=api-status]")?.textContent ?? ""; return t.includes("外部服务") && t.includes("就绪"); })()',
+  );
+  await run('window.__wenmoSmoke.click("restart-api")');
+  await expect(
+    '重启只会重新探测外部实例（未终止）',
+    '(document.querySelector("[data-testid=status-text]")?.textContent ?? "").includes("外部实例，未被终止")',
+    15000,
+  );
+  await expect(
+    '外部服务依然在线（重启没有误杀别人的进程）',
+    'window.__wenmoSmoke.snapshot().chapters > 0',
+    15000,
+  );
 
   const before = await window.webContents.executeJavaScript('window.__wenmoSmoke.snapshot()');
   await window.webContents.executeJavaScript('window.__wenmoSmoke.type("（自检追加的一句）")');
@@ -460,6 +493,22 @@ if (!hasLock) {
     registerStreamIpc(() => mainWindow);
     registerLayoutIpc(() => mainWindow);
     registerUploadIpc(() => mainWindow);
+
+    // 本地服务：先探测（已有服务就沿用），只有"没指定地址 + 没服务在跑 + 环境齐"才托管启动。
+    // 启动时间由 WENMO_API_WAIT_MS 控制：自检/冒烟用短超时，日常 30 秒够慢机器起 uvicorn。
+    apiService = new ApiService({
+      userData: app.getPath('userData'),
+      startDir: here,
+      onStatus: () => pushApiStatus(),
+    });
+    registerApiIpc(() => mainWindow, apiService);
+    const waitMs = Number(process.env['WENMO_API_WAIT_MS'] ?? 30_000);
+    const apiStatus = await apiService.ensureReady(Number.isFinite(waitMs) ? waitMs : 30_000);
+    if (apiStatus.state !== 'ready') {
+      // 不阻塞窗口：界面要能显示"服务未就绪 + 原因"，而不是白屏等
+      console.log(`[api] ${apiStatus.state}: ${apiStatus.hint ?? apiStatus.reason}`);
+    }
+
     mainWindow = createWindow();
 
     if (smoke) {
@@ -486,8 +535,16 @@ if (!hasLock) {
     app.quit();
   });
 
-  app.on('will-quit', () => {
+  app.on('will-quit', (event) => {
     stopAllStreams();
     unregisterIpc();
+    // 只关自己拉起来的后端；外部实例/手动模式 stop() 内部会直接返回。
+    // 先拦一次退出，等进程真的收尾了再退，避免留下孤儿 uvicorn。
+    if (apiService && apiService.getStatus().owned) {
+      const service = apiService;
+      apiService = null;
+      event.preventDefault();
+      void service.stop().finally(() => app.exit(0));
+    }
   });
 }
