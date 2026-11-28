@@ -58,6 +58,7 @@ import { UnsavedGuard } from './components/UnsavedGuard.tsx';
 import type { CitationRange } from './editor/CitationMarks.ts';
 import { PlainTextEditor, type EditorHandle } from './editor/PlainTextEditor.tsx';
 import { initialWorkspaceState, isDirty, workspaceReducer } from './state/model.ts';
+import { planDrop } from '../shared/tree-dnd.ts';
 
 type Health = 'unknown' | 'ok' | 'down';
 type Pending = { kind: 'chapter'; chapterId: string } | { kind: 'project'; projectId: string };
@@ -106,6 +107,9 @@ export function App(): React.JSX.Element {
   // 正文里的引用标记（E4）：只算"与当前修订匹配"的那些，旧稿引用不画
   const [citationRanges, setCitationRanges] = useState<CitationRange[]>([]);
   const [citationsReload, setCitationsReload] = useState(0);
+  // 跨卷拖放（E1）：拖动中的章 + 当前悬停的卷（只用于高亮）
+  const [dragChapter, setDragChapter] = useState<string | null>(null);
+  const [dropVolume, setDropVolume] = useState<string | null>(null);
   const [model, setModel] = useState<{ credentialId: string; modelName: string } | null>(null);
   const [run, setRun] = useState<RunView>(emptyRunView);
   const runRef = useRef<RunView>(emptyRunView);
@@ -655,6 +659,45 @@ export function App(): React.JSX.Element {
     applyRun(emptyRunView);
   }, [applyRun, state.chapter, state.projectId]);
 
+  /**
+   * 把一章放进某卷的第 index 位（跨卷拖放）。
+   *
+   * 落点计算在 `shared/tree-dnd.ts`（有单测）：同卷内"摘掉自己再数位置"，
+   * 空操作直接返回 null，不发请求、不动 global_index。
+   */
+  const dropChapter = useCallback(
+    async (chapterId: string, target: { volumeId: string; beforeIndex: number | null }) => {
+      const tree = latest.current.state.tree;
+      if (!tree) return;
+      const plan = planDrop(tree, chapterId, target);
+      if (!plan) {
+        dispatch({ type: 'status', status: '位置没变（拖到原位）' });
+        return;
+      }
+      const result = await call<{ id: string }>({
+        action: 'chapters.move',
+        chapterId,
+        volumeId: plan.volumeId,
+        index: plan.index,
+      });
+      if (!result.ok) {
+        dispatch({ type: 'status', status: errorText(result.code) });
+        return;
+      }
+      // 后端会重排 order_index / global_index：必须重新拉目录树，不能本地猜
+      const refreshed = await call<ProjectTree>({ action: 'projects.tree', projectId: tree.project.id });
+      if (refreshed.ok) dispatch({ type: 'treeLoaded', tree: refreshed.data });
+      const volume = tree.volumes.find((item) => item.id === plan.volumeId);
+      dispatch({
+        type: 'status',
+        status: plan.crossVolume
+          ? `已移到《${volume?.title ?? '另一卷'}》第 ${plan.index} 章`
+          : `已在《${volume?.title ?? ''}》内移到第 ${plan.index} 章`,
+      });
+    },
+    [],
+  );
+
   const setTargetToCurrent = useCallback(async () => {
     if (!session || !state.chapter) return;
     const result = await call<AgentSessionView>({
@@ -930,6 +973,17 @@ export function App(): React.JSX.Element {
       newChapter: (title: string) => createChapter(title),
       renameChapter: (chapterId: string, title: string) => renameChapter(chapterId, title),
       moveChapter: (chapterId: string, direction: 'up' | 'down') => moveChapter(chapterId, direction),
+      dropChapter: (chapterId: string, volumeId: string, beforeIndex: number | null) =>
+        dropChapter(chapterId, { volumeId, beforeIndex }),
+      chapterInfo: (chapterId: string) => {
+        for (const volume of latest.current.state.tree?.volumes ?? []) {
+          const index = volume.chapters.findIndex((chapter) => chapter.id === chapterId);
+          if (index >= 0) {
+            return { volume: volume.title, volumeId: volume.id, title: volume.chapters[index]?.title ?? '', index };
+          }
+        }
+        return null;
+      },
       treeTitles: () =>
         (latest.current.state.tree?.volumes ?? []).map((volume) => ({
           volume: volume.title,
@@ -1005,6 +1059,7 @@ export function App(): React.JSX.Element {
     createProject,
     createVolume,
     moveChapter,
+    dropChapter,
     newSession,
     openCandidateById,
     openChapter,
@@ -1149,10 +1204,49 @@ export function App(): React.JSX.Element {
             </button>
           </div>
           {(state.tree?.volumes ?? []).map((volume) => (
-            <section key={volume.id}>
+            <section
+              key={volume.id}
+              className={dropVolume === volume.id ? 'volume drop-target' : 'volume'}
+              data-testid={`volume-drop-${volume.id}`}
+              onDragOver={(event) => {
+                if (!dragChapter) return;
+                // 只有 preventDefault 才会触发 drop
+                event.preventDefault();
+                setDropVolume(volume.id);
+              }}
+              onDragLeave={() => setDropVolume((prev) => (prev === volume.id ? null : prev))}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDropVolume(null);
+                const chapterId = dragChapter ?? event.dataTransfer.getData('application/x-wenmo-chapter');
+                setDragChapter(null);
+                if (!chapterId) return;
+                // 落在某一章行上 = 插在它前面；落在卷标题/空白 = 该卷末尾
+                const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-chapter-index]');
+                const beforeIndex = row ? Number(row.dataset['chapterIndex']) : null;
+                void dropChapter(chapterId, {
+                  volumeId: volume.id,
+                  beforeIndex: beforeIndex !== null && Number.isInteger(beforeIndex) ? beforeIndex : null,
+                });
+              }}
+            >
               <p className="volume-title">{volume.title}</p>
-              {volume.chapters.map((chapter) => (
-                <div className="chapter-row" key={chapter.id}>
+              {volume.chapters.map((chapter, chapterIndex) => (
+                <div
+                  className="chapter-row"
+                  key={chapter.id}
+                  data-chapter-index={chapterIndex}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData('application/x-wenmo-chapter', chapter.id);
+                    event.dataTransfer.effectAllowed = 'move';
+                    setDragChapter(chapter.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragChapter(null);
+                    setDropVolume(null);
+                  }}
+                >
                   <button
                     type="button"
                     className={chapter.id === state.chapter?.id ? 'chapter current' : 'chapter'}

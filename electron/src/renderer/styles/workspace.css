@@ -935,3 +935,14 @@ button.danger {
   background: rgba(255, 233, 168, 0.35);
   cursor: help;
 }
+
+/* 跨卷拖放：悬停的卷整块高亮（只看得出"能丢在这里"，不画插入线） */
+.volume.drop-target {
+  outline: 2px dashed #b9892f;
+  outline-offset: -2px;
+  background: rgba(255, 233, 168, 0.18);
+}
+
+.chapter-row[draggable="true"] {
+  cursor: grab;
+}

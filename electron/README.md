@@ -83,6 +83,9 @@ cd electron && npm run test                                        :: contract.t
   设置对话框（凭据/连接测试/默认模型/仅本地/向量化），选区改写可直接「交给 Agent」
   ——`smoke-data.mjs` 一条命令跑通「选区改写 → 运行 → 候选 → 确认 → 恢复旧稿 → 设置 → 交接」
 
+- **E1 资料浮窗**：抽屉「在浮窗打开」→ 独立窗口（同 CSP/preload/动作通道），位置记在
+  `userData/reader-bounds.json`，拔屏/改分辨率后自动夹回可见范围（`shared/window-bounds.ts`）
+- **E1 跨卷拖放**：章行拖到别的卷（卷高亮为投放区）；落点算法在 `shared/tree-dnd.ts`，原位=空操作
 - **E1 桌面工作区（起步）**：三栏（目录/Agent/Tiptap）、拖拽改宽、折叠与显隐（Ctrl+1/2/3）、
   恢复默认（Ctrl+Shift+L）、布局落盘到 `userData/wenmo-layout.json`、窄窗口自动折叠、
   卷章维护（新建作品/卷/章、重命名、卷内上下移）
@@ -104,5 +107,5 @@ cd electron && npm run test                                        :: contract.t
 - **E4 Agent 选线**：对话面板「故事线」下拉（自动/显式，结案线标注）+ 运行状态显示本次冻结的线
   + 来源面板列含/省略原因
 
-下一步：E3 真实模型联调 → E1 剩余（跨卷拖放、高 DPI 实机）→ E4 剩余（资产批量确认/导出）
+下一步：E3 真实模型联调 → E1 剩余（高 DPI 实机走查）→ E4 剩余（资产批量确认/导出）
 → E5 剩余（NSIS 安装包、双端交叉验证、默认入口切换）。

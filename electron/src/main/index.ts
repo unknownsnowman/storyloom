@@ -258,6 +258,40 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
   void secondChapter;
 
+  // ---- E1：跨卷拖放（落点算法有单测；这里走 onDrop 同一条代码路径，并核对 DOM 接得上）
+  await expect(
+    '章行可拖拽（draggable）',
+    '[...document.querySelectorAll(".chapter-row")].every((row) => row.draggable === true)',
+  );
+  const dragPlan = (await run(
+    '(() => { const tree = window.__wenmoSmoke.treeTitles(); return window.__wenmoSmoke.snapshot().chapterId; })()',
+  )) as string;
+  const volumes = (await run('window.__wenmoSmoke.treeTitles()')) as Array<{ volume: string; chapters: string[] }>;
+  const lastVolume = (await run('(() => { const sections = [...document.querySelectorAll("[data-testid^=volume-drop-]")]; return sections.at(-1)?.dataset.testid ?? ""; })()')) as string;
+  if (volumes.length < 2) throw new Error('自检失败：跨卷拖放需要至少两卷');
+  const targetVolumeId = lastVolume.replace('volume-drop-', '');
+  await run(
+    `window.__wenmoSmoke.dropChapter(${JSON.stringify(dragPlan)}, ${JSON.stringify(targetVolumeId)}, null)`,
+  );
+  const moved = (await run(
+    `window.__wenmoSmoke.chapterInfo(${JSON.stringify(dragPlan)})`,
+  )) as { volume: string; volumeId: string; title: string; index: number } | null;
+  if (!moved) throw new Error('自检失败：找不到要拖动的那一章');
+  const movedTitle = moved.title;
+  await expect(
+    '跨卷拖放后章出现在目标卷',
+    `(() => { const t = window.__wenmoSmoke.treeTitles(); const last = t.at(-1); return Boolean(last) && last.chapters.includes(${JSON.stringify(movedTitle)}); })()`,
+    15000,
+  );
+  await run(
+    `window.__wenmoSmoke.dropChapter(${JSON.stringify(dragPlan)}, ${JSON.stringify(targetVolumeId)}, null)`,
+  );
+  await expect(
+    '拖到原位是空操作（提示位置没变）',
+    '(document.querySelector("[data-testid=status-text]")?.textContent ?? "").includes("位置没变")',
+    15000,
+  );
+
   // ---- E4：资料库（文档 / 检索 / 阅读 / 引用回跳）
   await run('window.__wenmoSmoke.openReferences()');
   await expect('资料库抽屉打开', 'window.__wenmoSmoke.referenceState().open');
