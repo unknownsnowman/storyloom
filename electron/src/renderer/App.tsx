@@ -39,6 +39,7 @@ import { call, loadLayout, resetLayout, saveLayout, startRunStream, subscribeRun
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
 import { PromptDialog } from './components/PromptDialog.tsx';
+import { ReferencesDrawer } from './components/ReferencesDrawer.tsx';
 import { HandoffDialog } from './components/HandoffDialog.tsx';
 import { RevisionDialog } from './components/RevisionDialog.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
@@ -62,6 +63,7 @@ export function App(): React.JSX.Element {
   const [pending, setPending] = useState<Pending | null>(null);
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
   const [candidateOpen, setCandidateOpen] = useState<CandidateOpen>(null);
+  const [drawer, setDrawer] = useState(false);
   const [prompt, setPrompt] = useState<
     | null
     | {
@@ -818,6 +820,18 @@ export function App(): React.JSX.Element {
           volume: volume.title,
           chapters: volume.chapters.map((chapter) => chapter.title),
         })),
+      openReferences: () => setDrawer(true),
+      closeReferences: () => setDrawer(false),
+      referenceState: () => ({
+        open: Boolean(document.querySelector('[data-testid=references-drawer]')),
+        libraryUsage: document.querySelector('[data-testid=library-usage]')?.textContent ?? '',
+        documents: document.querySelectorAll('[data-testid^=document-]').length,
+        searchMode: document.querySelector('[data-testid=search-mode]')?.textContent ?? '',
+        hits: document.querySelectorAll('[data-testid^=hit-]').length,
+        highlight: document.querySelector('[data-testid=reader-highlight]')?.textContent ?? '',
+        citations: document.querySelectorAll('[data-testid^=citation-]').length,
+        citationStatus: [...document.querySelectorAll('[data-testid^=citation-] td')].map((cell) => cell.textContent ?? '').join('|'),
+      }),
       layout: () => layoutRef.current,
       togglePanel: (panel: 'catalog' | 'agent' | 'editor') => updateLayout(togglePanel(layoutRef.current, panel)),
       toggleCatalog: () => updateLayout(toggleCatalog(layoutRef.current)),
@@ -909,6 +923,9 @@ export function App(): React.JSX.Element {
             正文
           </button>
         </span>
+        <button type="button" onClick={() => setDrawer((open) => !open)} data-testid="toggle-references">
+          资料库
+        </button>
         <button type="button" onClick={() => setDialog('settings')} data-testid="open-settings">
           模型设置
         </button>
@@ -1086,6 +1103,22 @@ export function App(): React.JSX.Element {
         </section>
         ) : null}
       </main>
+
+      {drawer ? (
+        <ReferencesDrawer
+          projectId={state.projectId}
+          currentChapterId={state.chapter?.id ?? null}
+          onClose={() => setDrawer(false)}
+          onStatus={(text) => dispatch({ type: 'status', status: text })}
+          onJumpToChapter={(chapterId, start, end) => {
+            void (async () => {
+              if (chapterId !== latest.current.state.chapter?.id) await openChapter(chapterId);
+              editorRef.current?.selectPlainTextRange(start, end);
+              dispatch({ type: 'status', status: '已跳到引用所在章节与区间' });
+            })();
+          }}
+        />
+      ) : null}
 
       <footer className="statusbar">
         <span data-testid="status-text">{state.status}</span>

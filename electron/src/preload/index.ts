@@ -16,6 +16,7 @@ const RUN_EVENT = 'wenmo:run-event';
 const LAYOUT_GET = 'wenmo:layout-get';
 const LAYOUT_SAVE = 'wenmo:layout-save';
 const LAYOUT_RESET = 'wenmo:layout-reset';
+const UPLOAD_DOCUMENT = 'wenmo:upload-document';
 
 export type RunEventPayload =
   | { kind: 'event'; runId: string; event: Record<string, unknown> }
@@ -33,6 +34,7 @@ export interface WenmoBridge {
   layoutGet: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   layoutSave: (layout: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>;
   layoutReset: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  uploadDocument: (projectId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
 }
 
 let nextSubscription = 1;
@@ -56,6 +58,8 @@ const bridge: WenmoBridge = {
   layoutSave: (layout) =>
     ipcRenderer.invoke(LAYOUT_SAVE, layout) as Promise<{ ok: boolean; status: number; data: unknown }>,
   layoutReset: () => ipcRenderer.invoke(LAYOUT_RESET) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  uploadDocument: (projectId) =>
+    ipcRenderer.invoke(UPLOAD_DOCUMENT, projectId) as Promise<{ ok: boolean; status: number; data: unknown }>,
   offRunEvent: (id) => {
     const listener = subscriptions.get(id);
     if (listener) {

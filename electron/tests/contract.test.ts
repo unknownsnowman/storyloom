@@ -46,6 +46,9 @@ const sessionId = '55555555-5555-4555-8555-555555555555';
 const runId = '66666666-6666-4666-8666-666666666666';
 const credentialId = '77777777-7777-4777-8777-777777777777';
 const handoffId = '88888888-8888-4888-8888-888888888888';
+const documentId = '99999999-9999-4999-8999-999999999999';
+const chunkId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const citationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -117,6 +120,21 @@ const SAMPLES: Record<string, ActionRequest> = {
   },
   'handoffs.list': { action: 'handoffs.list', projectId },
   'handoffs.attach': { action: 'handoffs.attach', sessionId, handoffId },
+  'library.get': { action: 'library.get', projectId },
+  'documents.list': { action: 'documents.list', projectId },
+  'documents.read': { action: 'documents.read', projectId, documentId, start: 0, size: 300 },
+  'search.references': { action: 'search.references', projectId, q: '断剑', topK: 5 },
+  'citations.create': {
+    action: 'citations.create',
+    chapterId,
+    documentId,
+    chunkId,
+    start: 0,
+    end: 10,
+    note: '契约引用',
+  },
+  'citations.verify': { action: 'citations.verify', citationId },
+  'citations.list': { action: 'citations.list', projectId },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
@@ -131,6 +149,9 @@ const substitute = (template: string, sample: Record<string, unknown>): string =
       runId,
       credentialId,
       handoffId,
+      documentId,
+      chunkId,
+      citationId,
     };
     const value = fixed[key] ?? sample[key];
     return String(value ?? '');
@@ -210,6 +231,22 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'handoffs.create': ['id', 'project_id', 'title', 'summary', 'created_at', 'from_session_id'],
     'handoffs.list': ['id', 'title', 'summary', 'created_at'],
     'handoffs.attach': ['id', 'summary'],
+    'library.get': ['library_id', 'documents', 'bytes', 'chunks', 'quota'],
+    'documents.list': ['id', 'filename', 'status', 'chunk_count', 'deleted_at'],
+    'documents.read': [
+      'document_id',
+      'total_length',
+      'window_start',
+      'window_end',
+      'text',
+      'highlight',
+      'prev_start',
+      'next_start',
+    ],
+    'search.references': ['mode', 'hits', 'degraded_reason'],
+    'citations.create': ['id', 'chapter_id', 'revision', 'document_id', 'start', 'end'],
+    'citations.verify': ['ok', 'reason', 'message'],
+    'citations.list': ['id', 'chapter_id', 'document_id', 'start', 'end'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测
@@ -289,4 +326,22 @@ test('交接契约：只带上下文，不携带写入授权', () => {
   const keys = Object.keys(create?.request_body ?? {});
   assert.ok(keys.includes('from_session_id'), '交接要记来源会话（可追溯）');
   assert.ok(!keys.includes('authorization'), '交接请求体里不该出现授权字段');
+});
+
+test('阅读窗口契约：start/end 是高亮区间，窗口向两侧补上下文', () => {
+  const read = fixture.calls.find((call) => call.action === 'documents.read');
+  assert.ok(read?.note?.includes('高亮区间'), '契约记录应写明 start/end 的语义');
+  assert.ok(read.fields.includes('window_start') && read.fields.includes('window_end'));
+});
+
+test('检索契约：mode 必须如实告知（lexical_only / model_mismatch 不算命中）', () => {
+  const search = fixture.calls.find((call) => call.action === 'search.references');
+  assert.ok(search?.note?.includes('lexical_only'), '契约记录应写明降级模式');
+  assert.ok(search.fields.includes('mode') && search.fields.includes('degraded_reason'));
+});
+
+test('引用契约：核对结果按 reason 区分来源撤回/摘录变化/文档缺失', () => {
+  const verify = fixture.calls.find((call) => call.action === 'citations.verify');
+  assert.ok(verify?.note?.includes('source_withdrawn'), '契约记录应列出 reason 取值');
+  assert.ok(verify.fields.includes('ok') && verify.fields.includes('reason'));
 });

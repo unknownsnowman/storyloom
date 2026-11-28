@@ -109,7 +109,25 @@ export type ActionRequest =
   | { action: 'handoffs.preview'; sessionId: string }
   | { action: 'handoffs.create'; projectId: string; fromSessionId?: string; summary?: string; title?: string }
   | { action: 'handoffs.attach'; sessionId: string; handoffId: string }
-  | { action: 'handoffs.list'; projectId: string };
+  | { action: 'handoffs.list'; projectId: string }
+  | { action: 'library.get'; projectId: string }
+  | { action: 'documents.list'; projectId: string }
+  | { action: 'documents.reindex'; projectId: string; documentId: string }
+  | { action: 'documents.delete'; projectId: string; documentId: string }
+  | { action: 'documents.restore'; projectId: string; documentId: string }
+  | { action: 'search.references'; projectId: string; q: string; topK?: number }
+  | { action: 'documents.read'; projectId: string; documentId: string; start?: number; end?: number; size?: number }
+  | { action: 'citations.list'; projectId: string }
+  | {
+      action: 'citations.create';
+      chapterId: string;
+      documentId: string;
+      chunkId?: string;
+      start?: number;
+      end?: number;
+      note?: string;
+    }
+  | { action: 'citations.verify'; citationId: string };
 
 export type ActionName = ActionRequest['action'];
 
@@ -455,6 +473,56 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'handoffs.list':
       return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/handoffs` };
+    case 'library.get':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/library` };
+    case 'documents.list':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/documents` };
+    case 'documents.reindex': {
+      const projectId = requireUuid(args, 'projectId');
+      const documentId = requireUuid(args, 'documentId');
+      return { method: 'POST', path: `/api/projects/${projectId}/documents/${documentId}/reindex` };
+    }
+    case 'documents.delete': {
+      const projectId = requireUuid(args, 'projectId');
+      const documentId = requireUuid(args, 'documentId');
+      return { method: 'DELETE', path: `/api/projects/${projectId}/documents/${documentId}` };
+    }
+    case 'documents.restore': {
+      const projectId = requireUuid(args, 'projectId');
+      const documentId = requireUuid(args, 'documentId');
+      return { method: 'POST', path: `/api/projects/${projectId}/documents/${documentId}/restore` };
+    }
+    case 'search.references': {
+      const projectId = requireUuid(args, 'projectId');
+      const q = requireContent(args, 'q').trim();
+      if (!q) throw new BridgeError('INVALID_REQUEST', '检索词不能为空', {});
+      const topK = args['topK'] === undefined ? 8 : requireInt(args, 'topK', 1, 50);
+      return { method: 'GET', path: `/api/projects/${projectId}/search`, query: { q, top_k: topK } };
+    }
+    case 'documents.read': {
+      const projectId = requireUuid(args, 'projectId');
+      const documentId = requireUuid(args, 'documentId');
+      const query: Record<string, number> = {};
+      if (args['start'] !== undefined) query['start'] = requireInt(args, 'start', 0, 10_000_000);
+      if (args['end'] !== undefined) query['end'] = requireInt(args, 'end', 0, 10_000_000);
+      if (args['size'] !== undefined) query['size'] = requireInt(args, 'size', 100, 20_000);
+      return { method: 'GET', path: `/api/projects/${projectId}/documents/${documentId}/read`, query };
+    }
+    case 'citations.list':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/citations` };
+    case 'citations.create': {
+      const body: Record<string, unknown> = {
+        chapter_id: requireUuid(args, 'chapterId'),
+        document_id: requireUuid(args, 'documentId'),
+      };
+      if (args['chunkId'] !== undefined) body['chunk_id'] = requireUuid(args, 'chunkId');
+      if (args['start'] !== undefined) body['start'] = requireInt(args, 'start', 0, 10_000_000);
+      if (args['end'] !== undefined) body['end'] = requireInt(args, 'end', 0, 10_000_000);
+      if (args['note'] !== undefined) body['note'] = optionalText(args, 'note', 1000) ?? '';
+      return { method: 'POST', path: '/api/citations', body };
+    }
+    case 'citations.verify':
+      return { method: 'GET', path: `/api/citations/${requireUuid(args, 'citationId')}/verify` };
     case 'handoffs.attach': {
       const sessionId = requireUuid(args, 'sessionId');
       const handoffId = requireUuid(args, 'handoffId');
@@ -525,4 +593,14 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'handoffs.create',
   'handoffs.attach',
   'handoffs.list',
+  'library.get',
+  'documents.list',
+  'documents.reindex',
+  'documents.delete',
+  'documents.restore',
+  'search.references',
+  'documents.read',
+  'citations.list',
+  'citations.create',
+  'citations.verify',
 ];

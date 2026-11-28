@@ -9,7 +9,9 @@
  * 以后加能力（Agent 运行、资料、故事线）只往动作表里加，不加通道。
  */
 
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 
 import { resolveAction, type ActionRequest } from '../shared/actions.ts';
 import { BridgeError } from '../shared/errors.ts';
@@ -23,6 +25,7 @@ export const STREAM_STOP = 'wenmo:stream-stop';
 export const LAYOUT_GET = 'wenmo:layout-get';
 export const LAYOUT_SAVE = 'wenmo:layout-save';
 export const LAYOUT_RESET = 'wenmo:layout-reset';
+export const UPLOAD_DOCUMENT = 'wenmo:upload-document';
 
 export interface CallEnvelope {
   ok: boolean;
@@ -100,6 +103,64 @@ export function registerStreamIpc(getWindow: () => BrowserWindow | null): void {
   });
 }
 
+/**
+ * 上传资料：系统文件对话框 → 读字节 → 原始 body POST 给后端。
+ *
+ * 为什么不让渲染层自己读文件：渲染层没有 Node 权限（也不该有）；
+ * 而"选文件"本身要用系统对话框，只能主进程做。
+ * 取消选择返回 `CANCELLED`（不是错误，界面不必弹红条）。
+ */
+export function registerUploadIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle(UPLOAD_DOCUMENT, async (event: IpcMainInvokeEvent, rawProjectId: unknown) => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (event.senderFrame !== window.webContents.mainFrame) {
+      return failure('INVALID_SENDER', '只接受本窗口主框架的调用');
+    }
+    const projectId = typeof rawProjectId === 'string' ? rawProjectId : '';
+    const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    if (!pattern.test(projectId)) return failure('INVALID_REQUEST', 'projectId 必须是 UUID');
+
+    const picked = await dialog.showOpenDialog(window, {
+      title: '选择要入库的资料',
+      properties: ['openFile'],
+      filters: [
+        { name: '文档', extensions: ['txt', 'md', 'markdown', 'docx'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return failure('CANCELLED', '没有选择文件');
+    }
+    const filePath = picked.filePaths[0] as string;
+    let body: Buffer;
+    try {
+      body = await readFile(filePath);
+    } catch (error) {
+      return failure('READ_FAILED', `读文件失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    const base = apiBaseUrl();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/octet-stream',
+      Accept: 'application/json',
+    };
+    const token = process.env['WENMO_API_TOKEN'];
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    try {
+      const response = await fetch(
+        `${base}/api/projects/${projectId}/documents?filename=${encodeURIComponent(path.basename(filePath))}`,
+        { method: 'POST', headers, body: new Uint8Array(body), redirect: 'error' },
+      );
+      const text = await response.text();
+      const data: unknown = text ? JSON.parse(text) : null;
+      return { ok: response.ok, status: response.status, data };
+    } catch (error) {
+      return failure('CANNOT_CONNECT', `上传失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+}
+
 /** 布局通道：读 / 存 / 恢复默认（渲染层没有文件权限，落盘只能在主进程做）。 */
 export function registerLayoutIpc(getWindow: () => BrowserWindow | null): void {
   const guard = (event: IpcMainInvokeEvent): CallFailure | null => {
@@ -139,6 +200,7 @@ export function unregisterIpc(): void {
   ipcMain.removeHandler(LAYOUT_GET);
   ipcMain.removeHandler(LAYOUT_SAVE);
   ipcMain.removeHandler(LAYOUT_RESET);
+  ipcMain.removeHandler(UPLOAD_DOCUMENT);
   ipcMain.removeHandler(CHANNEL);
   ipcMain.removeHandler(STREAM_START);
   ipcMain.removeHandler(STREAM_STOP);

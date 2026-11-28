@@ -830,6 +830,142 @@
    "note": "只手交上下文，不携带写入授权"
   },
   {
+   "action": "documents.list",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/documents",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "char_count",
+    "chunk_count",
+    "created_at",
+    "deduped",
+    "deleted_at",
+    "embedding_model",
+    "error",
+    "filename",
+    "id",
+    "link_id",
+    "mime",
+    "restore_until",
+    "size_bytes",
+    "stage_note",
+    "status",
+    "text_version"
+   ],
+   "note": "原始字节上传（octet-stream），不是 multipart"
+  },
+  {
+   "action": "library.get",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/library",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "bytes",
+    "bytes_ratio",
+    "chunks",
+    "chunks_ratio",
+    "documents",
+    "library_id",
+    "quota"
+   ]
+  },
+  {
+   "action": "documents.read",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/documents/{documentId}/read",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chunk_bounds",
+    "document_id",
+    "highlight",
+    "next_start",
+    "prev_start",
+    "text",
+    "total_length",
+    "window_end",
+    "window_start"
+   ],
+   "note": "start/end 是高亮区间，窗口向两侧补上下文"
+  },
+  {
+   "action": "search.references",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/search",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "degraded_reason",
+    "hits",
+    "mode"
+   ],
+   "note": "mode 可能是 lexical_only / model_mismatch（如实告知，不假装语义命中）"
+  },
+  {
+   "action": "citations.create",
+   "method": "POST",
+   "path_template": "/api/citations",
+   "request_body": {
+    "chapter_id": "…",
+    "document_id": "…",
+    "chunk_id": "…",
+    "start": 0,
+    "end": 0
+   },
+   "status": 201,
+   "fields": [
+    "chapter_id",
+    "chunk_id",
+    "created_at",
+    "document_id",
+    "end",
+    "filename",
+    "id",
+    "note",
+    "revision",
+    "start"
+   ]
+  },
+  {
+   "action": "citations.verify",
+   "method": "GET",
+   "path_template": "/api/citations/{citationId}/verify",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "document_id",
+    "end",
+    "excerpt",
+    "filename",
+    "message",
+    "ok",
+    "reason",
+    "start"
+   ],
+   "note": "reason ∈ ok / source_withdrawn / excerpt_changed / document_missing"
+  },
+  {
+   "action": "citations.list",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/citations",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "chapter_id",
+    "chunk_id",
+    "created_at",
+    "document_id",
+    "end",
+    "filename",
+    "id",
+    "note",
+    "revision",
+    "start"
+   ]
+  },
+  {
    "action": "volumes.create",
    "method": "POST",
    "path_template": "/api/projects/{projectId}/volumes",

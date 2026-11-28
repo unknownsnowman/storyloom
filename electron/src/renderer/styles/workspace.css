@@ -721,3 +721,90 @@ button.danger {
   font-size: 11px;
   line-height: 1.4;
 }
+
+/* ---------------------------------------------------------------- 资料库抽屉（E4） */
+
+.drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 32px;
+  height: min(52vh, 520px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -12px 32px rgb(0 0 0 / 8%);
+  z-index: 10;
+}
+
+.drawer-head,
+.drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.drawer-head .grow,
+.drawer-row .grow {
+  flex: 1;
+}
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.drawer-body.two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.drawer-row input {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #ccc5ba;
+  border-radius: 6px;
+  background: #fffdf7;
+  font: 13px 'Microsoft YaHei UI', sans-serif;
+}
+
+.hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.hit .row {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.hit-text {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.reader-text {
+  max-height: 32vh;
+}
+
+.reader-text mark {
+  background: #ffe9a8;
+  color: inherit;
+  padding: 0 1px;
+}
+
+.search-results .list {
+  max-height: 24vh;
+  overflow: auto;
+}

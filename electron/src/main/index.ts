@@ -12,7 +12,7 @@ import { app, BrowserWindow, session } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { registerIpc, registerLayoutIpc, registerStreamIpc, unregisterIpc } from './ipc.ts';
+import { registerIpc, registerLayoutIpc, registerStreamIpc, registerUploadIpc, unregisterIpc } from './ipc.ts';
 import { stopAllStreams } from './stream.ts';
 
 // 主进程产物是 CommonJS（dist/main.cjs）：这里必须用 __dirname，
@@ -205,6 +205,36 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
   void secondChapter;
 
+  // ---- E4：资料库（文档 / 检索 / 阅读 / 引用回跳）
+  await run('window.__wenmoSmoke.openReferences()');
+  await expect('资料库抽屉打开', 'window.__wenmoSmoke.referenceState().open');
+  await expect(
+    '库用量显示',
+    '(window.__wenmoSmoke.referenceState().libraryUsage ?? "").includes("篇")',
+  );
+  await expect('文档列表有预置资料', 'window.__wenmoSmoke.referenceState().documents >= 2');
+  await run('window.__wenmoSmoke.fill("search-input", "断剑")');
+  await run('window.__wenmoSmoke.click("run-search")');
+  await expect('检索有命中', 'window.__wenmoSmoke.referenceState().hits >= 1');
+  await expect(
+    '检索模式如实显示',
+    '(window.__wenmoSmoke.referenceState().searchMode ?? "").includes("vector_lexical")',
+  );
+  await run('(() => { const hit = document.querySelector("[data-testid^=hit-] .row"); hit?.click(); })()');
+  await expect('阅读窗口有高亮', '(window.__wenmoSmoke.referenceState().highlight ?? "").length > 0', 10000);
+  await run('(() => { const cite = document.querySelector("[data-testid^=cite-]"); cite?.click(); })()');
+  await expect('引用已登记', 'window.__wenmoSmoke.referenceState().citations >= 1', 10000);
+  await run('(() => { const verify = document.querySelector("[data-testid^=verify-]"); verify?.click(); })()');
+  await expect(
+    '引用核对通过（来源仍在）',
+    'window.__wenmoSmoke.referenceState().citationStatus.includes("通过")',
+    10000,
+  );
+  await run('(() => { const jump = document.querySelector("[data-testid^=jump-]"); jump?.click(); })()');
+  await expect('回到章节并选中区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
+  await run('window.__wenmoSmoke.closeReferences()');
+  await expect('资料库抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
+
   // ---- E3 收尾：设置（凭据 / 连接测试 / 默认模型 / 向量化）
   await run('window.__wenmoSmoke.openDialog("settings")');
   await expect('设置对话框打开', 'window.__wenmoSmoke.dialogState().settings');
@@ -326,6 +356,7 @@ if (!hasLock) {
     registerIpc(() => mainWindow);
     registerStreamIpc(() => mainWindow);
     registerLayoutIpc(() => mainWindow);
+    registerUploadIpc(() => mainWindow);
     mainWindow = createWindow();
 
     if (smoke) {

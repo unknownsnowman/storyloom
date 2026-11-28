@@ -19,6 +19,7 @@ export interface WenmoBridgeLike {
   layoutGet: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   layoutSave: (layout: unknown) => Promise<{ ok: boolean; status: number; data: unknown }>;
   layoutReset: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  uploadDocument: (projectId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
   streamStart: (runId: string, after: number) => Promise<{ ok: boolean; status: number; data: unknown }>;
   streamStop: (runId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
   onRunEvent: (callback: (payload: RunEventPayload) => void) => number;
@@ -92,4 +93,17 @@ export async function saveLayout(layout: unknown): Promise<void> {
 export async function resetLayout(): Promise<Result<unknown>> {
   const response = await bridge().layoutReset();
   return response.ok ? { ok: true, data: response.data } : { ok: false, code: 'LAYOUT_RESET_FAILED', message: '恢复默认布局失败', context: {} };
+}
+
+/** 上传资料：主进程弹系统文件框、读字节、直接 POST（取消返回 CANCELLED）。 */
+export async function uploadDocument<T>(projectId: string): Promise<Result<T>> {
+  const response = await bridge().uploadDocument(projectId);
+  if (response.ok) return { ok: true, data: response.data as T };
+  const body = (response.data ?? {}) as Partial<ApiErrorBody>;
+  return {
+    ok: false,
+    code: typeof body.code === 'string' ? body.code : 'UPLOAD_FAILED',
+    message: typeof body.message === 'string' ? body.message : '上传失败',
+    context: {},
+  };
 }

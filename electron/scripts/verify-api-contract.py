@@ -37,6 +37,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import delete  # noqa: E402
 
 from wenmo.api.app import app  # noqa: E402
+from wenmo.storage.models.references import Document  # noqa: E402
 from wenmo.storage.models.writing import Project  # noqa: E402
 from wenmo.storage.session import SessionLocal  # noqa: E402
 
@@ -521,6 +522,125 @@ def main() -> int:
                 note="只手交上下文，不携带写入授权",
             )
 
+        # ---- 资料库（E4 读路径）：上传 → 列表 → 检索 → 阅读 → 引用 → 核对
+        note = f"# 契约资料\n\n断剑的来历与北境那场败仗有关，剑身上刻着砚字。\n\n(run: {uuid.uuid4().hex[:8]})\n"
+        uploaded = client.post(
+            f"/api/projects/{project_id}/documents",
+            params={"filename": "契约资料.md"},
+            content=note.encode("utf-8"),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        document_id = uploaded.json().get("document", {}).get("id") if uploaded.status_code in {200, 201} else None
+        if document_id:
+            # JOBS_AUTOSTART=0：自己跑一次入库 handler（等同后台 worker 跑一次）
+            from wenmo.references import documents as document_service
+
+            with SessionLocal() as session:
+                from wenmo.storage.models.jobs import Job
+
+                job = Job(
+                    kind="ingest_document",
+                    idempotency_key=f"contract-{uuid.uuid4().hex}",
+                    target_type="document",
+                    target_id=document_id,
+                    payload={
+                        "document_id": document_id,
+                        "path": str(document_service.upload_path_for(document_id)),
+                    },
+                )
+                document_service.handle_ingest_job(session, job)
+
+            # 取第一块作为引用锚点（不依赖检索结果，契约更稳定）
+            from sqlalchemy import select as sa_select
+
+            from wenmo.storage.models.references import Chunk
+
+            with SessionLocal() as session:
+                first_chunk = session.scalars(
+                    sa_select(Chunk)
+                    .where(Chunk.document_id == uuid.UUID(document_id))
+                    .order_by(Chunk.index)
+                    .limit(1)
+                ).first()
+                chunk_snapshot = (
+                    {
+                        "id": str(first_chunk.id),
+                        "start": first_chunk.start,
+                        "end": first_chunk.end,
+                    }
+                    if first_chunk is not None
+                    else None
+                )
+        record(
+            "documents.list",
+            "GET",
+            client.get(f"/api/projects/{project_id}/documents"),
+            path_template="/api/projects/{projectId}/documents",
+            note="原始字节上传（octet-stream），不是 multipart",
+        )
+        record(
+            "library.get",
+            "GET",
+            client.get(f"/api/projects/{project_id}/library"),
+            path_template="/api/projects/{projectId}/library",
+        )
+        if document_id:
+            record(
+                "documents.read",
+                "GET",
+                client.get(f"/api/projects/{project_id}/documents/{document_id}/read", params={"start": 0, "size": 300}),
+                path_template="/api/projects/{projectId}/documents/{documentId}/read",
+                note="start/end 是高亮区间，窗口向两侧补上下文",
+            )
+            for _ in range(80):
+                listing = client.get(f"/api/projects/{project_id}/documents").json()
+                row = next((item for item in listing if item["id"] == document_id), None)
+                if row and row["status"] in {"ready", "failed"}:
+                    break
+                time.sleep(0.1)
+            record(
+                "search.references",
+                "GET",
+                client.get(f"/api/projects/{project_id}/search", params={"q": "断剑", "top_k": 5}),
+                path_template="/api/projects/{projectId}/search",
+                note="mode 可能是 lexical_only / model_mismatch（如实告知，不假装语义命中）",
+            )
+            if chunk_snapshot:
+                citation = client.post(
+                    "/api/citations",
+                    json={
+                        "chapter_id": chapter_id,
+                        "document_id": document_id,
+                        "chunk_id": chunk_snapshot["id"],
+                        "start": chunk_snapshot["start"],
+                        "end": chunk_snapshot["end"],
+                        "note": "契约引用",
+                    },
+                )
+                record(
+                    "citations.create",
+                    "POST",
+                    citation,
+                    path_template="/api/citations",
+                    request_body={"chapter_id": "…", "document_id": "…", "chunk_id": "…", "start": 0, "end": 0},
+                    expected_status=201,
+                )
+                citation_id = citation.json().get("id") if citation.status_code == 201 else None
+                if citation_id:
+                    record(
+                        "citations.verify",
+                        "GET",
+                        client.get(f"/api/citations/{citation_id}/verify"),
+                        path_template="/api/citations/{citationId}/verify",
+                        note="reason ∈ ok / source_withdrawn / excerpt_changed / document_missing",
+                    )
+            record(
+                "citations.list",
+                "GET",
+                client.get(f"/api/projects/{project_id}/citations"),
+                path_template="/api/projects/{projectId}/citations",
+            )
+
         # ---- 目录维护（E1 需要）
         record(
             "volumes.create",
@@ -542,7 +662,11 @@ def main() -> int:
             "chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}"
         )
 
-        # 清理：项目 + 本次建的凭据（不留测试数据到开发库）
+        # 清理：项目 + 本次建的凭据 + 本次上传的资料（不留测试数据到开发库）
+        if document_id:
+            with SessionLocal() as db:
+                db.execute(delete(Document).where(Document.id == uuid.UUID(document_id)))
+                db.commit()
         if credential_id:
             client.delete(f"/api/settings/credentials/{credential_id}")
         with SessionLocal() as db:

@@ -35,6 +35,8 @@ const db = {
   runs: new Map(), // id → run
   candidates: new Map(), // id → candidate
   credentials: new Map(), // id → credential
+  documents: new Map(), // id → {id, filename, text, chunks: [{id,index,start,end,text}]}
+  citations: new Map(), // id → citation
   preference: null, // {credential_id, model_name}
   handoffs: new Map(), // id → handoff
   localOnly: false,
@@ -62,6 +64,27 @@ function seedChapter(title, order, content) {
 }
 
 db.volumes.push({ id: db.volumeId, title: '第一卷 雨与剑' });
+
+/** 预置两份资料：让"检索 → 阅读 → 引用"在假后端上也能跑通。 */
+function seedDocument(filename, text) {
+  const id = uuid();
+  const size = 60;
+  const chunks = [];
+  for (let start = 0; start < text.length; start += size) {
+    const end = Math.min(text.length, start + size);
+    chunks.push({ id: uuid(), index: chunks.length, start, end, text: text.slice(start, end) });
+  }
+  db.documents.set(id, { id, filename, text, chunks, status: 'ready', deleted_at: null });
+  return id;
+}
+seedDocument(
+  '雨夜设定.md',
+  '# 雨夜设定\n\n沈砚在雨夜带着断剑来找顾青。雨声压住了两人的对话。\n\n断剑的来历与北境那场败仗有关，剑身上刻着一个「砚」字。\n\n顾青在灯下看了很久，最后只说了一句：这不是你的剑。\n',
+);
+seedDocument(
+  '北境战史.md',
+  '北境那场败仗之后，军中流传着断剑的说法。\n\n沈砚当时不在军中，但他知道那把剑在哪里。\n',
+);
 seedChapter('第一章 雨夜', 1, '雨夜里，顾青推门进来，斗笠上的水顺着门槛淌。\n\n他把断剑放在桌上，没说话。\n');
 seedChapter('第二章 断剑', 2, '顾青在灯下看了很久，认出剑身上的「砚」字。\n');
 seedChapter('第三章 空稿', 3, '');
@@ -701,6 +724,153 @@ function route(method, pathname, query, body) {
       candidate.status = 'rejected';
       return json(200, candidateOut(candidate));
     }
+  }
+
+  // ---- 资料库（E4 读路径）
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/library`) {
+    const docs = [...db.documents.values()].filter((item) => !item.deleted_at);
+    const chunks = docs.reduce((total, item) => total + item.chunks.length, 0);
+    const bytes = docs.reduce((total, item) => total + item.text.length * 3, 0);
+    return json(200, {
+      library_id: 'fake-library',
+      documents: docs.length,
+      bytes,
+      chunks,
+      quota: { max_documents: 300, max_chunks: 200000, max_bytes: 5 * 1024 ** 3, soft_delete_days: 30 },
+      chunks_ratio: chunks / 200000,
+      bytes_ratio: bytes / (5 * 1024 ** 3),
+    });
+  }
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/documents`) {
+    return json(
+      200,
+      [...db.documents.values()].map((item) => ({
+        id: item.id,
+        filename: item.filename,
+        mime: 'text/markdown',
+        size_bytes: item.text.length * 3,
+        status: item.deleted_at ? 'deleted' : item.status,
+        stage_note: item.deleted_at ? '已软删除' : '就绪',
+        error: '',
+        char_count: item.text.length,
+        chunk_count: item.chunks.length,
+        text_version: 1,
+        embedding_model: 'fake:bigram-512',
+        created_at: now(),
+        deleted_at: item.deleted_at,
+        restore_until: null,
+      })),
+    );
+  }
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/search`) {
+    const q = String(query.get('q') ?? '').trim();
+    const hits = [];
+    for (const document of db.documents.values()) {
+      if (document.deleted_at || !q) continue;
+      for (const chunk of document.chunks) {
+        if (!chunk.text.includes(q) && !q.split(/\s+/).some((word) => chunk.text.includes(word))) continue;
+        hits.push({
+          document_id: document.id,
+          filename: document.filename,
+          chunk_id: chunk.id,
+          index: chunk.index,
+          start: chunk.start,
+          end: chunk.end,
+          text: chunk.text,
+          text_hash: 'hash',
+          score: 0.5,
+          vector_rank: null,
+          lexical_rank: hits.length + 1,
+          similarity: 0.4,
+        });
+      }
+    }
+    return json(200, {
+      mode: hits.length ? 'vector_lexical' : 'empty',
+      degraded_reason: null,
+      hits: hits.slice(0, 8),
+    });
+  }
+  const readMatch = pathname.match(/^\/api\/projects\/[0-9a-f-]+\/documents\/([0-9a-f-]{36})\/read$/);
+  if (method === 'GET' && readMatch) {
+    const document = db.documents.get(readMatch[1]);
+    if (!document) return error(404, 'NOT_FOUND', '文档不存在', {});
+    // 与真后端同语义：start/end 是**要高亮的区间**，窗口会向两侧各多给 size/4 的上下文
+    const total = document.text.length;
+    const size = Math.max(200, Math.min(20000, Number(query.get('size') ?? 260)));
+    const targetStart = Math.max(0, Math.min(Number(query.get('start') ?? 0), Math.max(0, total - 1)));
+    const rawEnd = query.get('end');
+    const targetEnd = Math.max(targetStart, Math.min(rawEnd === null ? targetStart + size : Number(rawEnd), total));
+    const winStart = Math.max(0, targetStart - Math.floor(size / 4));
+    const winEnd = Math.min(total, Math.max(targetEnd + Math.floor(size / 4), winStart + size));
+    return json(200, {
+      document_id: document.id,
+      total_length: total,
+      window_start: winStart,
+      window_end: winEnd,
+      text: document.text.slice(winStart, winEnd),
+      highlight: targetEnd > targetStart ? [Math.max(targetStart, winStart), Math.min(targetEnd, winEnd)] : null,
+      prev_start: winStart > 0 ? Math.max(0, winStart - size) : null,
+      next_start: winEnd < total ? winEnd : null,
+      chunk_bounds: null,
+    });
+  }
+  const docAction = pathname.match(/^\/api\/projects\/[0-9a-f-]+\/documents\/([0-9a-f-]{36})\/(reindex|restore)$/);
+  if (docAction) {
+    const document = db.documents.get(docAction[1]);
+    if (!document) return error(404, 'NOT_FOUND', '文档不存在', {});
+    if (docAction[2] === 'reindex') return json(200, { job_id: uuid(), stage: 'queued' });
+    document.deleted_at = null;
+    return json(200, { id: document.id, status: 'ready' });
+  }
+  const docMatch = pathname.match(/^\/api\/projects\/[0-9a-f-]+\/documents\/([0-9a-f-]{36})$/);
+  if (docMatch && method === 'DELETE') {
+    const document = db.documents.get(docMatch[1]);
+    if (!document) return error(404, 'NOT_FOUND', '文档不存在', {});
+    document.deleted_at = now();
+    return json(200, { document_id: document.id, filename: document.filename, restore_until: null, affected_libraries: [] });
+  }
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/citations`) {
+    return json(200, [...db.citations.values()]);
+  }
+  if (method === 'POST' && pathname === '/api/citations') {
+    const document = db.documents.get(body?.document_id);
+    const chapter = db.chapters.get(body?.chapter_id);
+    if (!document) return error(404, 'NOT_FOUND', '文档不存在', {});
+    if (!chapter) return error(404, 'NOT_FOUND', '章节不存在', {});
+    const citation = {
+      id: uuid(),
+      chapter_id: chapter.id,
+      revision: chapter.current_revision,
+      document_id: document.id,
+      filename: document.filename,
+      chunk_id: body?.chunk_id ?? null,
+      start: Number(body?.start ?? 0),
+      end: Number(body?.end ?? 0),
+      note: String(body?.note ?? ''),
+      created_at: now(),
+    };
+    db.citations.set(citation.id, citation);
+    return json(201, citation);
+  }
+  const verifyMatch = pathname.match(/^\/api\/citations\/([0-9a-f-]{36})\/verify$/);
+  if (method === 'GET' && verifyMatch) {
+    const citation = db.citations.get(verifyMatch[1]);
+    if (!citation) return error(404, 'NOT_FOUND', '引用不存在', {});
+    const document = db.documents.get(citation.document_id);
+    if (!document || document.deleted_at) {
+      return json(200, { ok: false, reason: 'source_withdrawn', message: '来源已撤回', excerpt: null });
+    }
+    return json(200, {
+      ok: true,
+      reason: 'ok',
+      message: '摘录仍在',
+      excerpt: document.text.slice(citation.start, citation.end),
+      document_id: document.id,
+      filename: document.filename,
+      start: citation.start,
+      end: citation.end,
+    });
   }
 
   // ---- 目录维护：新建作品 / 卷 / 章，重命名章，移动章
