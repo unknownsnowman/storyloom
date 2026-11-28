@@ -97,6 +97,7 @@ cd electron && npm run test                                        :: contract.t
   重试 → 快照历史 → 结案预览/结案/重开）；冲突以后端为准（`409 SNAPSHOT_STALE` /
   `409 ARCHIVE_BATCH_NOT_REVIEWABLE`），界面不自己发明状态
 
+- **E5 默认入口**：仓库根 `start-desktop.cmd` 默认拉起 Electron（`--qt` 回退 Qt，`--dry-run` 只打印命令）
 - **E5 便携包**：`node scripts/package-portable.mjs --verify` 组装可双击目录并拉起产物自检
   （只含客户端；后端分发见 docs/SETUP.md）
 - **E5 本地服务托管**：主进程先探测再启动（已有服务就沿用）、只关自己拉起的进程、日志落
@@ -108,4 +109,4 @@ cd electron && npm run test                                        :: contract.t
   + 来源面板列含/省略原因
 
 下一步：E3 真实模型联调 → E1 剩余（高 DPI 实机走查）→ E4 剩余（资产批量确认/导出）
-→ E5 剩余（NSIS 安装包、双端交叉验证、默认入口切换）。
+→ E5 剩余（NSIS 安装包；自包含 Python 运行时）。

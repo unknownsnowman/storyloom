@@ -1004,10 +1004,41 @@ def e5_package(suite: Suite) -> None:
     suite.add("E5-03 便携包（组装 → 打包产物能起 → 无后端时明确降级）", ok, evidence)
 
 
+def e5_entry(suite: Suite) -> None:
+    """E5-04 默认入口切换：`start-desktop.cmd` 默认走 Electron，Qt 作回退（--dry-run 可无头验证）。"""
+    if os.name != "nt":
+        suite.add("E5-04 默认启动入口（Windows 脚本）", True, "非 Windows：跳过")
+        return
+    proc = run(["cmd", "/c", "start-desktop.cmd", "--dry-run"], timeout=120)
+    out = (proc.stdout + proc.stderr).strip()
+    electron_ok = proc.returncode == 0 and "target: electron" in out and "electron.exe" in out
+    qt = run(["cmd", "/c", "start-desktop.cmd", "--qt", "--dry-run"], timeout=120)
+    qt_out = (qt.stdout + qt.stderr).strip()
+    qt_ok = qt.returncode == 0 and "target: qt" in qt_out and "wenmo.desktop" in qt_out
+    suite.add(
+        "E5-04 默认入口：默认 Electron、`--qt` 可回退",
+        electron_ok and qt_ok,
+        "默认启动走 electron.exe；--qt 回退到 python -m wenmo.desktop" if electron_ok and qt_ok else out[-160:],
+    )
+
+
+def e5_compat(suite: Suite) -> None:
+    """E5-05 双端数据兼容：Qt 客户端与 Electron 动作表读写同一份数据。"""
+    proc = run(
+        [str(PYTHON), "-m", "pytest", "tests/integration/test_desktop_compat.py", "-q"],
+        timeout=600,
+    )
+    out = (proc.stdout + proc.stderr).strip()
+    tail = out.splitlines()[-1][:160] if out else "失败"
+    suite.add("E5-05 双端数据兼容（Qt 客户端 ↔ Electron 动作路径）", proc.returncode == 0, tail)
+
+
 E5_CHECKS = [
     e5_api_unit,
     e5_api_lifecycle,
     e5_package,
+    e5_entry,
+    e5_compat,
     e0_tests,
     e0_build,
 ]
