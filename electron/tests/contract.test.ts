@@ -88,6 +88,7 @@ const SAMPLES: Record<string, ActionRequest> = {
   'sessions.get': { action: 'sessions.get', sessionId },
   'sessions.patch': { action: 'sessions.patch', sessionId, writeTargetChapterId: chapterId },
   'sessions.messages': { action: 'sessions.messages', sessionId },
+  'sessions.storyline': { action: 'sessions.storyline', sessionId, storylineId },
   'models.list': { action: 'models.list' },
   'runs.create': {
     action: 'runs.create',
@@ -250,6 +251,7 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'sessions.get': ['id', 'chapter_id', 'write_target_chapter_id'],
     'sessions.patch': ['id', 'write_target_chapter_id'],
     'sessions.messages': ['id', 'role', 'parts'],
+    'sessions.storyline': ['id', 'project_id', 'storyline_id'],
     'runs.create': ['run_id', 'session_id', 'status', 'created'],
     'runs.get': ['id', 'status', 'last_seq', 'tool_calls', 'candidates', 'context_sources'],
     'runs.events': ['run_id', 'status', 'events', 'last_seq'],

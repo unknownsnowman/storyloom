@@ -27,6 +27,7 @@ export interface AgentSessionView {
   chapter_id: string | null;
   write_target_chapter_id: string | null;
   handoff_id?: string | null;
+  storyline_id?: string | null;
   title: string | null;
 }
 
@@ -47,6 +48,7 @@ export interface AgentPanelProps {
   currentChapter: ChapterNode | null;
   selectionLabel: string | null;
   handoffLabel: string | null;
+  storylines: Array<{ id: string; title: string; status: string }>;
   busy: boolean;
   onSelectSession: (sessionId: string) => void;
   onNewSession: () => void;
@@ -54,6 +56,7 @@ export interface AgentPanelProps {
   onSetTargetToCurrent: () => void;
   onClearTarget: () => void;
   onModelChange: (credentialId: string, modelName: string) => void;
+  onStorylineChange: (storylineId: string | null) => void;
   onSend: (text: string) => void;
   onStop: () => void;
   onConfirmCall: (callId: string) => void;
@@ -73,6 +76,13 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
 
   const running = props.run.status === 'running' || props.run.status === 'stopping';
   const canSend = Boolean(props.session) && !running && draft.trim().length > 0 && !props.busy;
+
+  const explicitLine = props.session?.storyline_id
+    ? props.storylines.find((line) => line.id === props.session?.storyline_id) ?? null
+    : null;
+  const runLineTitles = props.run.storylineIds.map(
+    (id) => props.storylines.find((line) => line.id === id)?.title ?? id.slice(0, 8),
+  );
 
   const history = useMemo(
     () => props.messages.filter((message) => messageText(message).trim().length > 0 || message.role === 'user'),
@@ -150,6 +160,29 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
         <span className="hint">浏览章：{props.currentChapter?.title ?? '—'}</span>
       </div>
 
+      <div className="agent-storyline" data-testid="agent-storyline">
+        <span>故事线：</span>
+        <select
+          data-testid="storyline-select"
+          value={props.session?.storyline_id ?? ''}
+          disabled={!props.session || running}
+          onChange={(event) => props.onStorylineChange(event.target.value || null)}
+        >
+          <option value="">自动（按目标章关联）</option>
+          {props.storylines.map((line) => (
+            <option key={line.id} value={line.id}>
+              {line.title}
+              {line.status === 'closed' ? '（已结案）' : ''}
+            </option>
+          ))}
+        </select>
+        <span className="hint" data-testid="storyline-label">
+          {explicitLine
+            ? `显式选中《${explicitLine.title}》${explicitLine.status === 'closed' ? '（已结案，仍会参与）' : ''}`
+            : '未显式选线：按目标章自动加载进行中的线'}
+        </span>
+      </div>
+
       <div className="agent-log" data-testid="agent-log">
         {history.map((message) => (
           <div key={message.id} className={`bubble bubble-${message.role}`} data-testid={`message-${message.role}`}>
@@ -221,6 +254,11 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
         {props.run.intent ? <span className="hint">意图 {props.run.intent}</span> : null}
         {props.run.tier ? <span className="hint">授权 {props.run.tier}</span> : null}
         {props.run.targetChapterTitle ? <span className="hint">目标 {props.run.targetChapterTitle}</span> : null}
+        {runLineTitles.length ? (
+          <span className="hint" data-testid="run-storylines">
+            线：{runLineTitles.join('、')}
+          </span>
+        ) : null}
         {props.run.plotCutoff !== null ? <span className="hint">剧情截点 第 {props.run.plotCutoff} 章</span> : null}
         <span className="grow" />
         {running ? (

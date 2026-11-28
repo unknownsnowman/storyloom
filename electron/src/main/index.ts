@@ -286,6 +286,36 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
   await run('window.__wenmoSmoke.click("close-references")');
 
+  // ---- E4：Agent 显式选线（会话 ↔ 故事线；只影响之后的新运行）
+  await expect('选线下拉有候选', 'window.__wenmoSmoke.agentStoryline().options >= 2');
+  await expect(
+    '默认不显式选线（按目标章自动）',
+    'window.__wenmoSmoke.agentStoryline().label.includes("自动")',
+  );
+  await run(
+    '(() => { const sel = document.querySelector("[data-testid=storyline-select]"); sel.value = sel.options[1].value; sel.dispatchEvent(new Event("change", { bubbles: true })); })()',
+  );
+  await expect(
+    '选线后显示显式选中',
+    'window.__wenmoSmoke.agentStoryline().label.includes("显式选中")',
+    10000,
+  );
+  await run('window.__wenmoSmoke.fill("agent-input", "继续写一段")');
+  await run('window.__wenmoSmoke.click("send-message")');
+  await expect(
+    '这次运行带上了选中的线',
+    'window.__wenmoSmoke.agentStoryline().runLine.includes("线：")',
+    15000,
+  );
+  await run(
+    '(() => { const sel = document.querySelector("[data-testid=storyline-select]"); sel.value = ""; sel.dispatchEvent(new Event("change", { bubbles: true })); })()',
+  );
+  await expect(
+    '取消选线后回到自动',
+    'window.__wenmoSmoke.agentStoryline().label.includes("自动")',
+    10000,
+  );
+
   // ---- E3 收尾：设置（凭据 / 连接测试 / 默认模型 / 向量化）
   await run('window.__wenmoSmoke.openDialog("settings")');
   await expect('设置对话框打开', 'window.__wenmoSmoke.dialogState().settings');

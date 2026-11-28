@@ -66,6 +66,7 @@ export type ActionRequest =
   | { action: 'sessions.create'; projectId: string; chapterId?: string; title?: string; handoffId?: string }
   | { action: 'sessions.get'; sessionId: string }
   | { action: 'sessions.patch'; sessionId: string; chapterId?: string; writeTargetChapterId?: string; title?: string }
+  | { action: 'sessions.storyline'; sessionId: string; storylineId: string | null }
   | { action: 'sessions.messages'; sessionId: string }
   | {
       action: 'runs.create';
@@ -401,6 +402,13 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       }
       return { method: 'PATCH', path: `/api/agent/sessions/${sessionId}`, body };
     }
+    case 'sessions.storyline': {
+      const sessionId = requireUuid(args, 'sessionId');
+      // `null` 是有效载荷（= 移除显式选线，回到"按目标章自动加载"），空串一律当移除
+      const raw = args['storylineId'];
+      const storylineId = raw === null || raw === undefined || raw === '' ? null : requireUuid(args, 'storylineId');
+      return { method: 'POST', path: `/api/agent/sessions/${sessionId}/storyline`, body: { storyline_id: storylineId } };
+    }
     case 'sessions.messages':
       return { method: 'GET', path: `/api/agent/sessions/${requireUuid(args, 'sessionId')}/messages` };
     case 'runs.create': {
@@ -676,6 +684,7 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'sessions.create',
   'sessions.get',
   'sessions.patch',
+  'sessions.storyline',
   'sessions.messages',
   'runs.create',
   'runs.get',

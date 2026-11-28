@@ -339,7 +339,7 @@ function sessionOut(session) {
     chapter_id: session.chapter_id,
     write_target_chapter_id: session.write_target_chapter_id,
     handoff_id: session.handoff_id ?? null,
-    storyline_id: null,
+    storyline_id: session.storyline_id ?? null,
     title: session.title,
     created_at: session.created_at,
     updated_at: session.updated_at,
@@ -357,8 +357,8 @@ function runOut(run) {
     target_chapter_id: run.target_chapter_id,
     target_chapter_title: db.chapters.get(run.target_chapter_id)?.title ?? null,
     target_base_revision: run.target_base_revision,
-    storyline_ids: [],
-    plot_cutoff_chapter_index: null,
+    storyline_ids: run.storyline_ids ?? [],
+    plot_cutoff_chapter_index: run.plot_cutoff_chapter_index ?? null,
     model_name: run.model_name,
     context_sources: run.context_sources,
     last_seq: run.events.at(-1)?.seq ?? 0,
@@ -725,6 +725,7 @@ function route(method, pathname, query, body) {
       chapter_id: body?.chapter_id ?? null,
       write_target_chapter_id: body?.write_target_chapter_id ?? body?.chapter_id ?? null,
       handoff_id: body?.handoff_id ?? null,
+      storyline_id: body?.storyline_id ?? null,
       title: body?.title ?? '新对话',
       created_at: now(),
       updated_at: now(),
@@ -732,6 +733,26 @@ function route(method, pathname, query, body) {
     db.sessions.set(session.id, session);
     return json(201, sessionOut(session));
   }
+  const storylineAttach = pathname.match(/^\/api\/agent\/sessions\/([0-9a-f-]{36})\/storyline$/);
+  if (storylineAttach && method === 'POST') {
+    const session = db.sessions.get(storylineAttach[1]);
+    if (!session) return error(404, 'NOT_FOUND', '会话不存在', {});
+    const storylineId = body?.storyline_id ?? null;
+    if (storylineId === null) {
+      session.storyline_id = null;
+      session.updated_at = now();
+      return json(200, sessionOut(session));
+    }
+    const line = db.storylines.get(storylineId);
+    if (!line) return error(404, 'STORYLINE_NOT_FOUND', '故事线不存在', {});
+    if (line.project_id !== session.project_id) {
+      return error(422, 'STORYLINE_SCOPE', '故事线不属于这个会话所在的作品', { storyline_id: storylineId });
+    }
+    session.storyline_id = storylineId;
+    session.updated_at = now();
+    return json(200, sessionOut(session));
+  }
+
   const attachMatch = pathname.match(/^\/api\/agent\/sessions\/([0-9a-f-]{36})\/handoff$/);
   if (attachMatch && method === 'POST') {
     const session = db.sessions.get(attachMatch[1]);
@@ -783,7 +804,9 @@ function route(method, pathname, query, body) {
       target_chapter_id: chapterId,
       target_base_revision: chapterId ? (db.chapters.get(chapterId)?.current_revision ?? null) : null,
       model_name: body?.model_name ?? 'fake-model',
-      context_sources: { sources: [], metadata: {} },
+      storyline_ids: session.storyline_id ? [session.storyline_id] : [],
+      plot_cutoff_chapter_index: chapterId ? (db.chapters.get(chapterId)?.global_index ?? null) : null,
+      context_sources: { sources: session.storyline_id ? [{ kind: 'storyline', label: db.storylines.get(session.storyline_id)?.title ?? '故事线', included: true }] : [], metadata: {} },
       started_at: now(),
       ended_at: null,
       events: [],

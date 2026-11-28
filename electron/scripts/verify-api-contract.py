@@ -766,6 +766,22 @@ def main() -> int:
                 request_body={"reason": "…"},
             )
 
+        # 会话显式选线（M3）：先建一条线，再挂到会话上，最后摘掉
+        attach_line = client.post(
+            f"/api/projects/{project_id}/storylines",
+            json={"title": "选线契约", "description": "契约测试"},
+        )
+        attach_line_id = attach_line.json().get("id") if attach_line.status_code == 201 else None
+        if attach_line_id:
+            record(
+                "sessions.storyline",
+                "POST",
+                client.post(f"/api/agent/sessions/{session_id}/storyline", json={"storyline_id": attach_line_id}),
+                path_template="/api/agent/sessions/{sessionId}/storyline",
+                request_body={"storyline_id": "…"},
+                note="null = 移除显式选线，回到按目标章自动加载",
+            )
+
         # ---- 故事线与归档批次（E4）：本机无模型，候选用服务层直接造（只为固定接口形状）
         storyline = client.post(
             f"/api/projects/{project_id}/storylines",

@@ -83,6 +83,7 @@ export function App(): React.JSX.Element {
   const [session, setSession] = useState<AgentSessionView | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [storylines, setStorylines] = useState<Array<{ id: string; title: string; status: string }>>([]);
   const [model, setModel] = useState<{ credentialId: string; modelName: string } | null>(null);
   const [run, setRun] = useState<RunView>(emptyRunView);
   const runRef = useRef<RunView>(emptyRunView);
@@ -229,6 +230,13 @@ export function App(): React.JSX.Element {
       }
       const modelList = await call<ModelOption[]>({ action: 'models.list' });
       if (modelList.ok) setModels(modelList.data);
+
+      const storylineList = await call<Array<{ id: string; title: string; status: string }>>({
+        action: 'storylines.list',
+        projectId,
+      });
+      if (storylineList.ok) setStorylines(storylineList.data);
+      else setStorylines([]);
 
       const handoffList = await call<Array<{ id: string; title: string }>>({ action: 'handoffs.list', projectId });
       if (handoffList.ok) {
@@ -581,6 +589,31 @@ export function App(): React.JSX.Element {
     dispatch({ type: 'status', status: `写入目标已设为《${state.chapter.title}》` });
   }, [session, state.chapter]);
 
+  const changeStoryline = useCallback(
+    async (storylineId: string | null) => {
+      if (!session) return;
+      const result = await call<AgentSessionView>({
+        action: 'sessions.storyline',
+        sessionId: session.id,
+        storylineId,
+      });
+      if (!result.ok) {
+        dispatch({ type: 'status', status: errorText(result.code) });
+        return;
+      }
+      setSession(result.data);
+      setSessions((prev) => prev.map((item) => (item.id === result.data.id ? result.data : item)));
+      const line = storylines.find((item) => item.id === storylineId);
+      dispatch({
+        type: 'status',
+        status: line
+          ? `本会话显式选中《${line.title}》：之后的新运行都会带上它`
+          : '已取消显式选线：之后按目标章关联的进行中线自动加载',
+      });
+    },
+    [session, storylines],
+  );
+
   const clearTarget = useCallback(async () => {
     dispatch({
       type: 'status',
@@ -823,6 +856,15 @@ export function App(): React.JSX.Element {
       openReferences: () => setDrawer(true),
       closeReferences: () => setDrawer(false),
       openAssetTab: () => setDrawer(true),
+      agentStoryline: () => {
+        const select = document.querySelector('[data-testid=storyline-select]') as HTMLSelectElement | null;
+        return {
+          options: select ? select.options.length : 0,
+          value: select?.value ?? '',
+          label: document.querySelector('[data-testid=storyline-label]')?.textContent ?? '',
+          runLine: document.querySelector('[data-testid=run-storylines]')?.textContent ?? '',
+        };
+      },
       storylineState: () => ({
         tabVisible: Boolean(document.querySelector('[data-testid=storylines-tab]')),
         lines: document.querySelectorAll('[data-testid^=storyline-row-]').length,
@@ -1091,6 +1133,8 @@ export function App(): React.JSX.Element {
           onSetTargetToCurrent={() => void setTargetToCurrent()}
           onClearTarget={() => void clearTarget()}
           onModelChange={(credentialId, modelName) => setModel({ credentialId, modelName })}
+          storylines={storylines}
+          onStorylineChange={(storylineId) => void changeStoryline(storylineId)}
           onSend={(text) => void sendMessage(text)}
           onStop={() => void stopRun()}
           onConfirmCall={(callId) => void confirmCall(callId)}
