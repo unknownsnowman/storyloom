@@ -640,6 +640,103 @@ def main() -> int:
                 path_template="/api/projects/{projectId}/citations",
             )
 
+        # ---- 资产审核（E4）：用真实抽取入口造一条带证据的候选
+        from wenmo.memory import anchors as anchor_service
+        from wenmo.memory import assets as asset_service
+        from wenmo.storage.session import SessionLocal as AssetSession
+
+        chapter_content = client.get(f"/api/chapters/{chapter_id}").json()
+        revision = chapter_content["current_revision"]
+        content_text = chapter_content["content"] or ""
+        # 正文此时已被候选改写过，用"正文开头 6 个字"当锚点（真实存在于当前修订里）
+        anchor_text = "".join(content_text.split())[:6]
+        hit = anchor_service.locate(content_text, anchor_text) if anchor_text else None
+        if hit is not None:
+            with AssetSession() as session:
+                created_asset = asset_service.upsert_candidate(
+                    session,
+                    project_id=uuid.UUID(project_id),
+                    kind="entity",
+                    name="契约实体",
+                    fields={"契约": True},
+                    summary="契约测试用资产",
+                    evidence=[
+                        asset_service.EvidenceInput(
+                            chapter_id=uuid.UUID(chapter_id),
+                            revision=revision,
+                            start=hit.start,
+                            end=hit.end,
+                            excerpt_hash=hit.excerpt_hash,
+                            anchor=anchor_text,
+                        )
+                    ],
+                )
+                asset_id = str(created_asset.asset.id)
+            record(
+                "assets.queue",
+                "GET",
+                client.get(f"/api/projects/{project_id}/assets/queue"),
+                path_template="/api/projects/{projectId}/assets/queue",
+                note="分组：conflict / missing_evidence / candidate / needs_review / confirmed",
+            )
+            record(
+                "assets.list",
+                "GET",
+                client.get(f"/api/projects/{project_id}/assets"),
+                path_template="/api/projects/{projectId}/assets",
+            )
+            record(
+                "assets.get",
+                "GET",
+                client.get(f"/api/assets/{asset_id}"),
+                path_template="/api/assets/{assetId}",
+                note="detail 带版本、证据与 participates",
+            )
+            record(
+                "assets.confirm",
+                "POST",
+                client.post(f"/api/assets/{asset_id}/confirm", json={}),
+                path_template="/api/assets/{assetId}/confirm",
+                note="没有有效证据会被 409 ASSET_NEEDS_EVIDENCE 拒绝",
+            )
+            # 再抽一次不同说法 → 变成冲突，验证裁决入口
+            with AssetSession() as session:
+                asset_service.upsert_candidate(
+                    session,
+                    project_id=uuid.UUID(project_id),
+                    kind="entity",
+                    name="契约实体",
+                    fields={"契约": "改了口径"},
+                    summary="另一种说法",
+                    evidence=[],
+                )
+            record(
+                "assets.resolveConflict",
+                "POST",
+                client.post(f"/api/assets/{asset_id}/resolve-conflict", json={"keep_version": 1}),
+                path_template="/api/assets/{assetId}/resolve-conflict",
+                request_body={"keep_version": 1},
+            )
+            # 另一条没有证据的候选用来验证拒绝入口
+            with AssetSession() as session:
+                second = asset_service.upsert_candidate(
+                    session,
+                    project_id=uuid.UUID(project_id),
+                    kind="foreshadow",
+                    name="契约伏笔",
+                    fields={},
+                    summary="没有证据的候选",
+                    evidence=[],
+                )
+                second_id = str(second.asset.id)
+            record(
+                "assets.reject",
+                "POST",
+                client.post(f"/api/assets/{second_id}/reject", json={"reason": "契约拒绝"}),
+                path_template="/api/assets/{assetId}/reject",
+                request_body={"reason": "…"},
+            )
+
         # ---- 目录维护（E1 需要）
         record(
             "volumes.create",

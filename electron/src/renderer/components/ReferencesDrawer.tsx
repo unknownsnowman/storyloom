@@ -1,5 +1,7 @@
 /**
- * 资料库抽屉（E4 读路径）：用量 / 文档列表 / 检索 / 阅读窗口 / 引用回跳。
+ * 底部抽屉（E4）：`资料` 与 `资产审核` 两个标签叠放在一起（E1 的「标签叠放」在这里落地）。
+ *
+ * 资料标签：用量 / 文档列表 / 检索 / 阅读窗口 / 引用回跳。
  *
  * 三条"必须是这个顺序"的规则：
  * 1. **先看成色再信任结果**：`mode` 是 `lexical_only` 或 `model_mismatch` 时界面要说明
@@ -12,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { errorText } from '../../shared/errors.ts';
 import { call, uploadDocument } from '../api/client.ts';
+import { AssetsTab } from './AssetsTab.tsx';
 
 export interface LibraryView {
   library_id: string;
@@ -92,6 +95,7 @@ export function ReferencesDrawer({
   onJumpToChapter,
   onStatus,
 }: ReferencesDrawerProps): React.JSX.Element {
+  const [panel, setPanel] = useState<'references' | 'assets'>('references');
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [documents, setDocuments] = useState<DocumentView[]>([]);
@@ -269,21 +273,43 @@ export function ReferencesDrawer({
           <span className="hint">读取中…</span>
         )}
         <span className="grow" />
-        <button type="button" onClick={() => setTab('documents')} data-testid="tab-documents">
-          文档
+        <button
+          type="button"
+          className={panel === 'references' ? 'primary' : ''}
+          onClick={() => setPanel('references')}
+          data-testid="tab-panel-references"
+        >
+          资料
         </button>
-        <button type="button" onClick={() => setTab('citations')} data-testid="tab-citations">
-          引用（{citations.length}）
+        <button
+          type="button"
+          className={panel === 'assets' ? 'primary' : ''}
+          onClick={() => setPanel('assets')}
+          data-testid="tab-panel-assets"
+        >
+          资产审核
         </button>
-        <button type="button" onClick={() => void reload()} data-testid="reload-references">
-          刷新
-        </button>
+        {panel === 'references' ? (
+          <>
+            <button type="button" onClick={() => setTab('documents')} data-testid="tab-documents">
+              文档
+            </button>
+            <button type="button" onClick={() => setTab('citations')} data-testid="tab-citations">
+              引用（{citations.length}）
+            </button>
+            <button type="button" onClick={() => void reload()} data-testid="reload-references">
+              刷新
+            </button>
+          </>
+        ) : null}
         <button type="button" onClick={onClose} data-testid="close-references">
           关闭
         </button>
       </header>
 
-      {tab === 'documents' ? (
+      {panel === 'assets' ? (
+        <AssetsTab projectId={projectId} onStatus={onStatus} onJumpToEvidence={onJumpToChapter} />
+      ) : tab === 'documents' ? (
         <div className="drawer-body two-col">
           <div className="documents">
             <div className="drawer-row">

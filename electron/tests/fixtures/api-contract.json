@@ -966,6 +966,143 @@
    ]
   },
   {
+   "action": "assets.queue",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/assets/queue",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "candidate",
+    "confirmed",
+    "conflict",
+    "missing_evidence",
+    "needs_review"
+   ],
+   "note": "分组：conflict / missing_evidence / candidate / needs_review / confirmed"
+  },
+  {
+   "action": "assets.list",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/assets",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "aliases",
+    "current_version",
+    "id",
+    "kind",
+    "kind_label",
+    "name",
+    "note",
+    "participates",
+    "status",
+    "updated_at",
+    "valid_evidence_count"
+   ]
+  },
+  {
+   "action": "assets.get",
+   "method": "GET",
+   "path_template": "/api/assets/{assetId}",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "aliases",
+    "created_at",
+    "current_version",
+    "evidence",
+    "id",
+    "kind",
+    "kind_label",
+    "name",
+    "note",
+    "participates",
+    "project_id",
+    "status",
+    "updated_at",
+    "valid_evidence_count",
+    "versions"
+   ],
+   "note": "detail 带版本、证据与 participates"
+  },
+  {
+   "action": "assets.confirm",
+   "method": "POST",
+   "path_template": "/api/assets/{assetId}/confirm",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "aliases",
+    "created_at",
+    "current_version",
+    "evidence",
+    "id",
+    "kind",
+    "kind_label",
+    "name",
+    "note",
+    "participates",
+    "project_id",
+    "status",
+    "updated_at",
+    "valid_evidence_count",
+    "versions"
+   ],
+   "note": "没有有效证据会被 409 ASSET_NEEDS_EVIDENCE 拒绝"
+  },
+  {
+   "action": "assets.resolveConflict",
+   "method": "POST",
+   "path_template": "/api/assets/{assetId}/resolve-conflict",
+   "request_body": {
+    "keep_version": 1
+   },
+   "status": 200,
+   "fields": [
+    "aliases",
+    "created_at",
+    "current_version",
+    "evidence",
+    "id",
+    "kind",
+    "kind_label",
+    "name",
+    "note",
+    "participates",
+    "project_id",
+    "status",
+    "updated_at",
+    "valid_evidence_count",
+    "versions"
+   ]
+  },
+  {
+   "action": "assets.reject",
+   "method": "POST",
+   "path_template": "/api/assets/{assetId}/reject",
+   "request_body": {
+    "reason": "…"
+   },
+   "status": 200,
+   "fields": [
+    "aliases",
+    "created_at",
+    "current_version",
+    "evidence",
+    "id",
+    "kind",
+    "kind_label",
+    "name",
+    "note",
+    "participates",
+    "project_id",
+    "status",
+    "updated_at",
+    "valid_evidence_count",
+    "versions"
+   ]
+  },
+  {
    "action": "volumes.create",
    "method": "POST",
    "path_template": "/api/projects/{projectId}/volumes",

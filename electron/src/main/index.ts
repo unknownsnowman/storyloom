@@ -235,6 +235,29 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await run('window.__wenmoSmoke.closeReferences()');
   await expect('资料库抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
 
+  // ---- E4：资产审核（队列 / 详情 / 确认 / 证据回跳 / 冲突裁决）
+  await run('window.__wenmoSmoke.openAssetTab()');
+  await run('window.__wenmoSmoke.click("tab-panel-assets")');
+  await expect('资产审核标签打开', 'window.__wenmoSmoke.assetState().tabVisible');
+  await expect('资产队列有预置条目', 'window.__wenmoSmoke.assetState().items >= 2');
+  await expect(
+    '队列分组标签齐',
+    '(document.querySelector("[data-testid=assets-tab]")?.textContent ?? "").includes("冲突待裁决")',
+  );
+  await run('(() => { const first = document.querySelector("[data-testid^=asset-] .row, [data-testid^=asset-]"); if (first?.tagName === "BUTTON") first.click(); })()');
+  await expect('资产详情打开', '(window.__wenmoSmoke.assetState().state ?? "").length > 0', 10000);
+  await run('(() => { const btn = document.querySelector("[data-testid=confirm-asset]"); btn?.click(); })()');
+  await expect(
+    '确认后参与写作',
+    '(window.__wenmoSmoke.assetState().state ?? "").includes("参与写作")',
+    10000,
+  );
+  await expect('证据可点（能回跳章节）', 'window.__wenmoSmoke.assetState().evidence >= 1');
+  await run('(() => { const ev = document.querySelector("[data-testid^=evidence-]"); ev?.click(); })()');
+  await expect('证据回跳会选中正文区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
+  await run('window.__wenmoSmoke.click("close-references")');
+  await expect('抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
+
   // ---- E3 收尾：设置（凭据 / 连接测试 / 默认模型 / 向量化）
   await run('window.__wenmoSmoke.openDialog("settings")');
   await expect('设置对话框打开', 'window.__wenmoSmoke.dialogState().settings');

@@ -127,7 +127,13 @@ export type ActionRequest =
       end?: number;
       note?: string;
     }
-  | { action: 'citations.verify'; citationId: string };
+  | { action: 'citations.verify'; citationId: string }
+  | { action: 'assets.queue'; projectId: string }
+  | { action: 'assets.list'; projectId: string; status?: string; kind?: string }
+  | { action: 'assets.get'; assetId: string }
+  | { action: 'assets.confirm'; assetId: string; version?: number }
+  | { action: 'assets.reject'; assetId: string; reason?: string }
+  | { action: 'assets.resolveConflict'; assetId: string; keepVersion: number };
 
 export type ActionName = ActionRequest['action'];
 
@@ -523,6 +529,34 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'citations.verify':
       return { method: 'GET', path: `/api/citations/${requireUuid(args, 'citationId')}/verify` };
+    case 'assets.queue':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/assets/queue` };
+    case 'assets.list': {
+      const projectId = requireUuid(args, 'projectId');
+      const query: Record<string, string> = {};
+      if (args['status'] !== undefined) query['status'] = requireText(args, 'status', 24);
+      if (args['kind'] !== undefined) query['kind'] = requireText(args, 'kind', 24);
+      return { method: 'GET', path: `/api/projects/${projectId}/assets`, ...(Object.keys(query).length ? { query } : {}) };
+    }
+    case 'assets.get':
+      return { method: 'GET', path: `/api/assets/${requireUuid(args, 'assetId')}` };
+    case 'assets.confirm': {
+      const assetId = requireUuid(args, 'assetId');
+      const body: Record<string, unknown> = {};
+      if (args['version'] !== undefined) body['version'] = requireInt(args, 'version', 0, MAX_REVISION);
+      return { method: 'POST', path: `/api/assets/${assetId}/confirm`, body };
+    }
+    case 'assets.reject': {
+      const assetId = requireUuid(args, 'assetId');
+      const body: Record<string, unknown> = {};
+      if (args['reason'] !== undefined) body['reason'] = optionalText(args, 'reason', 1000) ?? '';
+      return { method: 'POST', path: `/api/assets/${assetId}/reject`, body };
+    }
+    case 'assets.resolveConflict': {
+      const assetId = requireUuid(args, 'assetId');
+      const keepVersion = requireInt(args, 'keepVersion', 0, MAX_REVISION);
+      return { method: 'POST', path: `/api/assets/${assetId}/resolve-conflict`, body: { keep_version: keepVersion } };
+    }
     case 'handoffs.attach': {
       const sessionId = requireUuid(args, 'sessionId');
       const handoffId = requireUuid(args, 'handoffId');
@@ -603,4 +637,10 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'citations.list',
   'citations.create',
   'citations.verify',
+  'assets.queue',
+  'assets.list',
+  'assets.get',
+  'assets.confirm',
+  'assets.reject',
+  'assets.resolveConflict',
 ];

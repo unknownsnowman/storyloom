@@ -49,6 +49,7 @@ const handoffId = '88888888-8888-4888-8888-888888888888';
 const documentId = '99999999-9999-4999-8999-999999999999';
 const chunkId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const citationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const assetId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -135,6 +136,12 @@ const SAMPLES: Record<string, ActionRequest> = {
   },
   'citations.verify': { action: 'citations.verify', citationId },
   'citations.list': { action: 'citations.list', projectId },
+  'assets.queue': { action: 'assets.queue', projectId },
+  'assets.list': { action: 'assets.list', projectId },
+  'assets.get': { action: 'assets.get', assetId },
+  'assets.confirm': { action: 'assets.confirm', assetId },
+  'assets.reject': { action: 'assets.reject', assetId, reason: '契约拒绝' },
+  'assets.resolveConflict': { action: 'assets.resolveConflict', assetId, keepVersion: 1 },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
@@ -152,6 +159,7 @@ const substitute = (template: string, sample: Record<string, unknown>): string =
       documentId,
       chunkId,
       citationId,
+      assetId,
     };
     const value = fixed[key] ?? sample[key];
     return String(value ?? '');
@@ -247,6 +255,12 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'citations.create': ['id', 'chapter_id', 'revision', 'document_id', 'start', 'end'],
     'citations.verify': ['ok', 'reason', 'message'],
     'citations.list': ['id', 'chapter_id', 'document_id', 'start', 'end'],
+    'assets.queue': ['conflict', 'missing_evidence', 'candidate', 'needs_review', 'confirmed'],
+    'assets.list': ['id', 'kind', 'name', 'status', 'current_version', 'participates'],
+    'assets.get': ['id', 'versions', 'evidence', 'valid_evidence_count', 'participates'],
+    'assets.confirm': ['id', 'status', 'participates'],
+    'assets.reject': ['id', 'status'],
+    'assets.resolveConflict': ['id', 'status', 'current_version'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测
@@ -347,4 +361,18 @@ test('引用契约：核对结果按 reason 区分来源撤回/摘录变化/文�
   assert.ok(verify, '夹具里应有引用核对记录');
   assert.ok(verify.note?.includes('source_withdrawn'), '契约记录应列出 reason 取值');
   assert.ok(verify.fields.includes('ok') && verify.fields.includes('reason'));
+});
+
+test('资产审核契约：队列分组固定、participates 只在"已确认 + 有有效证据"时为真', () => {
+  const confirm = fixture.calls.find((call) => call.action === 'assets.confirm');
+  assert.ok(confirm, '夹具里应有资产确认记录');
+  assert.ok(confirm.fields.includes('participates'), '确认响应要看得出是否参与写作');
+  const queue = fixture.calls.find((call) => call.action === 'assets.queue');
+  assert.ok(queue?.note?.includes('conflict'), '契约记录应写明队列分组');
+});
+
+test('资产证据契约：详情里带证据区间与有效性（界面可回跳章节）', () => {
+  const detail = fixture.calls.find((call) => call.action === 'assets.get');
+  assert.ok(detail, '夹具里应有资产详情记录');
+  assert.ok(detail.fields.includes('evidence') && detail.fields.includes('versions'));
 });

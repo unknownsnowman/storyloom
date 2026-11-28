@@ -808,3 +808,38 @@ button.danger {
   max-height: 24vh;
   overflow: auto;
 }
+
+/* ---------------------------------------------------------------- 资产审核（E4） */
+
+.assets-queue,
+.asset-detail {
+  min-width: 0;
+  overflow: auto;
+}
+
+.asset-detail h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.asset-detail h4 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.version-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px;
+}
+
+.evidence-row {
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+}

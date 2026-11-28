@@ -822,6 +822,14 @@ export function App(): React.JSX.Element {
         })),
       openReferences: () => setDrawer(true),
       closeReferences: () => setDrawer(false),
+      openAssetTab: () => setDrawer(true),
+      assetState: () => ({
+        tabVisible: Boolean(document.querySelector('[data-testid=assets-tab]')),
+        summary: document.querySelector('[data-testid=assets-summary]')?.textContent ?? '',
+        items: document.querySelectorAll('[data-testid^=asset-]:not([data-testid=asset-detail]):not([data-testid=asset-state]):not([data-testid=asset-versions]):not([data-testid=asset-evidence])').length,
+        state: document.querySelector('[data-testid=asset-state]')?.textContent ?? '',
+        evidence: document.querySelectorAll('[data-testid^=evidence-]').length,
+      }),
       referenceState: () => ({
         open: Boolean(document.querySelector('[data-testid=references-drawer]')),
         libraryUsage: document.querySelector('[data-testid=library-usage]')?.textContent ?? '',

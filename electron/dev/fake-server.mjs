@@ -37,6 +37,7 @@ const db = {
   credentials: new Map(), // id → credential
   documents: new Map(), // id → {id, filename, text, chunks: [{id,index,start,end,text}]}
   citations: new Map(), // id → citation
+  assets: new Map(), // id → asset（含 versions/evidence）
   preference: null, // {credential_id, model_name}
   handoffs: new Map(), // id → handoff
   localOnly: false,
@@ -81,6 +82,29 @@ seedDocument(
   '雨夜设定.md',
   '# 雨夜设定\n\n沈砚在雨夜带着断剑来找顾青。雨声压住了两人的对话。\n\n断剑的来历与北境那场败仗有关，剑身上刻着一个「砚」字。\n\n顾青在灯下看了很久，最后只说了一句：这不是你的剑。\n',
 );
+/** 预置三条资产：待审核（有证据）/ 冲突（两版）/ 待补证据。 */
+function seedAsset({ name, kind, kindLabel, status, versions, evidence, note = '' }) {
+  const id = uuid();
+  db.assets.set(id, {
+    id,
+    project_id: db.projectId,
+    name,
+    kind,
+    kind_label: kindLabel,
+    status,
+    note,
+    current_version: versions.length,
+    versions: versions.map((item, index) => ({
+      version: index + 1,
+      summary: item.summary,
+      fields: item.fields ?? {},
+      created_by: item.created_by ?? 'agent',
+      created_at: now(),
+    })),
+    evidence: evidence.map((item) => ({ id: uuid(), invalid_reason: '', anchor: '', excerpt: '', ...item })),
+  });
+}
+
 seedDocument(
   '北境战史.md',
   '北境那场败仗之后，军中流传着断剑的说法。\n\n沈砚当时不在军中，但他知道那把剑在哪里。\n',
@@ -149,6 +173,52 @@ function error(status, code, message, context = {}) {
 }
 
 const json = (status, body) => ({ status, body });
+
+const chapterOne = () => [...db.chapters.values()].sort((a, b) => a.global_index - b.global_index)[0];
+
+/** 用正文里真实存在的片段造证据（偏移按 UTF-16，和真后端一致）。 */
+function evidenceAt(anchor) {
+  const chapter = chapterOne();
+  const text = chapter?.revisions.at(-1)?.content ?? '';
+  const start = text.indexOf(anchor);
+  if (!chapter || start < 0) return [];
+  return [
+    {
+      chapter_id: chapter.id,
+      revision: chapter.current_revision,
+      start,
+      end: start + anchor.length,
+      valid: true,
+      excerpt: anchor,
+    },
+  ];
+}
+
+seedAsset({
+  name: '沈砚',
+  kind: 'entity',
+  kindLabel: '实体',
+  status: 'candidate',
+  versions: [{ summary: '北境归来的剑客，话少' }],
+  evidence: evidenceAt('顾青推门进来'),
+});
+seedAsset({
+  name: '断剑',
+  kind: 'entity',
+  kindLabel: '实体',
+  status: 'needs_review',
+  note: '新抽取与已确认说法不一致：来历',
+  versions: [{ summary: '北境带回来的断剑' }, { summary: '其实是南疆的剑' }],
+  evidence: evidenceAt('他把断剑放在桌上'),
+});
+seedAsset({
+  name: '砚字的来历',
+  kind: 'foreshadow',
+  kindLabel: '伏笔',
+  status: 'candidate',
+  versions: [{ summary: '砚字是沈砚自己刻的，第 11 章揭晓' }],
+  evidence: [],
+});
 
 // ---------------------------------------------------------------- 会话与运行（E3）
 
@@ -723,6 +793,77 @@ function route(method, pathname, query, body) {
     if (method === 'POST' && suffix === '/reject') {
       candidate.status = 'rejected';
       return json(200, candidateOut(candidate));
+    }
+  }
+
+  // ---- 资产审核（E4）
+  const validEvidence = (asset) => asset.evidence.filter((item) => item.valid !== false).length;
+  const assetSummary = (asset) => ({
+    id: asset.id,
+    kind: asset.kind,
+    kind_label: asset.kind_label,
+    name: asset.name,
+    aliases: [],
+    status: asset.status,
+    note: asset.note,
+    current_version: asset.current_version,
+    valid_evidence_count: validEvidence(asset),
+    participates: asset.status === 'confirmed' && validEvidence(asset) > 0,
+    updated_at: now(),
+  });
+  const assetDetail = (asset) => ({
+    ...assetSummary(asset),
+    project_id: asset.project_id,
+    versions: asset.versions.map((item) => ({ ...item, is_current: item.version === asset.current_version })),
+    evidence: asset.evidence,
+  });
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/assets/queue`) {
+    const groups = { conflict: [], missing_evidence: [], candidate: [], needs_review: [], confirmed: [] };
+    for (const asset of db.assets.values()) {
+      const valid = validEvidence(asset);
+      const item = assetSummary(asset);
+      if (asset.status === 'rejected') continue;
+      if (asset.status === 'confirmed' && valid === 0) groups.needs_review.push(item);
+      else if (asset.status === 'confirmed') groups.confirmed.push(item);
+      else if (asset.status === 'needs_review' && asset.note.includes('不一致')) groups.conflict.push(item);
+      else if (asset.status === 'needs_review') groups.needs_review.push(item);
+      else if (valid === 0) groups.missing_evidence.push(item);
+      else groups.candidate.push(item);
+    }
+    return json(200, groups);
+  }
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/assets`) {
+    return json(200, [...db.assets.values()].map(assetSummary));
+  }
+  const assetMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]{36})(\/confirm|\/reject|\/resolve-conflict)?$/);
+  if (assetMatch) {
+    const asset = db.assets.get(assetMatch[1]);
+    if (!asset) return error(404, 'NOT_FOUND', '资产不存在', {});
+    const suffix = assetMatch[2] ?? '';
+    if (method === 'GET' && suffix === '') return json(200, assetDetail(asset));
+    if (method === 'POST' && suffix === '/confirm') {
+      if (validEvidence(asset) === 0) {
+        return error(409, 'ASSET_NEEDS_EVIDENCE', '这条资产没有任何有效证据，不能确认', { asset_id: asset.id });
+      }
+      asset.status = 'confirmed';
+      asset.note = '';
+      if (typeof body?.version === 'number') asset.current_version = body.version;
+      return json(200, assetDetail(asset));
+    }
+    if (method === 'POST' && suffix === '/reject') {
+      asset.status = 'rejected';
+      asset.note = String(body?.reason ?? '作者已拒绝');
+      return json(200, assetDetail(asset));
+    }
+    if (method === 'POST' && suffix === '/resolve-conflict') {
+      const keep = Number(body?.keep_version);
+      if (!asset.versions.some((item) => item.version === keep)) {
+        return error(404, 'ASSET_VERSION_NOT_FOUND', '没有这一版', {});
+      }
+      asset.current_version = keep;
+      asset.status = 'confirmed';
+      asset.note = '';
+      return json(200, assetDetail(asset));
     }
   }
 
