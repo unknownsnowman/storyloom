@@ -415,6 +415,112 @@ def main() -> int:
                 path_template="/api/agent/sessions/{sessionId}/messages",
             )
 
+        patched_project = client.patch(f"/api/projects/{project_id}", json={"local_only": True})
+        record(
+            "projects.patch",
+            "PATCH",
+            patched_project,
+            path_template="/api/projects/{projectId}",
+            request_body={"local_only": True},
+            note="作品级「仅本地模型」开关",
+        )
+        client.patch(f"/api/projects/{project_id}", json={"local_only": False})
+
+        # ---- 设置：凭据 CRUD / 预设 / 向量化（不碰"默认模型"这一全局状态）
+        credential = client.post(
+            "/api/settings/credentials",
+            json={
+                "label": "契约凭据",
+                "base_url": "http://127.0.0.1:1/v1",
+                "protocol": "local",
+                "api_key": "sk-contract-0001",
+                "models": ["contract-model"],
+            },
+        )
+        record(
+            "settings.createCredential",
+            "POST",
+            credential,
+            path_template="/api/settings/credentials",
+            request_body={"label": "…", "base_url": "…", "protocol": "…", "api_key": "…", "models": ["…"]},
+            expected_status=201,
+        )
+        credential_id = credential.json()["id"] if credential.status_code == 201 else None
+        record(
+            "settings.credentials",
+            "GET",
+            client.get("/api/settings/credentials"),
+            path_template="/api/settings/credentials",
+        )
+        if credential_id:
+            # 记录"连接失败也返回 200 + error_code"的形状（不猜网络细节）
+            record(
+                "settings.testCredential",
+                "POST",
+                client.post(f"/api/settings/credentials/{credential_id}/test"),
+                path_template="/api/settings/credentials/{credentialId}/test",
+                note="连接测试总返回 200，失败放在 ok/error_code 里",
+            )
+            record(
+                "settings.patchCredential",
+                "PATCH",
+                client.patch(f"/api/settings/credentials/{credential_id}", json={"label": "契约凭据-改名"}),
+                path_template="/api/settings/credentials/{credentialId}",
+                request_body={"label": "…"},
+            )
+        record(
+            "settings.providerPresets",
+            "GET",
+            client.get("/api/settings/provider-presets"),
+            path_template="/api/settings/provider-presets",
+        )
+        record(
+            "settings.embedding", "GET", client.get("/api/settings/embedding"), path_template="/api/settings/embedding"
+        )
+
+        # ---- 交接：预览 / 创建 / 列表 / 挂到会话
+        preview = client.post("/api/handoffs/preview", json={"session_id": session_id})
+        record(
+            "handoffs.preview",
+            "POST",
+            preview,
+            path_template="/api/handoffs/preview",
+            request_body={"session_id": "…"},
+        )
+        handoff = client.post(
+            "/api/handoffs",
+            json={
+                "project_id": project_id,
+                "from_session_id": session_id,
+                "summary": "契约交接摘要",
+                "title": "契约交接",
+            },
+        )
+        record(
+            "handoffs.create",
+            "POST",
+            handoff,
+            path_template="/api/handoffs",
+            request_body={"project_id": "…", "from_session_id": "…", "summary": "…", "title": "…"},
+            expected_status=201,
+        )
+        handoff_id = handoff.json().get("id") if handoff.status_code == 201 else None
+        record(
+            "handoffs.list",
+            "GET",
+            client.get(f"/api/projects/{project_id}/handoffs"),
+            path_template="/api/projects/{projectId}/handoffs",
+        )
+        if handoff_id:
+            record(
+                "handoffs.attach",
+                "POST",
+                client.post(f"/api/agent/sessions/{session_id}/handoff", json={"handoff_id": handoff_id}),
+                path_template="/api/agent/sessions/{sessionId}/handoff",
+                request_body={"handoff_id": "…"},
+                note="只手交上下文，不携带写入授权",
+            )
+
         # ---- 目录维护（E1 需要）
         record(
             "volumes.create",
@@ -436,7 +542,9 @@ def main() -> int:
             "chapters.get", "GET", client.get(f"/api/chapters/{chapter_id}"), path_template="/api/chapters/{chapterId}"
         )
 
-        # 清理
+        # 清理：项目 + 本次建的凭据（不留测试数据到开发库）
+        if credential_id:
+            client.delete(f"/api/settings/credentials/{credential_id}")
         with SessionLocal() as db:
             db.execute(delete(Project).where(Project.id == uuid.UUID(project_id)))
             db.commit()

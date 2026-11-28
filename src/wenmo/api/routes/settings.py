@@ -99,7 +99,10 @@ def update_credential(credential_id: str, payload: CredentialPatch, session: Ses
         _uuid(credential_id, kind="凭据"),
         label=payload.label,
         base_url=payload.base_url,
-        protocol=_protocol(payload.protocol or "openai"),
+        # PATCH 语义：没给 protocol 就是「不改」。这里曾默认成 openai，
+        # 结果"只改个名字"会拿公网规则去校验本机端点，被 422 BASE_URL_BLOCKED 拦下，
+        # 而且会在用户不知情时把 local 改成 openai（远程调用风险）。
+        protocol=None if payload.protocol is None else _protocol(payload.protocol),
         api_key=payload.api_key,
         models=payload.models,
     )

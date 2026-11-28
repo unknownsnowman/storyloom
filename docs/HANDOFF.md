@@ -129,7 +129,7 @@ cd /d D:\文墨\wenmo
 |---|---|---|
 | E0 工程与接口基线 | `electron/` 拆成主进程 / preload / React 渲染层 / shared；**动作白名单 IPC**（18 个动作，UUID+参数+发送方校验）；CSP `connect-src 'none'`；假后端 + 真实 API 契约夹具；Tiptap 3.35（弃用写法换官方 `UndoRedo`） | `--phase e0` 6/6 |
 | E2 正文与修订 | Tiptap 纯文本持久化；UTF-16 **双向**选区映射（代理对吸附）；修订历史/差异/恢复；候选预览-确认-拒绝；未保存三选一守卫（切章/切作品/关窗）；冲突保留草稿 | `--phase e2` 4/4（受限沙箱记"待验"，完整权限实测 11 项全 ok） |
-| E3 Agent 会话与运行 | 会话/历史/写入目标（与浏览章分离）；**主进程 SSE 代理** + 渲染层 `seq` 去重 + 结束后 `runs.get` 对账；工具卡四态（确认/停止）；运行来源可展开；选区改写可直接「交给 Agent」 | `--phase e3` 4/4（完整权限实测 **25 项全 ok**：选区改写 → 运行 → 候选 → 确认 → 恢复旧稿） |
+| E3 Agent 会话与运行 | 会话/历史/写入目标（与浏览章分离）；**主进程 SSE 代理** + 渲染层 `seq` 去重 + 结束后 `runs.get` 对账；工具卡四态（确认/停止）；运行来源可展开；选区改写可直接「交给 Agent」；设置对话框（凭据/连接测试/默认模型/仅本地/向量化）；交接「从此处继续」 | `--phase e3` 4/4（完整权限实测 **36 项全 ok**：选区改写 → 运行 → 候选 → 确认 → 恢复旧稿 → 设置 → 交接） |
 
 **运行 Electron 的三条环境事实**（本机）：
 
@@ -226,10 +226,11 @@ testing/   fake_model（仅测试用假模型）
 | 14 | 长提示文案把窗口最小宽度顶大，窄窗口策略失效 | 信息类 QLabel 用 `_soften_width`（换行 + 忽略宽度）；长说明放 tooltip |
 | 15 | 插入控件后立刻 `setValue(maximum)` 无效（布局未算完） | 链式延迟滚到底 |
 | 16 | 改了模型要跑 `alembic check` | 手写迁移与模型易漂移 |
-| 17 | 停止请求比循环启动更早到达，被循环写回 `running` → 会话被占死，再发送只得到 `SESSION_BUSY` | `pending→running` 用**条件更新**（`runs.try_mark_running`），抢不到就不调用模型，按已停止收尾 |
-| 18 | 截图脚本成功后析构偶发崩溃（`0xC0000409`，约 1/3）、用 `os._exit` 又会卡在 `ExitProcess` 的 DllMain | `scripts/screenshots.py` 落盘后直接 `TerminateProcess`（实测 6/6 稳定退出码 0），并校验四张图非空 |
-| 19 | `tests/unit` 与 `tests/integration` 放**同名**测试文件 → `import file mismatch` 收集失败 | 测试文件名全局唯一（如 `test_storyline_archive_units.py`） |
-| 20 | 快照里记的"第几章"会随章重排过期 | 坐标存稳定章 ID + 当时的章序；现状用 `GET /api/storylines/{id}/plot-check` 核对，不要改快照 |
+| 17 | PATCH 凭据省略 `protocol` 会被默认成 `openai`：本机端点被 422 拦下、甚至静默改协议 | PATCH 一律传 `None`（=不改）；`test_settings_credentials.py` 守住 |
+| 18 | 停止请求比循环启动更早到达，被循环写回 `running` → 会话被占死，再发送只得到 `SESSION_BUSY` | `pending→running` 用**条件更新**（`runs.try_mark_running`），抢不到就不调用模型，按已停止收尾 |
+| 19 | 截图脚本成功后析构偶发崩溃（`0xC0000409`，约 1/3）、用 `os._exit` 又会卡在 `ExitProcess` 的 DllMain | `scripts/screenshots.py` 落盘后直接 `TerminateProcess`（实测 6/6 稳定退出码 0），并校验四张图非空 |
+| 20 | `tests/unit` 与 `tests/integration` 放**同名**测试文件 → `import file mismatch` 收集失败 | 测试文件名全局唯一（如 `test_storyline_archive_units.py`） |
+| 21 | 快照里记的"第几章"会随章重排过期 | 坐标存稳定章 ID + 当时的章序；现状用 `GET /api/storylines/{id}/plot-check` 核对，不要改快照 |
 
 ---
 
@@ -298,7 +299,7 @@ testing/   fake_model（仅测试用假模型）
 | 归档/故事线 | 桌面端一次只勾当前会话的消息（服务端已支持跨会话）；一个运行至多一条显式线 + 目标章关联线 |
 | Electron 手测项 | 中文 IME 组词、长篇滚动、高 DPI、双屏拔插；需真机（见 `electron/README.md`） |
 | **W4 集成用例在共享开发库上会串味** | `pytest tests/integration` 全量跑时，`test_w4_local_embedding::test_reindex_*` / `test_w4_references::test_upload_ingest_and_dedupe` 偶发失败（单文件跑全绿）：库里的历史 `documents`（用户级按内容哈希去重，不随项目删除而清）与残留 `jobs` 让"去重 / 重建索引"走到非预期分支。已给测试资料加"本轮唯一尾巴"（`support.unique_note`）缓解一类；彻底修法是把集成用例切到独立验收库或在用例间清 `documents`/`jobs`（待办） |
-| Electron 后续阶段 | E3 Agent 会话/SSE、E1 面板布局、E4 资料/记忆/故事线、E5 打包与默认入口切换 |
+| Electron 后续阶段 | E3 只剩真实模型联调；E1 面板布局、E4 资料/记忆/故事线、E5 打包与默认入口切换 |
 | `run_events` 归档 | 长期运行会堆积 |
 | push + CI | 仓库未 push，CI 首轮结果未出现 |
 | 依赖锁定 | `pyproject` 有声明，但 `uv.lock` 未生成（离线环境装的） |

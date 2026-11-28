@@ -25,7 +25,9 @@ import type { Chapter, ChapterNode, Project, ProjectTree } from '../shared/types
 import { call, startRunStream, subscribeRunEvents } from './api/client.ts';
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
+import { HandoffDialog } from './components/HandoffDialog.tsx';
 import { RevisionDialog } from './components/RevisionDialog.tsx';
+import { SettingsDialog } from './components/SettingsDialog.tsx';
 import { SelectionRewriteDialog } from './components/SelectionRewriteDialog.tsx';
 import { UnsavedGuard } from './components/UnsavedGuard.tsx';
 import { PlainTextEditor, type EditorHandle } from './editor/PlainTextEditor.tsx';
@@ -33,7 +35,7 @@ import { initialWorkspaceState, isDirty, workspaceReducer } from './state/model.
 
 type Health = 'unknown' | 'ok' | 'down';
 type Pending = { kind: 'chapter'; chapterId: string } | { kind: 'project'; projectId: string };
-type Dialog = 'none' | 'revisions' | 'candidates' | 'selection';
+type Dialog = 'none' | 'revisions' | 'candidates' | 'selection' | 'settings' | 'handoff';
 type CandidateOpen = { chapterId: string; revision: number; candidateId: string | null } | null;
 
 const newRequestKey = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -46,6 +48,9 @@ export function App(): React.JSX.Element {
   const [pending, setPending] = useState<Pending | null>(null);
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
   const [candidateOpen, setCandidateOpen] = useState<CandidateOpen>(null);
+  const [handoffPreview, setHandoffPreview] = useState<{ summary: string; turns: number } | null>(null);
+  const [handoffLabel, setHandoffLabel] = useState<string | null>(null);
+  const [handoffs, setHandoffs] = useState<Record<string, string>>({});
 
   // Agent
   const [sessions, setSessions] = useState<AgentSessionView[]>([]);
@@ -112,15 +117,22 @@ export function App(): React.JSX.Element {
       }
       const modelList = await call<ModelOption[]>({ action: 'models.list' });
       if (modelList.ok) setModels(modelList.data);
+
+      const handoffList = await call<Array<{ id: string; title: string }>>({ action: 'handoffs.list', projectId });
+      if (handoffList.ok) {
+        setHandoffs(Object.fromEntries(handoffList.data.map((item) => [item.id, item.title])));
+      }
     })();
   }, [state.projectId]);
 
-  // 切换会话 → 拉历史
+  // 切换会话 → 拉历史 + 还原交接标签
   useEffect(() => {
     if (!session) {
       setMessages([]);
+      setHandoffLabel(null);
       return;
     }
+    setHandoffLabel((prev) => (session.handoff_id ? (handoffs[session.handoff_id] ?? prev) : null));
     void (async () => {
       const result = await call<ChatMessage[]>({ action: 'sessions.messages', sessionId: session.id });
       if (result.ok) setMessages(result.data);
@@ -456,6 +468,56 @@ export function App(): React.JSX.Element {
     setDialog('candidates');
   }, []);
 
+  const requestResume = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current) return;
+    const result = await call<{ summary: string; turns: number }>({ action: 'handoffs.preview', sessionId: current.id });
+    if (!result.ok) {
+      dispatch({ type: 'status', status: errorText(result.code) });
+      return;
+    }
+    setHandoffPreview(result.data);
+    setDialog('handoff');
+  }, []);
+
+  const createHandoffSession = useCallback(
+    async (title: string, summary: string) => {
+      const current = sessionRef.current;
+      if (!current || !state.projectId) return;
+      const handoff = await call<{ id: string; title: string }>({
+        action: 'handoffs.create',
+        projectId: state.projectId,
+        ...(current.id ? { fromSessionId: current.id } : {}),
+        summary,
+        title,
+      });
+      if (!handoff.ok) {
+        dispatch({ type: 'status', status: errorText(handoff.code) });
+        return;
+      }
+      const created = await call<AgentSessionView>({
+        action: 'sessions.create',
+        projectId: state.projectId,
+        ...(state.chapter ? { chapterId: state.chapter.id } : {}),
+        title,
+        handoffId: handoff.data.id,
+      });
+      if (!created.ok) {
+        dispatch({ type: 'status', status: errorText(created.code) });
+        return;
+      }
+      setDialog('none');
+      setHandoffPreview(null);
+      setSessions((prev) => [created.data, ...prev]);
+      setSession(created.data);
+      applyRun(emptyRunView);
+      setHandoffs((prev) => ({ ...prev, [handoff.data.id]: handoff.data.title || title }));
+      setHandoffLabel(handoff.data.title || title);
+      dispatch({ type: 'status', status: '已新开对话（带交接摘要；写入授权需在新会话里说明）' });
+    },
+    [applyRun, state.chapter, state.projectId],
+  );
+
   // ------------------------------------------------------------ 渲染
 
   const chapterCount = useMemo(
@@ -526,6 +588,30 @@ export function App(): React.JSX.Element {
       },
       stop: () => stopRun(),
       openCandidate: (candidateId: string) => openCandidateById(candidateId),
+      resume: () => requestResume(),
+      /** 按 testid 填表单（React 受控组件：走原生 setter + input 事件） */
+      fill: (testId: string, value: string) => {
+        const element = document.querySelector(`[data-testid="${testId}"]`);
+        if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return false;
+        const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value');
+        descriptor?.set?.call(element, value);
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      },
+      /** 按 testid 点击 */
+      click: (testId: string) => {
+        const element = document.querySelector(`[data-testid="${testId}"]`);
+        if (!(element instanceof HTMLElement)) return false;
+        element.click();
+        return true;
+      },
+      dialogState: () => ({
+        settings: Boolean(document.querySelector('[data-testid=settings-dialog]')),
+        handoff: Boolean(document.querySelector('[data-testid=handoff-dialog]')),
+        credentialRows: document.querySelectorAll('[data-testid^=credential-]').length,
+        settingsStatus: document.querySelector('[data-testid=settings-status]')?.textContent ?? '',
+        handoffLabel: document.querySelector('[data-testid=handoff-label]')?.textContent ?? '',
+      }),
     };
     (window as unknown as { __wenmoSmoke?: typeof hook }).__wenmoSmoke = hook;
     return () => {
@@ -536,6 +622,7 @@ export function App(): React.JSX.Element {
     openCandidateById,
     openChapter,
     openSelectionRewrite,
+    requestResume,
     save,
     sendMessage,
     setTargetToCurrent,
@@ -566,6 +653,9 @@ export function App(): React.JSX.Element {
         <span className="grow" />
         <button type="button" onClick={() => void save()} disabled={!dirty || state.saving} data-testid="save">
           {state.saving ? '保存中…' : '保存正文'}
+        </button>
+        <button type="button" onClick={() => setDialog('settings')} data-testid="open-settings">
+          模型设置
         </button>
         <button type="button" onClick={() => setDialog('revisions')} disabled={!state.chapter} data-testid="open-revisions">
           修订历史
@@ -627,9 +717,11 @@ export function App(): React.JSX.Element {
           targetChapter={targetChapter}
           currentChapter={currentChapterNode}
           selectionLabel={referenceLabel}
+          handoffLabel={handoffLabel}
           busy={busy}
           onSelectSession={(sessionId) => setSession(sessions.find((item) => item.id === sessionId) ?? null)}
           onNewSession={() => void newSession()}
+          onResume={() => void requestResume()}
           onSetTargetToCurrent={() => void setTargetToCurrent()}
           onClearTarget={() => void clearTarget()}
           onModelChange={(credentialId, modelName) => setModel({ credentialId, modelName })}
@@ -727,6 +819,36 @@ export function App(): React.JSX.Element {
               label: `${state.chapter?.title ?? ''} 选区 ${selection.start}–${selection.end}`,
             });
           }}
+        />
+      ) : null}
+
+      {dialog === 'settings' ? (
+        <SettingsDialog
+          projectId={state.projectId}
+          projectTitle={state.projects.find((project) => project.id === state.projectId)?.title ?? ''}
+          localOnly={state.projects.find((project) => project.id === state.projectId)?.local_only ?? false}
+          onClose={() => setDialog('none')}
+          onProjectPolicyChanged={(localOnly) =>
+            dispatch({
+              type: 'projectsLoaded',
+              projects: state.projects.map((project) =>
+                project.id === state.projectId ? { ...project, local_only: localOnly } : project,
+              ),
+            })
+          }
+        />
+      ) : null}
+
+      {dialog === 'handoff' && handoffPreview ? (
+        <HandoffDialog
+          previewSummary={handoffPreview.summary}
+          turns={handoffPreview.turns}
+          projectTitle={state.projects.find((project) => project.id === state.projectId)?.title ?? ''}
+          onClose={() => {
+            setDialog('none');
+            setHandoffPreview(null);
+          }}
+          onConfirm={(title, summary) => void createHandoffSession(title, summary)}
         />
       ) : null}
 

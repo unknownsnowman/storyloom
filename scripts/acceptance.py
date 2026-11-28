@@ -909,7 +909,7 @@ def e2_smoke_data(suite: Suite) -> None:
 
 def e3_smoke_data(suite: Suite) -> None:
     """E3 数据模式自检：选区改写 → Agent 运行（SSE）→ 候选 → 确认 → 恢复旧稿。"""
-    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复）", minimum=22)
+    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接）", minimum=34)
 
 
 E2_CHECKS = [

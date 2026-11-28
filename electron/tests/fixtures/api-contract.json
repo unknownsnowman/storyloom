@@ -627,6 +627,209 @@
    ]
   },
   {
+   "action": "projects.patch",
+   "method": "PATCH",
+   "path_template": "/api/projects/{projectId}",
+   "request_body": {
+    "local_only": true
+   },
+   "status": 200,
+   "fields": [
+    "created_at",
+    "description",
+    "id",
+    "local_only",
+    "title",
+    "updated_at"
+   ],
+   "note": "作品级「仅本地模型」开关"
+  },
+  {
+   "action": "settings.createCredential",
+   "method": "POST",
+   "path_template": "/api/settings/credentials",
+   "request_body": {
+    "label": "…",
+    "base_url": "…",
+    "protocol": "…",
+    "api_key": "…",
+    "models": [
+     "…"
+    ]
+   },
+   "status": 201,
+   "fields": [
+    "base_url",
+    "has_key",
+    "id",
+    "key_hint",
+    "label",
+    "last_error",
+    "models",
+    "protocol",
+    "status",
+    "verified_at"
+   ]
+  },
+  {
+   "action": "settings.credentials",
+   "method": "GET",
+   "path_template": "/api/settings/credentials",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "base_url",
+    "has_key",
+    "id",
+    "key_hint",
+    "label",
+    "last_error",
+    "models",
+    "protocol",
+    "status",
+    "verified_at"
+   ]
+  },
+  {
+   "action": "settings.testCredential",
+   "method": "POST",
+   "path_template": "/api/settings/credentials/{credentialId}/test",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "error_code",
+    "latency_ms",
+    "message",
+    "models",
+    "ok"
+   ],
+   "note": "连接测试总返回 200，失败放在 ok/error_code 里"
+  },
+  {
+   "action": "settings.patchCredential",
+   "method": "PATCH",
+   "path_template": "/api/settings/credentials/{credentialId}",
+   "request_body": {
+    "label": "…"
+   },
+   "status": 200,
+   "fields": [
+    "base_url",
+    "has_key",
+    "id",
+    "key_hint",
+    "label",
+    "last_error",
+    "models",
+    "protocol",
+    "status",
+    "verified_at"
+   ]
+  },
+  {
+   "action": "settings.providerPresets",
+   "method": "GET",
+   "path_template": "/api/settings/provider-presets",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "base_url",
+    "default_models",
+    "id",
+    "label",
+    "protocol",
+    "requires_key"
+   ]
+  },
+  {
+   "action": "settings.embedding",
+   "method": "GET",
+   "path_template": "/api/settings/embedding",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "available",
+    "backend",
+    "dim",
+    "hint",
+    "local_only",
+    "model",
+    "signature"
+   ]
+  },
+  {
+   "action": "handoffs.preview",
+   "method": "POST",
+   "path_template": "/api/handoffs/preview",
+   "request_body": {
+    "session_id": "…"
+   },
+   "status": 200,
+   "fields": [
+    "summary",
+    "turns"
+   ]
+  },
+  {
+   "action": "handoffs.create",
+   "method": "POST",
+   "path_template": "/api/handoffs",
+   "request_body": {
+    "project_id": "…",
+    "from_session_id": "…",
+    "summary": "…",
+    "title": "…"
+   },
+   "status": 201,
+   "fields": [
+    "created_at",
+    "from_session_id",
+    "id",
+    "project_id",
+    "removed_at",
+    "summary",
+    "title",
+    "upto_run_id"
+   ]
+  },
+  {
+   "action": "handoffs.list",
+   "method": "GET",
+   "path_template": "/api/projects/{projectId}/handoffs",
+   "request_body": null,
+   "status": 200,
+   "fields": [
+    "created_at",
+    "from_session_id",
+    "id",
+    "project_id",
+    "removed_at",
+    "summary",
+    "title",
+    "upto_run_id"
+   ]
+  },
+  {
+   "action": "handoffs.attach",
+   "method": "POST",
+   "path_template": "/api/agent/sessions/{sessionId}/handoff",
+   "request_body": {
+    "handoff_id": "…"
+   },
+   "status": 200,
+   "fields": [
+    "created_at",
+    "from_session_id",
+    "id",
+    "project_id",
+    "removed_at",
+    "summary",
+    "title",
+    "upto_run_id"
+   ],
+   "note": "只手交上下文，不携带写入授权"
+  },
+  {
    "action": "volumes.create",
    "method": "POST",
    "path_template": "/api/projects/{projectId}/volumes",

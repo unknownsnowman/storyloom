@@ -26,6 +26,7 @@ export interface AgentSessionView {
   project_id: string | null;
   chapter_id: string | null;
   write_target_chapter_id: string | null;
+  handoff_id?: string | null;
   title: string | null;
 }
 
@@ -45,9 +46,11 @@ export interface AgentPanelProps {
   targetChapter: ChapterNode | null;
   currentChapter: ChapterNode | null;
   selectionLabel: string | null;
+  handoffLabel: string | null;
   busy: boolean;
   onSelectSession: (sessionId: string) => void;
   onNewSession: () => void;
+  onResume: () => void;
   onSetTargetToCurrent: () => void;
   onClearTarget: () => void;
   onModelChange: (credentialId: string, modelName: string) => void;
@@ -101,6 +104,15 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
         <button type="button" onClick={props.onNewSession} data-testid="new-session">
           新建对话
         </button>
+        <button
+          type="button"
+          onClick={props.onResume}
+          disabled={!props.session}
+          title="把本会话整理成交接摘要，新开一个带它继续的对话"
+          data-testid="resume-session"
+        >
+          从此处继续
+        </button>
         <span className="grow" />
         <select
           data-testid="model-select"
@@ -117,6 +129,12 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
           ))}
         </select>
       </header>
+
+      {props.handoffLabel ? (
+        <div className="agent-handoff" data-testid="handoff-label">
+          交接：{props.handoffLabel}（只带上下文，不带写入授权）
+        </div>
+      ) : null}
 
       <div className="agent-target" data-testid="agent-target">
         <span className={props.targetChapter ? 'ok-text' : 'warn-text'}>

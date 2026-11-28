@@ -63,7 +63,7 @@ export type ActionRequest =
   | { action: 'candidates.reject'; candidateId: string }
   | { action: 'candidates.merge'; candidateId: string; content: string }
   | { action: 'sessions.list'; projectId: string }
-  | { action: 'sessions.create'; projectId: string; chapterId?: string; title?: string }
+  | { action: 'sessions.create'; projectId: string; chapterId?: string; title?: string; handoffId?: string }
   | { action: 'sessions.get'; sessionId: string }
   | { action: 'sessions.patch'; sessionId: string; chapterId?: string; writeTargetChapterId?: string; title?: string }
   | { action: 'sessions.messages'; sessionId: string }
@@ -81,7 +81,35 @@ export type ActionRequest =
   | { action: 'runs.events'; runId: string; after?: number }
   | { action: 'runs.stop'; runId: string }
   | { action: 'runs.confirmCall'; runId: string; callId: string }
-  | { action: 'models.list' };
+  | { action: 'models.list' }
+  | { action: 'projects.patch'; projectId: string; title?: string; description?: string; localOnly?: boolean }
+  | { action: 'settings.credentials' }
+  | {
+      action: 'settings.createCredential';
+      label: string;
+      baseUrl: string;
+      protocol: string;
+      apiKey?: string;
+      models?: string[];
+    }
+  | {
+      action: 'settings.patchCredential';
+      credentialId: string;
+      label?: string;
+      baseUrl?: string;
+      protocol?: string;
+      apiKey?: string;
+      models?: string[];
+    }
+  | { action: 'settings.deleteCredential'; credentialId: string }
+  | { action: 'settings.testCredential'; credentialId: string }
+  | { action: 'settings.setModelPreference'; credentialId: string; modelName: string }
+  | { action: 'settings.providerPresets' }
+  | { action: 'settings.embedding' }
+  | { action: 'handoffs.preview'; sessionId: string }
+  | { action: 'handoffs.create'; projectId: string; fromSessionId?: string; summary?: string; title?: string }
+  | { action: 'handoffs.attach'; sessionId: string; handoffId: string }
+  | { action: 'handoffs.list'; projectId: string };
 
 export type ActionName = ActionRequest['action'];
 
@@ -116,6 +144,20 @@ function requireInt(args: Record<string, unknown>, key: string, min: number, max
 function optionalText(args: Record<string, unknown>, key: string, max = 200): string | undefined {
   if (args[key] === undefined || args[key] === null) return undefined;
   return requireText(args, key, max);
+}
+
+/** 字符串数组参数（模型名列表等）。 */
+function requireStrings(args: Record<string, unknown>, key: string, max: number): string[] {
+  const value = args[key];
+  if (!Array.isArray(value) || value.length === 0 || value.length > max) {
+    throw new BridgeError('INVALID_REQUEST', `参数 ${key} 必须是非空字符串数组（≤${max} 项）`, { key });
+  }
+  for (const item of value) {
+    if (typeof item !== 'string' || item.trim().length === 0) {
+      throw new BridgeError('INVALID_REQUEST', `参数 ${key} 里的每一项都必须是非空字符串`, { key });
+    }
+  }
+  return value.map((item) => String(item).slice(0, 120));
 }
 
 /** 显式引用：章 id + 可选 revision + 可选选区（UTF-16）。坐标不合法就不许发出去。 */
@@ -300,6 +342,7 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       const body: Record<string, unknown> = { project_id: projectId };
       if (args['chapterId'] !== undefined) body['chapter_id'] = requireUuid(args, 'chapterId');
       if (args['title'] !== undefined) body['title'] = optionalText(args, 'title') ?? '';
+      if (args['handoffId'] !== undefined) body['handoff_id'] = requireUuid(args, 'handoffId');
       return { method: 'POST', path: '/api/agent/sessions', body };
     }
     case 'sessions.get':
@@ -347,6 +390,76 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'models.list':
       return { method: 'GET', path: '/api/settings/models' };
+    case 'projects.patch': {
+      const projectId = requireUuid(args, 'projectId');
+      const body: Record<string, unknown> = {};
+      if (args['title'] !== undefined) body['title'] = requireText(args, 'title');
+      if (args['description'] !== undefined) body['description'] = requireContent(args, 'description');
+      if (args['localOnly'] !== undefined) {
+        if (typeof args['localOnly'] !== 'boolean') {
+          throw new BridgeError('INVALID_REQUEST', 'localOnly 必须是布尔值', {});
+        }
+        body['local_only'] = args['localOnly'];
+      }
+      if (Object.keys(body).length === 0) {
+        throw new BridgeError('INVALID_REQUEST', '作品更新至少要给一个字段', {});
+      }
+      return { method: 'PATCH', path: `/api/projects/${projectId}`, body };
+    }
+    case 'settings.credentials':
+      return { method: 'GET', path: '/api/settings/credentials' };
+    case 'settings.createCredential': {
+      const body: Record<string, unknown> = {
+        label: requireText(args, 'label', 80),
+        base_url: requireText(args, 'baseUrl', 2000),
+        protocol: requireText(args, 'protocol', 16),
+      };
+      if (args['apiKey'] !== undefined) body['api_key'] = requireContent(args, 'apiKey');
+      if (args['models'] !== undefined) body['models'] = requireStrings(args, 'models', 64);
+      return { method: 'POST', path: '/api/settings/credentials', body };
+    }
+    case 'settings.patchCredential': {
+      const credentialId = requireUuid(args, 'credentialId');
+      const body: Record<string, unknown> = {};
+      if (args['label'] !== undefined) body['label'] = requireText(args, 'label', 80);
+      if (args['baseUrl'] !== undefined) body['base_url'] = requireText(args, 'baseUrl', 2000);
+      if (args['protocol'] !== undefined) body['protocol'] = requireText(args, 'protocol', 16);
+      if (args['apiKey'] !== undefined) body['api_key'] = requireContent(args, 'apiKey');
+      if (args['models'] !== undefined) body['models'] = requireStrings(args, 'models', 64);
+      if (Object.keys(body).length === 0) {
+        throw new BridgeError('INVALID_REQUEST', '凭据更新至少要给一个字段', {});
+      }
+      return { method: 'PATCH', path: `/api/settings/credentials/${credentialId}`, body };
+    }
+    case 'settings.deleteCredential':
+      return { method: 'DELETE', path: `/api/settings/credentials/${requireUuid(args, 'credentialId')}` };
+    case 'settings.testCredential':
+      return { method: 'POST', path: `/api/settings/credentials/${requireUuid(args, 'credentialId')}/test` };
+    case 'settings.setModelPreference': {
+      const credentialId = requireUuid(args, 'credentialId');
+      const modelName = requireText(args, 'modelName', 120);
+      return { method: 'PUT', path: '/api/settings/model-preference', body: { credential_id: credentialId, model_name: modelName } };
+    }
+    case 'settings.providerPresets':
+      return { method: 'GET', path: '/api/settings/provider-presets' };
+    case 'settings.embedding':
+      return { method: 'GET', path: '/api/settings/embedding' };
+    case 'handoffs.preview':
+      return { method: 'POST', path: '/api/handoffs/preview', body: { session_id: requireUuid(args, 'sessionId') } };
+    case 'handoffs.create': {
+      const body: Record<string, unknown> = { project_id: requireUuid(args, 'projectId') };
+      if (args['fromSessionId'] !== undefined) body['from_session_id'] = requireUuid(args, 'fromSessionId');
+      if (args['summary'] !== undefined) body['summary'] = requireContent(args, 'summary');
+      if (args['title'] !== undefined) body['title'] = optionalText(args, 'title', 120) ?? '';
+      return { method: 'POST', path: '/api/handoffs', body };
+    }
+    case 'handoffs.list':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/handoffs` };
+    case 'handoffs.attach': {
+      const sessionId = requireUuid(args, 'sessionId');
+      const handoffId = requireUuid(args, 'handoffId');
+      return { method: 'POST', path: `/api/agent/sessions/${sessionId}/handoff`, body: { handoff_id: handoffId } };
+    }
     case 'candidates.merge': {
       const candidateId = requireUuid(args, 'candidateId');
       return {
@@ -399,4 +512,17 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'runs.stop',
   'runs.confirmCall',
   'models.list',
+  'projects.patch',
+  'settings.credentials',
+  'settings.createCredential',
+  'settings.patchCredential',
+  'settings.deleteCredential',
+  'settings.testCredential',
+  'settings.setModelPreference',
+  'settings.providerPresets',
+  'settings.embedding',
+  'handoffs.preview',
+  'handoffs.create',
+  'handoffs.attach',
+  'handoffs.list',
 ];

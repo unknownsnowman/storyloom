@@ -233,7 +233,9 @@ smoke ok
 | E3-03 | 工具卡 / 确认 / 停止 / 运行来源 | 工具卡四态 + `runs.confirmCall` + `runs.stop`；停止后等 `run.finished` 才恢复；`context_sources` 可展开 | 通过 |
 | E3-04 | 幂等与同会话单运行 | `request_key` 由客户端生成；`SESSION_BUSY` 时接管 `active_run_id` 并继续流；契约测试固定 `runs.create` 形状 | 通过 |
 | E3-05 | 数据模式自检：选区改写 → 运行 → 候选 → 确认 → 恢复旧稿 | `node electron/scripts/smoke-data.mjs` | **待验**（沙箱不允许命名管道）；完整权限实测 **25 项全 ok** |
-| E3-06 | 模型设置页 / 交接 / 真实模型联调 | 见迁移清单未勾选项 | 未开始 |
+| E3-06 | 模型设置页（凭据增删/连接测试/默认模型/仅本地/向量化） | 设置对话框 + 契约测试（`settings.*`、`projects.patch`）；数据自检实测 | 通过 |
+| E3-07 | 交接「从此处继续」 | `handoffs.preview/create` + 新会话带 `handoff_id`；契约测试固定"不携带写入授权"；数据自检实测 | 通过 |
+| E3-08 | 真实模型联调（生成时切章 / 断线 / 目标修订过期） | 见迁移清单未勾选项 | 未开始 |
 
 **完整权限下的一次实测（2026-11-28，`node electron/scripts/smoke-data.mjs`）**
 
@@ -246,8 +248,21 @@ ok 运行到达终态（不是只看请求） / 工具卡带出候选 / 事件�
 ok 对话里出现助手回复 / 候选对话框打开 / 候选可确认（未过期）
 ok 确认候选 → 正文前进一版 / 修订历史打开 / 修订列表已渲染（至少 3 版）
 ok 差异已加载（有实际 hunk） / 恢复旧稿 → 再前进一版
+ok 设置对话框打开 / 向量化状态显示 / 凭据已保存（密钥不回显）
+ok 连接测试通过 / 默认模型已设置 / 「仅本地模型」开关生效 / 设置对话框关闭
+ok 交接对话框打开 / 交接摘要非空（自动草稿） / 已新开会话并带交接 / 面板显示交接标签
 smoke ok
 ```
+
+### 顺带修掉的一个真后端缺陷（Electron 契约测试发现）
+
+`PATCH /api/settings/credentials/{id}` 省略 `protocol` 时，路由把它默认成 `openai`：
+
+1. 本机端点（`protocol=local` + 环回 base_url）拿公网规则校验 → `422 BASE_URL_BLOCKED`（"只改个名字"都改不了）
+2. 校验若通过，会**静默把 local 改成 openai**（等于悄悄允许外网调用）
+
+修法：PATCH 传 `protocol=None`（`None` = 不改），并加回归用例
+`tests/integration/test_settings_credentials.py`（4 例：只改名不动协议 / 显式改协议仍受 SSRF 分级约束 / 空体无副作用 / 作品「仅本地」开关）。
 
 这条链路就是迁移清单要求的「首个交付切片」：进入作品 → 打开章节 → 选区改写 → 检查差异 → 确认 → 恢复旧稿。
 

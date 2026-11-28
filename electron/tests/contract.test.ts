@@ -44,6 +44,8 @@ const { projectId, volumeId, chapterId } = fixture.ids;
 const candidateId = '44444444-4444-4444-8444-444444444444';
 const sessionId = '55555555-5555-4555-8555-555555555555';
 const runId = '66666666-6666-4666-8666-666666666666';
+const credentialId = '77777777-7777-4777-8777-777777777777';
+const handoffId = '88888888-8888-4888-8888-888888888888';
 
 /** 每个动作给一份"样板参数"；body 比较时用同样的值。 */
 const SAMPLES: Record<string, ActionRequest> = {
@@ -91,12 +93,45 @@ const SAMPLES: Record<string, ActionRequest> = {
   'runs.get': { action: 'runs.get', runId },
   'runs.events': { action: 'runs.events', runId, after: 0 },
   'runs.stop': { action: 'runs.stop', runId },
+  'projects.patch': { action: 'projects.patch', projectId, localOnly: true },
+  'settings.credentials': { action: 'settings.credentials' },
+  'settings.createCredential': {
+    action: 'settings.createCredential',
+    label: '契约凭据',
+    baseUrl: 'http://127.0.0.1:1/v1',
+    protocol: 'local',
+    apiKey: 'sk-contract-0001',
+    models: ['contract-model'],
+  },
+  'settings.patchCredential': { action: 'settings.patchCredential', credentialId, label: '契约凭据-改名' },
+  'settings.testCredential': { action: 'settings.testCredential', credentialId },
+  'settings.providerPresets': { action: 'settings.providerPresets' },
+  'settings.embedding': { action: 'settings.embedding' },
+  'handoffs.preview': { action: 'handoffs.preview', sessionId },
+  'handoffs.create': {
+    action: 'handoffs.create',
+    projectId,
+    fromSessionId: sessionId,
+    summary: '契约交接摘要',
+    title: '契约交接',
+  },
+  'handoffs.list': { action: 'handoffs.list', projectId },
+  'handoffs.attach': { action: 'handoffs.attach', sessionId, handoffId },
 };
 
 /** 把路径模板里的占位符换成样板参数（项目/卷/章用固定 id，其余取同名参数，如 {revision}）。 */
 const substitute = (template: string, sample: Record<string, unknown>): string =>
   template.replace(/\{(\w+)\}/g, (_match, key: string) => {
-    const fixed: Record<string, string> = { projectId, volumeId, chapterId, candidateId, sessionId, runId };
+    const fixed: Record<string, string> = {
+      projectId,
+      volumeId,
+      chapterId,
+      candidateId,
+      sessionId,
+      runId,
+      credentialId,
+      handoffId,
+    };
     const value = fixed[key] ?? sample[key];
     return String(value ?? '');
   });
@@ -164,6 +199,17 @@ test('前端依赖的响应字段在后端真实存在', () => {
     'runs.get': ['id', 'status', 'last_seq', 'tool_calls', 'candidates', 'context_sources'],
     'runs.events': ['run_id', 'status', 'events', 'last_seq'],
     'runs.stop': ['run_id', 'status'],
+    'projects.patch': ['id', 'local_only'],
+    'settings.credentials': ['id', 'label', 'base_url', 'protocol', 'status', 'has_key', 'key_hint', 'models'],
+    'settings.createCredential': ['id', 'label', 'base_url', 'protocol', 'has_key', 'models'],
+    'settings.patchCredential': ['id', 'label', 'protocol'],
+    'settings.testCredential': ['ok', 'message', 'latency_ms', 'models'],
+    'settings.providerPresets': ['id', 'label', 'base_url', 'protocol', 'default_models', 'requires_key'],
+    'settings.embedding': ['backend', 'model', 'signature', 'dim', 'local_only', 'available', 'hint'],
+    'handoffs.preview': ['summary', 'turns'],
+    'handoffs.create': ['id', 'project_id', 'title', 'summary', 'created_at', 'from_session_id'],
+    'handoffs.list': ['id', 'title', 'summary', 'created_at'],
+    'handoffs.attach': ['id', 'summary'],
   };
   for (const call of fixture.calls) {
     if (call.status < 200 || call.status >= 300) continue; // 错误体是另一套形状，单独测
@@ -219,4 +265,28 @@ test('会话与运行的路径契约（E3）：浏览章与写入目标分开传
 test('运行事件接口带 after 查询串（断线重连靠它重放）', () => {
   const events = fixture.calls.find((call) => call.action === 'runs.events');
   assert.ok(events?.note?.includes('after'), '契约记录应说明 after 的用途');
+});
+
+test('凭据契约：只回显 has_key 与末 4 位，永不回显明文', () => {
+  const created = fixture.calls.find((call) => call.action === 'settings.createCredential');
+  assert.ok(created, '夹具里应有凭据创建记录');
+  assert.ok(created.fields.includes('has_key'), '凭据响应必须能判断有没有 key');
+  assert.ok(!created.fields.includes('api_key'), '凭据响应绝不能带明文 api_key');
+  assert.ok(!created.fields.includes('cipher'), '凭据响应绝不能带密文');
+});
+
+test('PATCH 凭据只改名不碰协议（Electron 契约测试抓到的真后端 bug 的回归点）', () => {
+  const patched = fixture.calls.find((call) => call.action === 'settings.patchCredential');
+  assert.ok(patched, '夹具里应有凭据 PATCH 记录');
+  assert.deepEqual(Object.keys(patched.request_body ?? {}), ['label'], '这条用例只该提交 label');
+  assert.ok(patched.fields.includes('protocol'), 'PATCH 响应要能看出协议没被改掉');
+});
+
+test('交接契约：只带上下文，不携带写入授权', () => {
+  const attach = fixture.calls.find((call) => call.action === 'handoffs.attach');
+  assert.ok(attach?.note?.includes('不携带写入授权'), '契约记录应写明这条语义');
+  const create = fixture.calls.find((call) => call.action === 'handoffs.create');
+  const keys = Object.keys(create?.request_body ?? {});
+  assert.ok(keys.includes('from_session_id'), '交接要记来源会话（可追溯）');
+  assert.ok(!keys.includes('authorization'), '交接请求体里不该出现授权字段');
 });

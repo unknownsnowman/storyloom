@@ -171,6 +171,51 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     `window.__wenmoSmoke.snapshot().revision >= ${beforeRun.revision + 2}`,
     10000,
   );
+
+  // ---- E3 收尾：设置（凭据 / 连接测试 / 默认模型 / 向量化）
+  await run('window.__wenmoSmoke.openDialog("settings")');
+  await expect('设置对话框打开', 'window.__wenmoSmoke.dialogState().settings');
+  await expect(
+    '向量化状态显示',
+    '(document.querySelector("[data-testid=embedding-status]")?.textContent ?? "").includes("fake")',
+  );
+  await run('window.__wenmoSmoke.fill("credential-label", "冒烟凭据")');
+  await run('window.__wenmoSmoke.fill("credential-base-url", "http://127.0.0.1:11434/v1")');
+  await run('window.__wenmoSmoke.fill("credential-api-key", "sk-smoke-5678")');
+  await run('window.__wenmoSmoke.fill("credential-models", "fake-model")');
+  await run('window.__wenmoSmoke.click("create-credential")');
+  await expect(
+    '凭据已保存（密钥不回显）',
+    '(window.__wenmoSmoke.dialogState().settingsStatus ?? "").includes("已保存凭据")',
+  );
+  await run('(() => { const btn = [...document.querySelectorAll("[data-testid=credential-list] button")].find((b) => b.textContent === "测试连接"); btn?.click(); })()');
+  await expect('连接测试通过', '(window.__wenmoSmoke.dialogState().settingsStatus ?? "").includes("连接成功")');
+  await run('(() => { const btn = [...document.querySelectorAll("[data-testid=credential-list] button")].find((b) => b.textContent === "设为默认"); btn?.click(); })()');
+  await expect(
+    '默认模型已设置',
+    '(window.__wenmoSmoke.dialogState().settingsStatus ?? "").includes("默认模型已设为")',
+  );
+  await run('window.__wenmoSmoke.click("local-only-toggle")');
+  await expect('「仅本地模型」开关生效', '(window.__wenmoSmoke.dialogState().settingsStatus ?? "").includes("仅本地模型")');
+  await run('window.__wenmoSmoke.click("close-settings")');
+  await expect('设置对话框关闭', '!window.__wenmoSmoke.dialogState().settings');
+
+  // ---- E3 收尾：交接「从此处继续」
+  const sessionBefore = (await run('window.__wenmoSmoke.snapshot()')) as { sessionId: string | null };
+  await run('window.__wenmoSmoke.resume()');
+  await expect('交接对话框打开', 'window.__wenmoSmoke.dialogState().handoff');
+  await expect(
+    '交接摘要非空（自动草稿）',
+    'document.querySelector("[data-testid=handoff-summary]").value.trim().length > 0',
+  );
+  await run('window.__wenmoSmoke.fill("handoff-title", "冒烟交接")');
+  await run('window.__wenmoSmoke.click("confirm-handoff")');
+  await expect(
+    '已新开会话并带交接',
+    '(() => { const s = window.__wenmoSmoke.snapshot(); return Boolean(s.sessionId) && s.sessionId !== ' + JSON.stringify(sessionBefore.sessionId) + '; })()',
+    10000,
+  );
+  await expect('面板显示交接标签', '(window.__wenmoSmoke.dialogState().handoffLabel ?? "").includes("交接")');
 }
 
 /** 自检：窗口能起来、React 挂上、Tiptap 编辑器在、动作表拒绝非法动作。 */

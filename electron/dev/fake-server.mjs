@@ -33,6 +33,10 @@ const db = {
   messages: [], // {id, session_id, run_id, role, parts, created_at}
   runs: new Map(), // id → run
   candidates: new Map(), // id → candidate
+  credentials: new Map(), // id → credential
+  preference: null, // {credential_id, model_name}
+  handoffs: new Map(), // id → handoff
+  localOnly: false,
 };
 
 function seedChapter(title, order, content) {
@@ -123,13 +127,28 @@ const json = (status, body) => ({ status, body });
 
 // ---------------------------------------------------------------- 会话与运行（E3）
 
+function credentialOut(credential) {
+  return {
+    id: credential.id,
+    label: credential.label,
+    base_url: credential.base_url,
+    protocol: credential.protocol,
+    status: credential.status,
+    has_key: Boolean(credential.api_key),
+    key_hint: credential.api_key ? credential.api_key.slice(-4) : null,
+    verified_at: credential.verified_at,
+    last_error: credential.last_error,
+    models: credential.models,
+  };
+}
+
 function sessionOut(session) {
   return {
     id: session.id,
     project_id: session.project_id,
     chapter_id: session.chapter_id,
     write_target_chapter_id: session.write_target_chapter_id,
-    handoff_id: null,
+    handoff_id: session.handoff_id ?? null,
     storyline_id: null,
     title: session.title,
     created_at: session.created_at,
@@ -358,9 +377,147 @@ function route(method, pathname, query, body) {
   if (method === 'GET' && pathname === `/api/projects/${db.projectId}`) return json(200, projectOut());
   if (method === 'GET' && pathname === `/api/projects/${db.projectId}/tree`) return json(200, treeOut());
   if (method === 'GET' && pathname === '/api/settings/models') {
+    const list = [];
+    for (const credential of db.credentials.values()) {
+      for (const model of credential.models) {
+        list.push({
+          credential_id: credential.id,
+          credential_label: credential.label,
+          model_name: model,
+          is_default: db.preference?.credential_id === credential.id && db.preference.model_name === model,
+          protocol: credential.protocol,
+        });
+      }
+    }
+    if (list.length === 0) {
+      list.push({ credential_id: uuid(), credential_label: '假后端', model_name: 'fake-model', is_default: true });
+    }
+    return json(200, list);
+  }
+
+  // ---- 作品策略（仅本地）
+  if (method === 'PATCH' && pathname === `/api/projects/${db.projectId}`) {
+    if (typeof body?.local_only === 'boolean') db.localOnly = body.local_only;
+    return json(200, { ...projectOut(), local_only: db.localOnly });
+  }
+
+  // ---- 设置：凭据 / 默认模型 / 预设 / 向量化
+  if (method === 'GET' && pathname === '/api/settings/credentials') {
+    return json(
+      200,
+      [...db.credentials.values()].map(credentialOut),
+    );
+  }
+  if (method === 'POST' && pathname === '/api/settings/credentials') {
+    const id = uuid();
+    const credential = {
+      id,
+      label: String(body?.label ?? '凭据'),
+      base_url: String(body?.base_url ?? ''),
+      protocol: String(body?.protocol ?? 'openai'),
+      api_key: body?.api_key ? String(body.api_key) : null,
+      models: Array.isArray(body?.models) ? body.models.map(String) : [],
+      status: 'unverified',
+      verified_at: null,
+      last_error: null,
+    };
+    db.credentials.set(id, credential);
+    return json(201, credentialOut(credential));
+  }
+  const credentialMatch = pathname.match(/^\/api\/settings\/credentials\/([0-9a-f-]{36})(\/test)?$/);
+  if (credentialMatch) {
+    const credential = db.credentials.get(credentialMatch[1]);
+    if (!credential) return error(404, 'NOT_FOUND', '凭据不存在', {});
+    if (method === 'POST' && credentialMatch[2] === '/test') {
+      credential.status = 'ok';
+      credential.verified_at = now();
+      credential.last_error = null;
+      if (credential.models.length === 0) credential.models = ['fake-model'];
+      return json(200, {
+        ok: true,
+        message: '连接成功',
+        latency_ms: 3,
+        models: credential.models,
+        error_code: null,
+      });
+    }
+    if (method === 'PATCH') {
+      if (body?.label !== undefined) credential.label = String(body.label);
+      if (body?.base_url !== undefined) credential.base_url = String(body.base_url);
+      if (body?.protocol !== undefined) credential.protocol = String(body.protocol);
+      if (body?.api_key !== undefined) credential.api_key = String(body.api_key) || null;
+      if (Array.isArray(body?.models)) credential.models = body.models.map(String);
+      return json(200, credentialOut(credential));
+    }
+    if (method === 'DELETE') {
+      db.credentials.delete(credential.id);
+      if (db.preference?.credential_id === credential.id) db.preference = null;
+      return json(204, null);
+    }
+  }
+  if (method === 'GET' && pathname === '/api/settings/provider-presets') {
     return json(200, [
-      { credential_id: uuid(), credential_label: '假后端', model_name: 'fake-model', is_default: true },
+      {
+        id: 'deepseek',
+        label: 'DeepSeek',
+        base_url: 'https://api.deepseek.com/v1',
+        protocol: 'openai',
+        default_models: ['deepseek-chat', 'deepseek-reasoner'],
+        requires_key: true,
+      },
+      {
+        id: 'local',
+        label: '本机 vLLM / Ollama',
+        base_url: 'http://127.0.0.1:11434/v1',
+        protocol: 'local',
+        default_models: ['qwen2.5'],
+        requires_key: false,
+      },
     ]);
+  }
+  if (method === 'PUT' && pathname === '/api/settings/model-preference') {
+    const credential = db.credentials.get(body?.credential_id);
+    if (!credential) return error(404, 'NOT_FOUND', '凭据不存在', {});
+    db.preference = { credential_id: credential.id, model_name: String(body?.model_name ?? '') };
+    return json(200, { credential_id: credential.id, model_name: db.preference.model_name, is_default: true });
+  }
+  if (method === 'GET' && pathname === '/api/settings/embedding') {
+    return json(200, {
+      backend: 'fake',
+      model: 'bigram-512',
+      signature: 'fake:bigram-512',
+      local_only: true,
+      available: true,
+      hint: null,
+    });
+  }
+
+  // ---- 交接
+  if (method === 'GET' && pathname === `/api/projects/${db.projectId}/handoffs`) {
+    return json(200, [...db.handoffs.values()]);
+  }
+  if (method === 'POST' && pathname === '/api/handoffs/preview') {
+    const session = db.sessions.get(body?.session_id);
+    if (!session) return error(404, 'NOT_FOUND', '会话不存在', {});
+    const turns = db.messages.filter((message) => message.session_id === session.id).length;
+    return json(200, {
+      summary: `（假后端草稿）这个会话聊了 ${turns} 条消息；把要带走的背景写在这里。`,
+      turns,
+    });
+  }
+  if (method === 'POST' && pathname === '/api/handoffs') {
+    const handoff = {
+      id: uuid(),
+      project_id: String(body?.project_id ?? db.projectId),
+      from_session_id: body?.from_session_id ?? null,
+      upto_run_id: null,
+      title: String(body?.title ?? '交接'),
+      summary: String(body?.summary ?? ''),
+      created_at: now(),
+      removed_at: null,
+    };
+    db.handoffs.set(handoff.id, handoff);
+    return json(201, handoff);
   }
 
   // ---- 会话
@@ -377,6 +534,7 @@ function route(method, pathname, query, body) {
       project_id: body?.project_id ?? null,
       chapter_id: body?.chapter_id ?? null,
       write_target_chapter_id: body?.write_target_chapter_id ?? body?.chapter_id ?? null,
+      handoff_id: body?.handoff_id ?? null,
       title: body?.title ?? '新对话',
       created_at: now(),
       updated_at: now(),
@@ -384,6 +542,16 @@ function route(method, pathname, query, body) {
     db.sessions.set(session.id, session);
     return json(201, sessionOut(session));
   }
+  const attachMatch = pathname.match(/^\/api\/agent\/sessions\/([0-9a-f-]{36})\/handoff$/);
+  if (attachMatch && method === 'POST') {
+    const session = db.sessions.get(attachMatch[1]);
+    if (!session) return error(404, 'NOT_FOUND', '会话不存在', {});
+    const handoff = db.handoffs.get(body?.handoff_id);
+    if (!handoff) return error(404, 'NOT_FOUND', '交接不存在', {});
+    session.handoff_id = handoff.id;
+    return json(200, handoff);
+  }
+
   const sessionMatch = pathname.match(/^\/api\/agent\/sessions\/([0-9a-f-]{36})(\/messages)?$/);
   if (sessionMatch) {
     const session = db.sessions.get(sessionMatch[1]);
