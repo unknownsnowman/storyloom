@@ -304,6 +304,8 @@ smoke ok
 | E4-13 | 任务面板 | `jobs.list/get/retry`；状态映射（`ok`/`needs_review` 分开）、失败原因不截断、按"要人处理"排序、`retryable` 以后端为准（假后端镜像 409 `JOB_NOT_RETRYABLE`）。自检 7 项：面板打开 / 预置任务 ≥3 / 失败排最前 / 原因可见 / 可重试按钮 1–2 个 / 重试回报 / 重试后失败数下降；`tests/jobs.test.ts` 6 例 | 通过 |
 | E4-11 | 资产批量确认 | 勾选 → `batchPlan` 判定（冲突/缺证据/已参与都进 blocked 并显示原因）→ 逐条串行 `assets.confirm` → `summarizeBatch` 如实回报成功数与失败码。数据自检 4 项：单条确认已进队列 / 可确认条数 / blocked ≥2 / 结果含「已确认 1 条」/ 参与数正好 +1；`tests/asset-batch.test.ts` 7 例 | 通过 |
 | E4-12 | 资产清单导出 | 渲染层拼 Markdown（按参与状态分组、带证据数）→ 主进程系统保存框写文件（`--smoke` 下可用 `WENMO_SMOKE_EXPORT` 固定路径）。数据自检 2 项：导出成功提示 / 文件内容含分组表头与刚批量确认的条目 | 通过 |
+| E4-16 | 引用锚到正文（行内标记口径） | 新列 `citations.chapter_start/chapter_end`（迁移 `0014_citation_anchor`，可空 + 成对有序约束）；服务端校验越界/半对/空区间 → `422 CITATION_ANCHOR_INVALID`；锚点按 UTF-16 码元（emoji 用例）。`tests/integration/test_citation_anchor.py` 4 例 | 通过 |
+| E4-17 | 标记位置正确 + 点标记回来源 | 标记区间用 `chapter_start/chapter_end` 而不是来源偏移；数据自检：标记正好盖住被引用的那段正文 / 正文长度不变 / 点标记在浮窗打开来源原文 | 通过 |
 | E4-10 | 正文行内引用标记 | 装饰层（`Decoration.inline`）画在 `.tiptap` 上，只画与当前修订匹配的引用；交易只带 meta，不改文档、不触发变脏。数据自检 2 项：正文出现 `.citation-mark` / 标记前后正文长度不变 | 通过 |
 | E4-09 | 跨会话消息多选归档 | 「归档消息…（跨会话）」对话框：列全部会话，勾选会话加载其消息（默认全选）、逐条可取消，提交一次登记一个批次；已结案/没选来源在界面先挡。数据自检 6 项：对话框打开 / 会话数 ≥3 / 当前会话消息默认勾上 / 勾第二个会话后来源变多 / 登记成功 / 关闭；假后端镜像 409 `STORYLINE_CLOSED` 与 422 `ARCHIVE_SOURCE_INVALID` | 通过 |
 | E4-08 | Agent 显式选线与来源面板 | 对话面板「故事线」下拉（自动/显式，结案线标注）、运行状态显示本次冻结的线、来源面板列含/省略原因；数据自检 5 项：下拉有候选 / 默认自动 / 选线后显示显式选中 / 这次运行带上线 / 取消后回到自动；契约固定 `sessions.storyline` | 通过 |

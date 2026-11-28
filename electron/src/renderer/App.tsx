@@ -313,7 +313,17 @@ export function App(): React.JSX.Element {
     }
     void (async () => {
       const result = await call<
-        Array<{ id: string; chapter_id: string; revision: number; start: number; end: number; note: string }>
+        Array<{
+          id: string;
+          chapter_id: string;
+          revision: number;
+          start: number;
+          end: number;
+          note: string;
+          document_id: string;
+          chapter_start: number | null;
+          chapter_end: number | null;
+        }>
       >({ action: 'citations.list', projectId });
       if (!result.ok) {
         setCitationRanges([]);
@@ -322,11 +332,17 @@ export function App(): React.JSX.Element {
       setCitationRanges(
         result.data
           .filter((item) => item.chapter_id === chapter.id && item.revision === chapter.current_revision)
+          // 只有带正文锚点的引用才画标记：`start/end` 是**来源文档**的偏移，
+          // 拿它去套章节正文会标错位置（两个坐标系不能混用）
+          .filter((item) => item.chapter_start !== null && item.chapter_end !== null)
           .map((item) => ({
             id: item.id,
-            start: item.start,
-            end: item.end,
+            start: item.chapter_start as number,
+            end: item.chapter_end as number,
             label: item.note || '引用',
+            documentId: item.document_id,
+            // 点标记时打开来源：用来源文档的偏移
+            sourceStart: item.start,
           })),
       );
     })();
@@ -1386,6 +1402,20 @@ export function App(): React.JSX.Element {
             editable={Boolean(state.chapter) && !finalStatus}
             onChange={(text) => dispatch({ type: 'draftChanged', text })}
             citationRanges={citationRanges}
+            onCitationClick={(citationId) => {
+              const range = citationRanges.find((item) => item.id === citationId);
+              if (!range || !state.projectId) return;
+              void openReader({
+                projectId: state.projectId,
+                documentId: range.documentId ?? '',
+                start: range.sourceStart ?? 0,
+              }).then((result) => {
+                dispatch({
+                  type: 'status',
+                  status: result.ok ? '已在浮窗打开这条引用的来源' : errorText(result.code ?? 'INTERNAL_ERROR'),
+                });
+              });
+            }}
           />
         </section>
         ) : null}
@@ -1400,6 +1430,9 @@ export function App(): React.JSX.Element {
           onClose={() => setDrawer(false)}
           onStatus={(text) => dispatch({ type: 'status', status: text })}
           onCitationsChanged={() => setCitationsReload((value) => value + 1)}
+          getChapterSelection={() =>
+            editorRef.current?.getSelectionUtf16(latest.current.state.draft?.text ?? '') ?? null
+          }
           onJumpToChapter={(chapterId, start, end) => {
             void (async () => {
               if (chapterId !== latest.current.state.chapter?.id) await openChapter(chapterId);

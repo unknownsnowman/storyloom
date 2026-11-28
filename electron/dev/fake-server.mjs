@@ -1445,6 +1445,28 @@ function route(method, pathname, query, body) {
     const chapter = db.chapters.get(body?.chapter_id);
     if (!document) return error(404, 'NOT_FOUND', '文档不存在', {});
     if (!chapter) return error(404, 'NOT_FOUND', '章节不存在', {});
+    // 正文锚点（可选）：镜像真后端——成对、有序、不越界，否则 422
+    const hasAnchor = body?.chapter_start !== undefined || body?.chapter_end !== undefined;
+    let chapterStart = null;
+    let chapterEnd = null;
+    if (hasAnchor) {
+      chapterStart = Number(body?.chapter_start);
+      chapterEnd = Number(body?.chapter_end);
+      const length = currentContent(chapter).length;
+      if (
+        !Number.isInteger(chapterStart) ||
+        !Number.isInteger(chapterEnd) ||
+        chapterStart < 0 ||
+        chapterEnd > length ||
+        chapterStart >= chapterEnd
+      ) {
+        return error(422, 'CITATION_ANCHOR_INVALID', '正文锚点超出当前正文范围', {
+          start: chapterStart,
+          end: chapterEnd,
+          length,
+        });
+      }
+    }
     const citation = {
       id: uuid(),
       chapter_id: chapter.id,
@@ -1454,6 +1476,8 @@ function route(method, pathname, query, body) {
       chunk_id: body?.chunk_id ?? null,
       start: Number(body?.start ?? 0),
       end: Number(body?.end ?? 0),
+      chapter_start: chapterStart,
+      chapter_end: chapterEnd,
       note: String(body?.note ?? ''),
       created_at: now(),
     };

@@ -643,6 +643,9 @@ def main() -> int:
                         "start": chunk_snapshot["start"],
                         "end": chunk_snapshot["end"],
                         "note": "契约引用",
+                        # 正文锚点（E4 行内引用标记）：引用落在正文的哪一段
+                        "chapter_start": 0,
+                        "chapter_end": 4,
                     },
                 )
                 record(

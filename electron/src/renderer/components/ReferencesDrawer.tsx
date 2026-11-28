@@ -93,6 +93,8 @@ export interface ReferencesDrawerProps {
   onStatus: (text: string) => void;
   /** 引用集合变了（新建/核对）→ 让主界面重画正文里的引用标记 */
   onCitationsChanged?: () => void;
+  /** 正文当前选区（UTF-16）：登记引用时作为正文锚点，行内标记就画在这里 */
+  getChapterSelection?: () => { start: number; end: number } | null;
 }
 
 export function ReferencesDrawer({
@@ -104,6 +106,7 @@ export function ReferencesDrawer({
   onJumpToChapter,
   onStatus,
   onCitationsChanged,
+  getChapterSelection,
 }: ReferencesDrawerProps): React.JSX.Element {
   const [panel, setPanel] = useState<'references' | 'assets' | 'storylines' | 'jobs'>('references');
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
@@ -234,6 +237,8 @@ export function ReferencesDrawer({
       onStatus('先打开一章，才能把资料引用到这一章');
       return;
     }
+    // 正文里选中了哪一段，就把引用锚在那一段上（没选区也能引用，只是不画行内标记）
+    const anchor = getChapterSelection?.() ?? null;
     const result = await call<CitationView>({
       action: 'citations.create',
       chapterId: currentChapterId,
@@ -242,6 +247,7 @@ export function ReferencesDrawer({
       start: hit.start,
       end: hit.end,
       note: query,
+      ...(anchor ? { chapterStart: anchor.start, chapterEnd: anchor.end } : {}),
     });
     if (!result.ok) {
       onStatus(errorText(result.code));

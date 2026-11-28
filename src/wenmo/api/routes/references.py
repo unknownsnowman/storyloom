@@ -239,6 +239,8 @@ def create_citation(payload: CitationCreate, session: SessionDep) -> CitationOut
         start=payload.start,
         end=payload.end,
         note=payload.note,
+        chapter_start=payload.chapter_start,
+        chapter_end=payload.chapter_end,
     )
     document = session.scalars(select(Document).where(Document.id == citation.document_id)).first()
     return CitationOut(
@@ -250,6 +252,8 @@ def create_citation(payload: CitationCreate, session: SessionDep) -> CitationOut
         chunk_id=str(citation.chunk_id) if citation.chunk_id else None,
         start=citation.start,
         end=citation.end,
+        chapter_start=citation.chapter_start,
+        chapter_end=citation.chapter_end,
         note=citation.note,
         created_at=citation.created_at.isoformat(),
     )

@@ -127,6 +127,9 @@ export type ActionRequest =
       start?: number;
       end?: number;
       note?: string;
+      /** 正文锚点（可选）：给了才能在正文里画行内标记 */
+      chapterStart?: number;
+      chapterEnd?: number;
     }
   | { action: 'citations.verify'; citationId: string }
   | { action: 'assets.queue'; projectId: string }
@@ -553,6 +556,16 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       if (args['start'] !== undefined) body['start'] = requireInt(args, 'start', 0, 10_000_000);
       if (args['end'] !== undefined) body['end'] = requireInt(args, 'end', 0, 10_000_000);
       if (args['note'] !== undefined) body['note'] = optionalText(args, 'note', 1000) ?? '';
+      // 正文锚点成对出现；只给一半是调用方的 bug，直接拒绝（后端也会 422）
+      if (args['chapterStart'] !== undefined || args['chapterEnd'] !== undefined) {
+        const start = requireInt(args, 'chapterStart', 0, 10_000_000);
+        const end = requireInt(args, 'chapterEnd', 0, 10_000_000);
+        if (end <= start) {
+          throw new BridgeError('INVALID_REQUEST', '正文锚点必须非空（end > start）', { start, end });
+        }
+        body['chapter_start'] = start;
+        body['chapter_end'] = end;
+      }
       return { method: 'POST', path: '/api/citations', body };
     }
     case 'citations.verify':

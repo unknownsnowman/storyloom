@@ -147,7 +147,7 @@ POST /api/agent/runs { session_id, message, request_key, target_chapter_id?, ref
 | GET | `/api/projects/{id}/library` | 用量与配额（300 篇 / 20 万块 / 5 GB） |
 | GET | `/api/projects/{id}/search?q=&top_k=` | 检索：`mode ∈ vector_lexical / lexical_only / empty`，带 `degraded_reason` |
 | GET | `/api/projects/{id}/documents/{id}/read?start=&end=&size=` | 窗口化阅读：`text` + `highlight` + `prev_start` / `next_start` + `chunk_bounds` |
-| POST | `/api/citations` | 建引用（四元组）；跨作品 → `403 DOCUMENT_NOT_IN_LIBRARY` |
+| POST | `/api/citations` | 建引用（四元组）；跨作品 → `403 DOCUMENT_NOT_IN_LIBRARY`；可选 `chapter_start/chapter_end` 作为**正文锚点**（成对、`start<end`、不越界，否则 `422 CITATION_ANCHOR_INVALID`） |
 | GET | `/api/citations/{id}/verify` | 核对引用：`ok` / `reason ∈ ok / source_withdrawn / excerpt_changed / document_missing` |
 | GET | `/api/projects/{id}/citations` | 该作品的引用清单 |
 

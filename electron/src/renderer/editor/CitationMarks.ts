@@ -23,6 +23,9 @@ export interface CitationRange {
   start: number;
   end: number;
   label: string;
+  /** 来源文档与原文片段起点：点标记时在浮窗里打开"引用的那段话" */
+  documentId?: string;
+  sourceStart?: number;
 }
 
 interface CitationState {

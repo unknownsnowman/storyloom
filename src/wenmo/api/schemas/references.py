@@ -100,6 +100,9 @@ class CitationCreate(StrictModel):
     start: int | None = Field(default=None, ge=0)
     end: int | None = Field(default=None, ge=0)
     note: str = ""
+    # 正文锚点（可选）：给了就能在正文里画行内标记
+    chapter_start: int | None = Field(default=None, ge=0)
+    chapter_end: int | None = Field(default=None, ge=0)
 
 
 class CitationOut(BaseModel):
@@ -111,6 +114,8 @@ class CitationOut(BaseModel):
     chunk_id: str | None = None
     start: int
     end: int
+    chapter_start: int | None = None
+    chapter_end: int | None = None
     note: str = ""
     created_at: str
 

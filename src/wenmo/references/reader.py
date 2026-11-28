@@ -25,6 +25,7 @@ from wenmo.core.text import excerpt_hash, utf16_len, utf16_slice
 from wenmo.references import documents as document_service
 from wenmo.storage.models.references import Chunk, Citation, Document, LibraryDocument
 from wenmo.storage.models.writing import Chapter
+from wenmo.writing import structure as structure_service
 
 WINDOW_CHARS = 1200
 WINDOW_MAX = 6000
@@ -120,8 +121,14 @@ def create_citation(
     start: int | None = None,
     end: int | None = None,
     note: str = "",
+    chapter_start: int | None = None,
+    chapter_end: int | None = None,
 ) -> Citation:
-    """登记一条引用：默认用所选分块的区间，也允许指定文档内的绝对区间。"""
+    """登记一条引用：默认用所选分块的区间，也允许指定文档内的绝对区间。
+
+    可选给正文锚点（`chapter_start/chapter_end`）：正文里的行内标记只能按它画，
+    因为来源偏移与章节偏移是两个坐标系，混用会标错位置。
+    """
     document = document_service.document_in_library(session, project_id=project_id, document_id=document_id)
     chapter = session.scalars(select(Chapter).where(Chapter.id == chapter_id)).first()
     if chapter is None:
@@ -156,6 +163,19 @@ def create_citation(
             context={"start": start, "end": end, "length": total},
         )
 
+    if (chapter_start is None) != (chapter_end is None):
+        raise ApiError(422, "CITATION_ANCHOR_INVALID", "正文锚点要给就成对给（start 与 end）")
+    if chapter_start is not None:
+        chapter_text = structure_service.get_chapter_node(session, chapter_id).content
+        chapter_length = utf16_len(chapter_text)
+        if chapter_start < 0 or chapter_end is None or chapter_end > chapter_length or chapter_start >= chapter_end:
+            raise ApiError(
+                422,
+                "CITATION_ANCHOR_INVALID",
+                "正文锚点超出当前正文范围",
+                context={"start": chapter_start, "end": chapter_end, "length": chapter_length},
+            )
+
     excerpt = utf16_slice(document.normalized_text, start, end)
     citation = Citation(
         project_id=project_id,
@@ -165,6 +185,8 @@ def create_citation(
         chunk_id=chunk.id if chunk is not None else None,
         start=start,
         end=end,
+        chapter_start=chapter_start,
+        chapter_end=chapter_end,
         excerpt_hash=excerpt_hash(excerpt),
         note=note,
     )
@@ -227,6 +249,8 @@ def list_citations(session: Session, *, project_id: uuid.UUID) -> list[dict[str,
                 "chunk_id": str(row.chunk_id) if row.chunk_id else None,
                 "start": row.start,
                 "end": row.end,
+                "chapter_start": row.chapter_start,
+                "chapter_end": row.chapter_end,
                 "note": row.note,
                 "created_at": row.created_at.isoformat(),
             }

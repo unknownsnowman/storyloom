@@ -916,7 +916,9 @@
    },
    "status": 201,
    "fields": [
+    "chapter_end",
     "chapter_id",
+    "chapter_start",
     "chunk_id",
     "created_at",
     "document_id",
@@ -953,7 +955,9 @@
    "request_body": null,
    "status": 200,
    "fields": [
+    "chapter_end",
     "chapter_id",
+    "chapter_start",
     "chunk_id",
     "created_at",
     "document_id",

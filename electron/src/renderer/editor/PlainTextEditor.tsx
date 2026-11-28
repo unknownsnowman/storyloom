@@ -45,13 +45,18 @@ export interface EditorProps {
   onChange: (text: string) => void;
   /** 数据自检用：属性会渲染到可编辑区域的 DOM 上 */
   testId?: string;
+  /** 点正文里的引用标记（行内标记 → 打开来源） */
+  onCitationClick?: ((citationId: string) => void) | undefined;
 }
 
 export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function PlainTextEditor(
-  { initialText, editable, onChange, citationRanges = [], testId = 'chapter-editor' },
+  { initialText, editable, onChange, citationRanges = [], testId = 'chapter-editor', onCitationClick },
   ref,
 ) {
   const host = useRef<HTMLDivElement | null>(null);
+  // 回调放进 ref：编辑器实例只在挂载时建一次，回调变了不该重建实例
+  const citationClick = useRef<((citationId: string) => void) | undefined>(onCitationClick);
+  citationClick.current = onCitationClick;
   const editor = useRef<Editor | null>(null);
   const applying = useRef(false);
 
@@ -65,6 +70,9 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
       injectCSS: false,
       editorProps: {
         attributes: { class: 'tiptap', 'data-testid': testId, spellcheck: 'false' },
+        // 引用标记的点击用普通 DOM 监听处理（见下面的 view.dom 监听）：
+        // ProseMirror 的 handleClick 只在能解析出坐标时才触发，合成事件/键盘辅助都会漏
+
       },
       onUpdate: ({ editor: current }) => {
         if (applying.current) return;
@@ -72,7 +80,19 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
       },
     });
     editor.current = instance;
+    // 点正文里的引用标记 → 打开来源（装饰层的 span 不在文档里，DOM 监听最稳）
+    const onClick = (event: MouseEvent): void => {
+      const target = (event.target as HTMLElement | null)?.closest('[data-citation-id]');
+      const citationId = target?.getAttribute('data-citation-id');
+      const handler = citationClick.current;
+      if (citationId && handler) {
+        event.preventDefault();
+        handler(citationId);
+      }
+    };
+    instance.view.dom.addEventListener('click', onClick);
     return () => {
+      instance.view.dom.removeEventListener('click', onClick);
       instance.destroy();
       editor.current = null;
     };

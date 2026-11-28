@@ -399,24 +399,51 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     return fs.existsSync(file);
   });
 
+  // 引用要落在正文的某一段上：先选中 0–8，再登记（没有选区也能引用，只是不画标记）
+  await run('window.__wenmoSmoke.select(0, 8)');
+  const selectedText = (await run(
+    '(() => { const sel = window.__wenmoSmoke.selection(); const text = document.querySelector(".tiptap")?.textContent ?? ""; return text.slice(sel.start, sel.end); })()',
+  )) as string;
   const textBeforeCite = (await run('(document.querySelector(".tiptap")?.textContent ?? "").length')) as number;
   await run('(() => { const cite = document.querySelector("[data-testid^=cite-]"); cite?.click(); })()');
   await expect('引用已登记', 'window.__wenmoSmoke.referenceState().citations >= 1', 10000);
 
-  // ---- E4：正文里的引用标记（装饰层；不能改正文）
+  // ---- E4：正文里的引用标记（装饰层；不能改正文），标记落在刚选中的那一段
   await expect('正文出现引用标记', 'document.querySelectorAll(".tiptap .citation-mark").length >= 1', 15000);
+  await expect(
+    '标记正好盖住被引用的那一段正文',
+    `(() => { const mark = document.querySelector(".tiptap .citation-mark"); return (mark?.textContent ?? "") === ${JSON.stringify(selectedText)}; })()`,
+    15000,
+  );
   await expect(
     '引用标记不改正文（装饰不是 mark）',
     `(document.querySelector(".tiptap")?.textContent ?? "").length === ${textBeforeCite}`,
   );
-  await run('(() => { const verify = document.querySelector("[data-testid^=verify-]"); verify?.click(); })()');
-  await expect(
-    '引用核对通过（来源仍在）',
-    'window.__wenmoSmoke.referenceState().citationStatus.includes("通过")',
-    10000,
-  );
-  await run('(() => { const jump = document.querySelector("[data-testid^=jump-]"); jump?.click(); })()');
-  await expect('回到章节并选中区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
+  // 点标记 → 在浮窗里打开来源原文
+  await run('(() => { const mark = document.querySelector(".tiptap .citation-mark"); mark?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); })()');
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  {
+    const status = (await run('document.querySelector("[data-testid=status-text]")?.textContent ?? ""')) as string;
+    log(`    点标记后的状态：${status}`);
+  }
+  await check('点正文里的引用标记会在浮窗打开来源', () => readerWindow() !== null);
+  {
+    let hasSource = false;
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline && !hasSource) {
+      const reader = readerWindow();
+      if (reader && !reader.isDestroyed()) {
+        const content = (await reader.webContents.executeJavaScript(
+          'document.querySelector("[data-testid=reader-text]")?.textContent ?? ""',
+        )) as string;
+        hasSource = content.includes('断剑');
+      }
+      if (!hasSource) await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    log(`${hasSource ? 'ok' : 'FAIL'} 浮窗里是这条引用的来源原文`);
+    if (!hasSource) throw new Error('自检失败：点引用标记没有打开来源');
+    readerWindow()?.close();
+  }
 
   await run('window.__wenmoSmoke.closeReferences()');
   await expect('资料库抽屉关闭', '!window.__wenmoSmoke.referenceState().open');

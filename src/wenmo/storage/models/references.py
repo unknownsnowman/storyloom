@@ -176,6 +176,10 @@ class Citation(Base):
     )
     start: Mapped[int] = mapped_column(Integer, nullable=False)
     end: Mapped[int] = mapped_column(Integer, nullable=False)
+    # 正文侧的锚点（可选）：作者"选中一段正文再引用"时记下那一版正文里的 UTF-16 区间，
+    # 正文里的行内标记只按它画；没有锚点的引用不画（历史数据也走这条）
+    chapter_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chapter_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
     excerpt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     note: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

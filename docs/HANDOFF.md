@@ -143,6 +143,7 @@ cd /d D:\文墨\wenmo
 | E5 默认入口 + 双端兼容 | `start-desktop.cmd` 默认 Electron、`--qt` 回退、`--dry-run` 可无头验证；`tests/integration/test_desktop_compat.py` 用 Qt 客户端真实解析代码与 Electron 动作路径交替读写同一章（修订号 / 正文往返含 emoji / 409 `STALE_REVISION` / UTF-16 码元偏移） | `--phase e5` 7/7 |
 | E5 便携包 | `electron/scripts/package-portable.mjs`：Electron 运行时 + bundle 产物 → 可双击目录（只含客户端），并真的拉起打包产物做自检；无后端时降级为「手动模式 + 原因」 | `--phase e5` 7/7；NSIS 安装包与自包含 Python 运行时未做（本机离线） |
 | E5 本地服务托管 | 主进程 `ApiService`：先探测（已有服务就沿用，绝不重复启动）→ 只在"无显式地址 + 无服务 + 环境齐"时拉起 `python -m wenmo.api` → 日志落 `userData/logs/api.log` → 退出时**只关自己拉起的进程**；界面显示「外部服务/本机托管 · 状态」+「重启服务」。失败按日志尾部归因（库未起/端口占用/环境坏/其它） | `--phase e5` 4/4；`scripts/verify-api-lifecycle.mjs` 真跑（启动→就绪→退出释放端口）；冒烟证明重启不误杀外部实例 |
+| E4 引用锚到正文 | 新列 `citations.chapter_start/chapter_end`（迁移 `0014_citation_anchor`）；正文标记只按锚点画（来源偏移是另一个坐标系，混用会标错位置），没锚点不画；点标记在浮窗打开来源 | `tests/integration/test_citation_anchor.py` 4 例 + 自检 3 项 |
 | E4 正文引用标记 | ProseMirror decoration（不是 mark）：只画不改、正文仍是纯文本；只画与当前修订匹配的引用，交易只带 meta 不触发变脏 | 自检 2 项（出现标记 / 标记前后正文长度不变）；自检总数 99 |
 | E4 跨会话归档 | 「归档消息…」对话框：列出全部会话 → 勾会话加载其消息（默认全选、逐条可撤）→ 一次提交一个批次；结案线与空来源在界面/后端两侧都挡（409 `STORYLINE_CLOSED` / 422 `ARCHIVE_SOURCE_INVALID`） | 自检 6 项（两段预置历史会话 + 当前会话，勾到 2 个会话后登记成功）；自检总数 90 |
 | E4 Agent 选线 | 对话面板「故事线」下拉（自动 = 按目标章关联；显式 = 之后的新运行都带上，结案线也标注）；运行状态栏显示本次冻结的线；来源面板逐条列含/省略原因。`sessions.storyline` 的 `null` = 移除（跨作品 422） | 自检 5 项（选线 → 发送 → 运行带线 → 取消回自动）；契约 70 条含 `sessions.storyline` |
