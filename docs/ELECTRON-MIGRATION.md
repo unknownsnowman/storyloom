@@ -67,7 +67,8 @@
 ## E5 · Windows 发布与切换
 
 - [x] 主进程管理本地 API 的启动、健康探测、退出和日志：**先探测再启动**（已有服务就沿用，不撞端口）、**只关自己拉起的进程**（外部实例/手动模式一律不碰）、日志落 `userData/logs/api.log` 并按尾部归因（`DB_NOT_READY` / `PORT_IN_USE` / `PYTHON_ENV_BAD` / `API_START_FAILED`）；界面显示「外部服务 / 本机托管 · 状态」并可「重启服务」。显式 `WENMO_API_BASE` = 只连不管；`WENMO_MANAGED_API=0` = 完全手动。真实验证 `scripts/verify-api-lifecycle.mjs`（启动 → 健康 → 退出释放端口）。未做：把 PostgreSQL 与本地向量模型打进安装包（分发方式仍走 docs/SETUP.md）。
-- [ ] 生成 Windows 安装包。在干净机器验证安装、运行、升级、卸载、数据保留与故障恢复。核对依赖许可及安装说明。
+- [x] **便携包**（`electron/scripts/package-portable.mjs`）：Electron 运行时 + 已 bundle 的前端组装成可双击目录，并真的把产物拉起来跑自检（验证 `__dirname` 路径、preload、CSP 在打包后仍成立）；没有后端时降级为「手动模式 + 明确原因」而不是白屏。
+- [ ] 生成 Windows 安装包（NSIS）。本机离线，`electron-builder` 装不上，未做；在干净机器验证安装、运行、升级、卸载、数据保留与故障恢复。核对依赖许可及安装说明。
 - [ ] 对照 Qt 功能矩阵逐项验收。记录 Electron 启动时间、长章输入与流式渲染体验、浮窗内存占用，区分自动化与人工走查结果。
 - [ ] 完成真实模型改稿和真实模型故事线归档验收。所有写入、归档、检索结果都有可追溯来源。
 - [ ] 功能对等与数据兼容验收通过后，将 Electron 设为默认启动入口。保留 Qt 启动方式作为回退，先验证两端能读取彼此产生的修订。

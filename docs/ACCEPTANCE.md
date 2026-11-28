@@ -306,6 +306,7 @@ smoke ok
 | E5-01 | 主进程管本地 API（启动/健康/退出/日志） | `scripts/verify-api-lifecycle.mjs` 真跑：不设 `WENMO_API_BASE` → Electron 自己拉 uvicorn → `/healthz` 就绪 → 自检退出 → 端口释放（不留孤儿） | 通过 |
 | E5-02 | 不误启动、不误关闭 | `tests/api-service.test.ts`：显式地址 → 只连不管；`WENMO_MANAGED_API=0` → 手动；缺 `.venv`/`.env`/目录 → 明确报缺什么；失败按日志归因（库未起/端口占用/环境坏/其它） | 通过 |
 | E5-03 | 重启不误杀外部实例 | 冒烟（指向假后端 = 外部服务）：状态显示「外部服务 · 就绪」→ 点「重启服务」→ 状态栏「外部实例，未被终止」且服务仍可用 | 通过 |
+| E5-05 | 便携包可分发 | `scripts/package-portable.mjs --verify`：组装 Electron 运行时 + bundle 产物 → 拉起打包后的 exe 跑自检（`smoke ok`）→ 无后端时状态为「手动模式」且日志给出原因 | 通过 |
 | E5-04 | 界面状态如实 | 状态栏显示「外部服务 / 本机托管 · 启动中/就绪/失败」；失败时给出可操作原因（不吞成"启动失败"） | 通过 |
 
 ## 尚未覆盖（诚实的边界）

@@ -94,6 +94,8 @@ cd electron && npm run test                                        :: contract.t
   重试 → 快照历史 → 结案预览/结案/重开）；冲突以后端为准（`409 SNAPSHOT_STALE` /
   `409 ARCHIVE_BATCH_NOT_REVIEWABLE`），界面不自己发明状态
 
+- **E5 便携包**：`node scripts/package-portable.mjs --verify` 组装可双击目录并拉起产物自检
+  （只含客户端；后端分发见 docs/SETUP.md）
 - **E5 本地服务托管**：主进程先探测再启动（已有服务就沿用）、只关自己拉起的进程、日志落
   `userData/logs/api.log` 并按尾部归因；状态栏显示「外部服务/本机托管 · 状态」+「重启服务」。
   `node scripts/verify-api-lifecycle.mjs` 真跑一遍启动→就绪→退出释放端口

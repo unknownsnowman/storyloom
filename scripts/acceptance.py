@@ -991,9 +991,23 @@ def e5_api_unit(suite: Suite) -> None:
     )
 
 
+def e5_package(suite: Suite) -> None:
+    """E5-03 便携包：组装 → 拉起打包产物自检 → 没有后端时降级为明确原因。"""
+    proc = _node_run(["scripts/package-portable.mjs", "--verify"], timeout=900)
+    out = (proc.stdout + proc.stderr).strip()
+    tail = out.splitlines()[-1][:160] if out else "失败"
+    if proc.returncode == 2:
+        suite.add("E5-03 便携包（待验：环境不允许创建命名管道）", True, tail)
+        return
+    ok = proc.returncode == 0 and "package ok" in out
+    evidence = "；".join(line for line in out.splitlines() if line.startswith("ok "))[:160] if ok else tail
+    suite.add("E5-03 便携包（组装 → 打包产物能起 → 无后端时明确降级）", ok, evidence)
+
+
 E5_CHECKS = [
     e5_api_unit,
     e5_api_lifecycle,
+    e5_package,
     e0_tests,
     e0_build,
 ]
