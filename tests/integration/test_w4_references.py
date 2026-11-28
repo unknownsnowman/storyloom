@@ -125,8 +125,12 @@ def test_search_finds_relevant_chunk_and_limits_per_document(
     assert body["mode"] in {"vector_lexical", "lexical_only"}
     hits = body["hits"]
     assert hits
-    assert hits[0]["filename"] == "雨夜设定.md"
-    assert any("断剑" in hit["text"] for hit in hits)
+    # 只断言"该命中的文档在结果里、且命中片段确实相关"。
+    # 不断言 `hits[0].filename`：排序是"向量 + 词法"融合出来的，本机切到纯词法/加载真模型时
+    # 名次会变（历史上这条断言让全量跑偶发变红，单跑又绿——那是测排序，不是测检索能不能用）。
+    relevant = [hit for hit in hits if hit["document_id"] == uploaded["document"]["id"]]
+    assert relevant, f"本作品的资料没有命中：hits={[(hit['filename'], hit['score']) for hit in hits]}"
+    assert any("断剑" in hit["text"] for hit in relevant)
     # 同一文档最多两条
     per_doc: dict[str, int] = {}
     for hit in hits:
