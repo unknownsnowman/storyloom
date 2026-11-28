@@ -278,6 +278,28 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     '(window.__wenmoSmoke.storylineState().state ?? "").includes("当前快照 v2")',
     15000,
   );
+  // 跨会话归档：勾第二个会话 → 已选条数与会话数都变多 → 登记归档
+  await run('window.__wenmoSmoke.click("archive-session")');
+  await expect('归档对话框打开', 'window.__wenmoSmoke.archiveState().open');
+  await expect('归档对话框列出全部会话（含预置历史会话）', 'window.__wenmoSmoke.archiveState().sessions >= 3');
+  await expect('当前会话的消息默认勾上', 'window.__wenmoSmoke.archiveState().messages >= 2');
+  const archiveBefore = (await run('window.__wenmoSmoke.archiveState().count')) as string;
+  await run(
+    '(() => { const boxes = [...document.querySelectorAll("[data-testid^=archive-session-] input")]; const cold = boxes.find((b) => !b.checked); cold?.click(); })()',
+  );
+  await expect(
+    '勾上第二个会话后来源变多',
+    `(() => { const c = window.__wenmoSmoke.archiveState().count; return c !== ${JSON.stringify('')} && c !== ${JSON.stringify(archiveBefore)} && c.includes("2 个会话"); })()`,
+    10000,
+  );
+  await run('window.__wenmoSmoke.click("submit-archive")');
+  await expect(
+    '归档已登记（跨会话一次提交）',
+    '(document.querySelector("[data-testid=status-text]")?.textContent ?? "").includes("已登记归档任务")',
+    10000,
+  );
+  await expect('登记后对话框关闭', '!window.__wenmoSmoke.archiveState().open');
+
   await run('window.__wenmoSmoke.click("close-storyline")');
   await expect(
     '结案后状态变为已结案',

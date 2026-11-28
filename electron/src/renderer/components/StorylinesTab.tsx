@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { errorText } from '../../shared/errors.ts';
+import { ArchiveDialog } from './ArchiveDialog.tsx';
 import { call } from '../api/client.ts';
 
 export interface StorylineSummary {
@@ -101,6 +102,7 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
   const [batch, setBatch] = useState<BatchView | null>(null);
   const [rejected, setRejected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const reload = useCallback(async () => {
     if (!projectId) return;
@@ -173,36 +175,7 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
     if (detail) await open(detail.id);
   };
 
-  const archiveSession = async (): Promise<void> => {
-    if (!detail) return;
-    if (!currentSessionId) {
-      onStatus('先打开一个会话，才能把它的消息归档');
-      return;
-    }
-    const messages = await call<Array<{ id: string; role: string }>>({
-      action: 'sessions.messages',
-      sessionId: currentSessionId,
-    });
-    if (!messages.ok) {
-      onStatus(errorText(messages.code));
-      return;
-    }
-    const ids = messages.data.filter((item) => item.role === 'user' || item.role === 'assistant').map((item) => item.id);
-    if (ids.length === 0) {
-      onStatus('这个会话还没有可归档的消息');
-      return;
-    }
-    setBusy(true);
-    const result = await call<{ batch_id: string; status: string }>({
-      action: 'storylines.archive',
-      storylineId: detail.id,
-      messageIds: ids,
-      requestKey: `e-${Date.now().toString(36)}`,
-    });
-    setBusy(false);
-    onStatus(result.ok ? `已登记归档任务（${ids.length} 条消息），生成候选后在这里审核` : errorText(result.code));
-    if (detail) await open(detail.id);
-  };
+
 
   const close = async (): Promise<void> => {
     if (!detail) return;
@@ -274,8 +247,13 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
             {detail.description ? <p className="hint">{detail.description}</p> : null}
 
             <div className="drawer-row">
-              <button type="button" onClick={() => void archiveSession()} disabled={busy} data-testid="archive-session">
-                归档当前会话
+              <button
+                type="button"
+                onClick={() => setArchiveOpen(true)}
+                disabled={busy}
+                data-testid="archive-session"
+              >
+                归档消息…（可跨会话）
               </button>
               {detail.status === 'active' ? (
                 <button type="button" onClick={() => void close()} disabled={busy} data-testid="close-storyline">
@@ -372,6 +350,21 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
           <p className="hint">选左边一条故事线，看章节、快照与待审批次。</p>
         )}
       </div>
+
+      {archiveOpen && detail && projectId ? (
+        <ArchiveDialog
+          projectId={projectId}
+          storylineId={detail.id}
+          storylineTitle={detail.title}
+          currentSessionId={currentSessionId}
+          onClose={() => setArchiveOpen(false)}
+          onStatus={onStatus}
+          onArchived={() => {
+            void open(detail.id);
+            void reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -315,6 +315,42 @@ function seedStoryline() {
 }
 seedStoryline();
 
+function seedConversation(title, turns) {
+  const id = uuid();
+  db.sessions.set(id, {
+    id,
+    project_id: db.projectId,
+    chapter_id: null,
+    write_target_chapter_id: null,
+    handoff_id: null,
+    storyline_id: null,
+    title,
+    created_at: now(),
+    updated_at: now(),
+  });
+  for (const turn of turns) {
+    db.messages.push({
+      id: uuid(),
+      session_id: id,
+      run_id: null,
+      role: turn.role,
+      parts: [{ type: 'text', text: turn.text }],
+      created_at: now(),
+    });
+  }
+  return id;
+}
+
+// 预置两段历史对话：跨会话归档的冒烟用例要真的"两边的消息都能勾上"
+seedConversation('旧对话：断剑来历', [
+  { role: 'user', text: '断剑是不是北境带回来的？' },
+  { role: 'assistant', text: '可以设成北境老兵留下的，剑身有砚字。' },
+]);
+seedConversation('旧对话：文风', [
+  { role: 'user', text: '这一章的文风再冷一点。' },
+  { role: 'assistant', text: '那就少用形容词，多写动作与声音。' },
+]);
+
 // ---------------------------------------------------------------- 会话与运行（E3）
 
 function credentialOut(credential) {
@@ -973,6 +1009,15 @@ function route(method, pathname, query, body) {
       return json(200, { status: 'active', frozen_version: 0, snapshot_version: line.current_snapshot_version });
     }
     if (method === 'POST' && suffix === '/archives') {
+      if (line.status !== 'active') {
+        return error(409, 'STORYLINE_CLOSED', '这条故事线已结案，先重新开启再归档', {
+          version: line.closed_snapshot_version,
+        });
+      }
+      const messageIds = body?.message_ids ?? [];
+      if (messageIds.length === 0) {
+        return error(422, 'ARCHIVE_SOURCE_INVALID', '没有选中任何来源', {});
+      }
       const batchId = uuid();
       const base = db.snapshots.get(`${line.id}:${line.current_snapshot_version}`);
       db.batches.set(batchId, {
@@ -990,7 +1035,7 @@ function route(method, pathname, query, body) {
         },
         applied_snapshot_version: null,
         review: null,
-        sources: (body?.message_ids ?? []).map((id) => ({ ref: id, kind: 'message', excerpt: '' })),
+        sources: messageIds.map((id) => ({ ref: id, kind: 'message', excerpt: '' })),
         created_at: now(),
       });
       return json(201, { batch_id: batchId, storyline_id: line.id, status: 'needs_review', created: true });

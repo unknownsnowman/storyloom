@@ -865,6 +865,12 @@ export function App(): React.JSX.Element {
           runLine: document.querySelector('[data-testid=run-storylines]')?.textContent ?? '',
         };
       },
+      archiveState: () => ({
+        open: Boolean(document.querySelector('[data-testid=archive-dialog]')),
+        sessions: document.querySelectorAll('[data-testid^=archive-session-]').length,
+        messages: document.querySelectorAll('[data-testid^=archive-message-]').length,
+        count: document.querySelector('[data-testid=archive-count]')?.textContent ?? '',
+      }),
       storylineState: () => ({
         tabVisible: Boolean(document.querySelector('[data-testid=storylines-tab]')),
         lines: document.querySelectorAll('[data-testid^=storyline-row-]').length,
