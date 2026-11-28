@@ -30,6 +30,7 @@ import {
   markFloated,
   movePanel,
   normalizeDockLayout,
+  canFloatPanel,
   resizeSplit,
   stackInto,
   toggleCatalogCollapsed,
@@ -43,6 +44,9 @@ import {
 import {
   apiRestart,
   apiStatus,
+  onPanelClosed,
+  panelDock,
+  panelFloat,
   call,
   loadLayout,
   onApiStatus,
@@ -149,6 +153,30 @@ export function App(): React.JSX.Element {
     layoutRef.current = next;
     setLayout(next);
   }, []);
+
+  /**
+   * 哪些面板能浮出：只有"自取数据的只读面板"。
+   * 正文浮出去会出两份编辑缓冲，对话浮出去会重复订阅 SSE/重复确认，所以主进程与界面两侧都挡。
+   */
+  const canFloat = useCallback((panel: PanelId) => canFloatPanel(panel), []);
+
+  const floatPanel = useCallback(
+    async (panel: PanelId) => {
+      if (!state.projectId) {
+        dispatch({ type: 'status', status: '先打开一个作品' });
+        return;
+      }
+      const result = await panelFloat(panel, state.projectId);
+      if (!result.ok) {
+        dispatch({ type: 'status', status: errorText(result.code ?? 'PANEL_FLOAT_FAILED') });
+        return;
+      }
+      // 浮出成功：从布局树里摘掉（同一面板只能有一个实例），关掉浮窗再由事件插回
+      updateLayout(markFloated(layoutRef.current, panel, true));
+      dispatch({ type: 'status', status: '面板已浮出：关掉浮窗或点「停靠回工作区」即可放回' });
+    },
+    [state.projectId, updateLayout],
+  );
 
   /** 恢复默认布局（主进程写盘 → 回读规范化结果，保证两边一致）。 */
   const resetToDefault = useCallback(async () => {
@@ -321,6 +349,17 @@ export function App(): React.JSX.Element {
       }
     })();
   }, [state.projectId]);
+
+  // 面板浮窗被关掉 / 被要求停靠回来 → 把面板插回布局树（主进程是唯一事实来源）
+  useEffect(() => {
+    const unsubscribe = onPanelClosed((payload) => {
+      const panel = payload['panel'];
+      if (typeof panel !== 'string') return;
+      updateLayout(markFloated(layoutRef.current, panel as PanelId, false));
+      dispatch({ type: 'status', status: '面板已停靠回工作区' });
+    });
+    return unsubscribe;
+  }, [updateLayout]);
 
   // 引用标记：随当前章节/修订变化重拉（引用绑定修订，旧稿的引用不画）
   useEffect(() => {
@@ -1116,8 +1155,26 @@ export function App(): React.JSX.Element {
       dockMove: (panel: PanelId, edge: 'left' | 'right' | 'top' | 'bottom' | 'center') =>
         updateLayout(movePanel(layoutRef.current, panel, { nodeId: layoutRef.current.root.id, edge })),
       dockStack: (panel: PanelId, host: PanelId) => updateLayout(stackInto(layoutRef.current, panel, host)),
-      dockFloat: (panel: PanelId) => updateLayout(markFloated(layoutRef.current, panel, true)),
-      dockDock: (panel: PanelId) => updateLayout(markFloated(layoutRef.current, panel, false)),
+      // 真浮出（走主进程建窗）；正文/对话会被主进程拒绝，返回错误码供自检断言
+      dockFloat: async (panel: PanelId) => {
+        if (!state.projectId) return 'NO_PROJECT';
+        const result = await panelFloat(panel, state.projectId);
+        if (result.ok) updateLayout(markFloated(layoutRef.current, panel, true));
+        return result.ok ? 'OK' : (result.code ?? 'PANEL_FLOAT_FAILED');
+      },
+      dockDock: async (panel: PanelId) => {
+        await panelDock(panel);
+        return true;
+      },
+      dockFloatState: () => ({
+        floated: [...layoutRef.current.floated],
+        visible: Object.fromEntries(
+          PANEL_IDS.map((panel) => [
+            panel,
+            !layoutRef.current.hidden.includes(panel) && !layoutRef.current.floated.includes(panel),
+          ]),
+        ),
+      }),
       toggleStack: () => toggleStackPreset(),
       stackState: () => {
         const current = layoutRef.current;
@@ -1423,18 +1480,23 @@ export function App(): React.JSX.Element {
           {panelMenu ? (
             <div className="panel-menu" data-testid="panel-open-menu" role="menu">
               {(['references', 'assets', 'storylines', 'jobs'] as PanelId[]).map((panel) => {
+                const floated = layout.floated.includes(panel);
                 const open = layout.hidden.includes(panel) === false;
                 return (
                   <button
                     key={panel}
                     type="button"
                     onClick={() => {
-                      updateLayout(togglePanelHidden(layoutRef.current, panel));
+                      if (layout.floated.includes(panel)) {
+                        void panelDock(panel);
+                      } else {
+                        updateLayout(togglePanelHidden(layoutRef.current, panel));
+                      }
                       setPanelMenu(false);
                     }}
                     data-testid={`panel-open-${panel}`}
                   >
-                    {open ? '关掉' : '停靠'}「{PANEL_TITLES[panel]}」
+                    {floated ? '收回' : open ? '关掉' : '停靠'}「{PANEL_TITLES[panel]}」
                   </button>
                 );
               })}
@@ -1566,6 +1628,9 @@ export function App(): React.JSX.Element {
           collapsedPanels={layout.catalogCollapsed ? ['catalog'] : []}
           onExpand={() => updateLayout(toggleCatalogCollapsed(layout))}
           onReset={() => void resetToDefault()}
+          canFloat={canFloat}
+          onFloat={(panel) => void floatPanel(panel)}
+          onDragOut={(panel) => void floatPanel(panel)}
         />
       </main>
 

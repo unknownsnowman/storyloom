@@ -19,6 +19,10 @@ const LAYOUT_RESET = 'wenmo:layout-reset';
 const UPLOAD_DOCUMENT = 'wenmo:upload-document';
 const READER_OPEN = 'wenmo:reader-open';
 const EXPORT_TEXT = 'wenmo:export-text';
+const PANEL_FLOAT = 'wenmo:panel-float';
+const PANEL_DOCK = 'wenmo:panel-dock';
+const PANEL_STATE = 'wenmo:panel-state';
+const PANEL_CLOSED_EVENT = 'wenmo:panel-closed';
 const API_STATUS = 'wenmo:api-status';
 const API_LOG = 'wenmo:api-log';
 const API_RESTART = 'wenmo:api-restart';
@@ -51,6 +55,11 @@ export interface WenmoBridge {
     status: number;
     data: unknown;
   }>;
+  panelFloat: (panel: string, projectId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  panelDock: (panel: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  panelState: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  onPanelClosed: (callback: (payload: Record<string, unknown>) => void) => number;
+  offPanelClosed: (id: number) => void;
   apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -85,6 +94,24 @@ const bridge: WenmoBridge = {
     ipcRenderer.invoke(READER_OPEN, target) as Promise<{ ok: boolean; status: number; data: unknown }>,
   exportText: (payload) =>
     ipcRenderer.invoke(EXPORT_TEXT, payload) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  panelFloat: (panel, projectId) =>
+    ipcRenderer.invoke(PANEL_FLOAT, { panel, projectId }) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  panelDock: (panel) => ipcRenderer.invoke(PANEL_DOCK, panel) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  panelState: () => ipcRenderer.invoke(PANEL_STATE) as Promise<{ ok: boolean; status: number; data: unknown }>,
+  onPanelClosed: (callback) => {
+    const id = nextSubscription++;
+    const listener = (_event: Electron.IpcRendererEvent, payload: Record<string, unknown>): void => callback(payload);
+    subscriptions.set(id, listener as (event: Electron.IpcRendererEvent, payload: RunEventPayload) => void);
+    ipcRenderer.on(PANEL_CLOSED_EVENT, listener);
+    return id;
+  },
+  offPanelClosed: (id) => {
+    const listener = subscriptions.get(id);
+    if (listener) {
+      ipcRenderer.removeListener(PANEL_CLOSED_EVENT, listener);
+      subscriptions.delete(id);
+    }
+  },
   apiStatus: () => ipcRenderer.invoke(API_STATUS) as Promise<{ ok: boolean; status: number; data: unknown }>,
   apiLog: () => ipcRenderer.invoke(API_LOG) as Promise<{ ok: boolean; status: number; data: unknown }>,
   apiRestart: () => ipcRenderer.invoke(API_RESTART) as Promise<{ ok: boolean; status: number; data: unknown }>,

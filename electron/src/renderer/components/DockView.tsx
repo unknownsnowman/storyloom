@@ -43,6 +43,8 @@ export interface DockViewProps {
   /** 自检与"浮出"等外部操作要用：面板是否允许浮出 */
   canFloat?: (panel: PanelId) => boolean;
   onFloat?: (panel: PanelId) => void;
+  /** 把手拖到窗口外松手 = 浮出（拖出主窗口的手势） */
+  onDragOut?: (panel: PanelId) => void;
   onReset?: () => void;
   /** 目录折叠时把它压成细条 */
   collapsedPanels?: PanelId[];
@@ -170,7 +172,16 @@ export function DockView(props: DockViewProps): React.JSX.Element {
                 event.dataTransfer.effectAllowed = 'move';
                 setDragging(panel);
               }}
-              onDragEnd={finishDrag}
+              onDragEnd={(event) => {
+                // 拖到主窗口外松手 = 浮出（窗口内松手会走 drop，这里只看"外面"）
+                const outsideOfWindow =
+                  event.clientX < 0 ||
+                  event.clientY < 0 ||
+                  event.clientX >= window.innerWidth ||
+                  event.clientY >= window.innerHeight;
+                finishDrag();
+                if (outsideOfWindow && props.canFloat?.(panel)) props.onDragOut?.(panel);
+              }}
               onClick={() => props.onChange(setTabActive(props.layout, node.id, panel))}
               onDragOver={(event) => {
                 if (!dragging) return;

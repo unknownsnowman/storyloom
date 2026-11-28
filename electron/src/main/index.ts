@@ -14,16 +14,19 @@ import path from 'node:path';
 
 import {
   API_STATUS_EVENT,
+  PANEL_CLOSED_EVENT,
   registerApiIpc,
   registerIpc,
   registerLayoutIpc,
   registerExportIpc,
+  registerPanelIpc,
   registerReaderIpc,
   registerStreamIpc,
   registerUploadIpc,
   unregisterIpc,
 } from './ipc.ts';
 import { ApiService } from './api-service.ts';
+import { PanelWindows } from './panel-window.ts';
 import { ReaderWindows } from './reader-window.ts';
 import { stopAllStreams } from './stream.ts';
 
@@ -43,6 +46,7 @@ if (process.env['WENMO_USER_DATA']) {
 let mainWindow: BrowserWindow | null = null;
 let apiService: ApiService | null = null;
 let readers: ReaderWindows | null = null;
+let panelWindows: PanelWindows | null = null;
 
 /** 把服务状态变化推到渲染层（窗口没起来就先记在服务对象里，界面启动后再查一次）。 */
 function pushApiStatus(): void {
@@ -125,6 +129,10 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   };
   const run = async (expression: string): Promise<unknown> => window.webContents.executeJavaScript(expression);
 
+  const panelWindow = (panel: string): BrowserWindow | null =>
+    BrowserWindow.getAllWindows().find(
+      (win) => !win.isDestroyed() && win.webContents.getURL().includes('panel.html') && win.webContents.getURL().includes(`panel=${panel}`),
+    ) ?? null;
   const readerWindow = (): BrowserWindow | null =>
     BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && win.webContents.getURL().includes('reader.html')) ??
     null;
@@ -829,6 +837,112 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     'window.__wenmoSmoke.layout().visible.references === false && !document.querySelector("[data-testid=references-drawer]")',
   );
 
+  // ---- 工作包 4：拖放/浮出不该动到正文草稿与选区
+  await run('window.__wenmoSmoke.type("（停靠期间不该丢的一段草稿）")');
+  await run('window.__wenmoSmoke.select(0, 6)');
+  const draftBefore = (await run('JSON.stringify({ text: window.__wenmoSmoke.snapshot().text, dirty: window.__wenmoSmoke.snapshot().dirty, selection: window.__wenmoSmoke.selection() })')) as string;
+
+  // ---- 工作包 3：浮出面板 + 停靠回来（同一面板只能有一个实例）
+  await run('window.__wenmoSmoke.click("open-panel-menu")');
+  await run('window.__wenmoSmoke.click("panel-open-references")');
+  await expect('资料面板重新停靠进工作区', 'window.__wenmoSmoke.layout().visible.references === true', 15000);
+  await run('window.__wenmoSmoke.click("panel-menu-references")');
+  await expect('停靠面板的菜单里有「浮出」', 'Boolean(document.querySelector("[data-testid=menu-float]"))');
+  await run('window.__wenmoSmoke.click("menu-float")');
+  await check('浮出成独立窗口（BrowserWindow 承载同一个面板）', () => panelWindow('references') !== null, 15000);
+  await expect(
+    '浮出后主窗口不再渲染该面板（只有一个实例）',
+    '(() => { const s = window.__wenmoSmoke.dockFloatState(); return s.floated.includes("references") && !s.visible.references && !document.querySelector("[data-testid=references-drawer]"); })()',
+    15000,
+  );
+  {
+    const win = panelWindow('references');
+    let title = '';
+    let hasUsage = false;
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline && !hasUsage) {
+      if (win && !win.isDestroyed()) {
+        title = (await win.webContents.executeJavaScript(
+          'document.querySelector("[data-testid=panel-window-title]")?.textContent ?? ""',
+        )) as string;
+        hasUsage = (await win.webContents.executeJavaScript(
+          'Boolean(document.querySelector("[data-testid=library-usage]"))',
+        )) as boolean;
+      }
+      if (!hasUsage) await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    log(`${title.includes('资料') && hasUsage ? 'ok' : 'FAIL'} 浮窗里是资料面板且已自取数据（${title}）`);
+    if (!(title.includes('资料') && hasUsage)) throw new Error('自检失败：浮窗没有渲染资料面板');
+  }
+  // 正文/对话不允许浮出（会产生两份编辑缓冲 / 重复订阅 SSE）
+  const editorFloat = (await run('window.__wenmoSmoke.dockFloat("editor")')) as string;
+  log(`${editorFloat === 'PANEL_NOT_FLOATABLE' ? 'ok' : 'FAIL'} 正文拒绝浮出（${editorFloat}）`);
+  if (editorFloat !== 'PANEL_NOT_FLOATABLE') throw new Error('自检失败：正文不应该能浮出');
+  const agentFloat = (await run('window.__wenmoSmoke.dockFloat("agent")')) as string;
+  log(`${agentFloat === 'PANEL_NOT_FLOATABLE' ? 'ok' : 'FAIL'} 对话拒绝浮出（${agentFloat}）`);
+  if (agentFloat !== 'PANEL_NOT_FLOATABLE') throw new Error('自检失败：对话不应该能浮出');
+
+  // 关掉浮窗 → 主进程通知主窗口，面板自动停靠回来
+  panelWindow('references')?.close();
+  await expect(
+    '关掉浮窗后面板自动停靠回工作区',
+    '(() => { const s = window.__wenmoSmoke.dockFloatState(); return s.floated.length === 0 && s.visible.references && Boolean(document.querySelector("[data-testid=references-drawer]")); })()',
+    20000,
+  );
+  {
+    const boundsFile = path.join(app.getPath('userData'), 'panel-bounds.json');
+    const saved = fs.existsSync(boundsFile) ? JSON.parse(fs.readFileSync(boundsFile, 'utf8')) : null;
+    log(`${saved && saved.references ? 'ok' : 'FAIL'} 浮窗几何已落盘（panel-bounds.json）`);
+    if (!saved || !saved.references) throw new Error('自检失败：浮窗几何没有落盘');
+  }
+  // 拖出主窗口松手 = 浮出（工作包 3 的手势路径，与菜单路径结果一致）
+  await run(`(async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 60));
+    const tab = document.querySelector('[data-testid=stack-tab-references]');
+    if (!tab) return false;
+    const dt = new DataTransfer();
+    tab.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    await tick();
+    tab.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, clientX: -40, clientY: -40 }));
+    await tick();
+    return true;
+  })()`);
+  await check('拖出主窗口松手 → 浮出成独立窗口', () => panelWindow('references') !== null, 15000);
+  await expect(
+    '拖出浮出后主窗口同样只留一个实例',
+    '(() => { const s = window.__wenmoSmoke.dockFloatState(); return s.floated.includes("references") && !s.visible.references; })()',
+    15000,
+  );
+  // 浮窗自带的「停靠回工作区」按钮 = 菜单回停靠的等价路径
+  {
+    const win = panelWindow('references');
+    if (win && !win.isDestroyed()) {
+      await win.webContents.executeJavaScript(
+        'document.querySelector("[data-testid=panel-dock-back]")?.click() ?? null',
+      );
+    }
+  }
+  await expect(
+    '浮窗点「停靠回工作区」后自动插回',
+    '(() => { const s = window.__wenmoSmoke.dockFloatState(); return s.floated.length === 0 && s.visible.references; })()',
+    20000,
+  );
+
+  // 停靠/浮出/收回这一串操作之后：草稿、脏标记、选区都还在
+  {
+    const draftAfter = (await run('JSON.stringify({ text: window.__wenmoSmoke.snapshot().text, dirty: window.__wenmoSmoke.snapshot().dirty, selection: window.__wenmoSmoke.selection() })')) as string;
+    log(`${draftAfter === draftBefore ? 'ok' : 'FAIL'} 停靠/浮出操作没有动正文草稿与选区`);
+    if (draftAfter !== draftBefore) {
+      log(`    前：${draftBefore.slice(0, 160)}`);
+      log(`    后：${draftAfter.slice(0, 160)}`);
+      throw new Error('自检失败：停靠操作改动了正文状态');
+    }
+  }
+
+  await run('window.__wenmoSmoke.click("open-panel-menu")');
+  await run('window.__wenmoSmoke.click("panel-open-references")');
+  await expect('浮窗停靠回来后仍可关掉（回到隐藏）', '!document.querySelector("[data-testid=references-drawer]")', 15000);
+
   await run('window.__wenmoSmoke.resetLayout()');
   await expect(
     '恢复默认布局',
@@ -988,7 +1102,24 @@ if (!hasLock) {
     });
     registerReaderIpc(() => mainWindow, readers);
     registerExportIpc(() => mainWindow);
-    const reclamp = (): void => readers?.reclampAll();
+
+    // 面板浮窗（工作包 3）：只承载只读面板；关掉浮窗就把面板停靠回主窗口
+    panelWindows = new PanelWindows({
+      userData: app.getPath('userData'),
+      distDir: here,
+      preloadPath: path.join(here, 'preload.cjs'),
+      show: !smoke,
+      onClosed: (panel) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(PANEL_CLOSED_EVENT, { panel });
+        }
+      },
+    });
+    registerPanelIpc(() => mainWindow, panelWindows);
+    const reclamp = (): void => {
+      readers?.reclampAll();
+      panelWindows?.reclampAll();
+    };
     screen.on('display-removed', reclamp);
     screen.on('display-added', reclamp);
     screen.on('display-metrics-changed', reclamp);
@@ -1038,6 +1169,7 @@ if (!hasLock) {
   app.on('will-quit', (event) => {
     stopAllStreams();
     readers?.closeAll();
+    panelWindows?.closeAll();
     unregisterIpc();
     // 只关自己拉起来的后端；外部实例/手动模式 stop() 内部会直接返回。
     // 先拦一次退出，等进程真的收尾了再退，避免留下孤儿 uvicorn。

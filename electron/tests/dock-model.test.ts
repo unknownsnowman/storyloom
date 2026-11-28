@@ -13,6 +13,8 @@ import {
   AGENT_DEFAULT,
   CATALOG_DEFAULT,
   DRAWER_PANELS,
+  FLOATABLE_PANELS,
+  canFloatPanel,
   EDITOR_MIN,
   LAYOUT_VERSION,
   PANEL_IDS,
@@ -314,4 +316,26 @@ test('连续往根节点边缘搬：第二次不会因为根被塌缩而失效',
   assert.equal(describeLayout(once), 'row[row[catalog|editor]|agent]');
   const twice = movePanel(once, 'agent', { nodeId: once.root.id, edge: 'bottom' });
   assert.equal(describeLayout(twice), 'column[row[catalog|editor]|agent]');
+});
+
+test('只有只读面板能浮出：正文与对话必须在主窗口里', () => {
+  assert.deepEqual([...FLOATABLE_PANELS], ['references', 'assets', 'storylines', 'jobs']);
+  assert.equal(canFloatPanel('references'), true);
+  assert.equal(canFloatPanel('jobs'), true);
+  assert.equal(canFloatPanel('editor'), false);
+  assert.equal(canFloatPanel('agent'), false);
+  // catalog 也不浮出：它和主窗口的目录树共享选择/拖放状态，浮出去会出现两份"当前章"
+  assert.equal(canFloatPanel('catalog'), false);
+});
+
+test('浮出后的布局仍可规范化（重启后按 floated 恢复）', () => {
+  const layout = fresh();
+  const floated = markFloated(layout, 'jobs', true);
+  const restored = normalizeDockLayout(JSON.parse(JSON.stringify(floated)));
+  assert.deepEqual(restored.floated, ['jobs']);
+  assert.ok(!collectPanels(restored.root).includes('jobs'));
+  // 收回来后按默认位置插进顶层一行
+  const docked = markFloated(restored, 'jobs', false);
+  assert.deepEqual(docked.floated, []);
+  assert.ok(collectPanels(docked.root).includes('jobs'));
 });

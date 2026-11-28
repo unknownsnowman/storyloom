@@ -19,6 +19,7 @@ import { describeApi } from '../shared/api-service.ts';
 import { BridgeError } from '../shared/errors.ts';
 import { apiBaseUrl, callApi } from './api.ts';
 import type { ApiService, ApiStatus } from './api-service.ts';
+import type { PanelWindows } from './panel-window.ts';
 import type { ReaderWindows } from './reader-window.ts';
 import { loadLayout, resetLayout, saveLayout } from './layout-store.ts';
 import { assertRunId, startStream, stopStream } from './stream.ts';
@@ -32,6 +33,11 @@ export const LAYOUT_RESET = 'wenmo:layout-reset';
 export const UPLOAD_DOCUMENT = 'wenmo:upload-document';
 export const READER_OPEN = 'wenmo:reader-open';
 export const EXPORT_TEXT = 'wenmo:export-text';
+export const PANEL_FLOAT = 'wenmo:panel-float';
+export const PANEL_DOCK = 'wenmo:panel-dock';
+export const PANEL_STATE = 'wenmo:panel-state';
+/** 浮窗关闭（点 X / 主窗口要求停靠）→ 通知主窗口把面板插回布局树 */
+export const PANEL_CLOSED_EVENT = 'wenmo:panel-closed';
 export const API_STATUS = 'wenmo:api-status';
 export const API_LOG = 'wenmo:api-log';
 export const API_RESTART = 'wenmo:api-restart';
@@ -285,6 +291,36 @@ export function registerExportIpc(getWindow: () => BrowserWindow | null): void {
   });
 }
 
+/** 面板浮窗通道：浮出 / 停靠回来 / 当前浮着哪些面板。 */
+export function registerPanelIpc(getWindow: () => BrowserWindow | null, panels: PanelWindows): void {
+  ipcMain.handle(PANEL_FLOAT, async (event: IpcMainInvokeEvent, raw: unknown) => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
+    const payload = (raw ?? {}) as Record<string, unknown>;
+    const panel = typeof payload['panel'] === 'string' ? payload['panel'] : '';
+    const projectId = typeof payload['projectId'] === 'string' ? payload['projectId'] : '';
+    if (!isUuid(projectId)) return failure('INVALID_REQUEST', '浮窗需要合法的作品 id', { projectId });
+    const opened = panels.open({ panel: panel as never, projectId });
+    if (!opened) {
+      return failure('PANEL_NOT_FLOATABLE', '这个面板不能浮出（正文与对话不能离开主窗口）', { panel });
+    }
+    return { ok: true, status: 0, data: { panel, open: panels.openPanels() } };
+  });
+
+  ipcMain.handle(PANEL_DOCK, async (event: IpcMainInvokeEvent, raw: unknown) => {
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
+    const panel = typeof raw === 'string' ? raw : '';
+    panels.close(panel as never);
+    return { ok: true, status: 0, data: { panel, open: panels.openPanels() } };
+  });
+
+  ipcMain.handle(PANEL_STATE, async (event: IpcMainInvokeEvent) => {
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
+    return { ok: true, status: 0, data: { open: panels.openPanels() } };
+  });
+}
+
 /** 浮窗通道：开一个资料阅读浮窗（位置由主进程按真实屏幕夹好）。 */
 export function registerReaderIpc(getWindow: () => BrowserWindow | null, readers: ReaderWindows): void {
   ipcMain.handle(READER_OPEN, async (event: IpcMainInvokeEvent, raw: unknown) => {
@@ -314,6 +350,9 @@ export function unregisterIpc(): void {
   ipcMain.removeHandler(UPLOAD_DOCUMENT);
   ipcMain.removeHandler(READER_OPEN);
   ipcMain.removeHandler(EXPORT_TEXT);
+  ipcMain.removeHandler(PANEL_FLOAT);
+  ipcMain.removeHandler(PANEL_DOCK);
+  ipcMain.removeHandler(PANEL_STATE);
   ipcMain.removeHandler(API_STATUS);
   ipcMain.removeHandler(API_LOG);
   ipcMain.removeHandler(API_RESTART);

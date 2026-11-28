@@ -86,6 +86,8 @@ cd electron && npm run test                                        :: contract.t
 - **E1 资料浮窗**：抽屉「在浮窗打开」→ 独立窗口（同 CSP/preload/动作通道），位置记在
   `userData/reader-bounds.json`，拔屏/改分辨率后自动夹回可见范围（`shared/window-bounds.ts`）
 - **E1 跨卷拖放**：章行拖到别的卷（卷高亮为投放区）；落点算法在 `shared/tree-dnd.ts`，原位=空操作
+- **E1 面板浮出**：面板菜单「浮出」或把手拖出主窗口 → 独立面板窗（`panel.html`）；关窗/按钮/菜单「收回」停回；
+  正文与对话不支持浮出（避免两份编辑缓冲/重复 SSE）；几何见 `userData/panel-bounds.json`
 - **E1 面板停靠**：顶栏「面板」把资料/资产审核/故事线/任务停靠进工作区（各自取数据，可拖到任意边）
 - **E1 自由停靠**：布局树（分割/标签组/隐藏/浮出），拖动标签停靠 + 落点预览 + 组内重排 +
   分隔条/最小尺寸 + 面板菜单；旧三栏配置自动迁移，`wenmo-layout.json` 以 `version: 2` 落盘

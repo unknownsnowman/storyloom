@@ -1,6 +1,6 @@
 # 端到端走查报告
 
-> 生成时间：2026-11-28 16:54（脚本：`scripts/end_to_end.py`）
+> 生成时间：2026-11-28 17:05（脚本：`scripts/end_to_end.py`）
 > 全程通过 HTTP 打接口，与桌面端走同一条路径；模型与向量化用本地假服务。
 
 ## 链路
@@ -21,20 +21,20 @@
 | 12 | 上传资料并入库 | 任务 ok，状态 ready，1 块 |
 | 13 | 重复上传去重 | deduped=True，job=无 |
 | 14 | 检索资料 | 模式 vector_lexical，命中 1 条，首条「雨夜设定.md 0–77」 |
-| 15 | 建立引用并核对 | ok=True，摘录「# 雨夜设定（走查批次 1af750…」 |
+| 15 | 建立引用并核对 | ok=True，摘录「# 雨夜设定（走查批次 b83744…」 |
 | 16 | 窗口化阅读 | 窗口 0–77 / 全文 77，高亮 [0, 77] |
 | 17 | Agent 运行 | 状态 finished，意图 write_content，事件 6 条（seq [1, 2, 3, 4, 5, 6]） |
 | 18 | 改稿候选 | proposed，基础 r4，字数 56 → 74 |
 | 19 | 确认写入 | revision=5；重复确认 already_applied=True |
 | 20 | 上下文来源 | 1 条：asset/entity/断剑 |
 | 21 | 交接快照 | 已生成（42 字草稿，1 轮） |
-| 22 | 最终状态 | {"project_id": "be467140-1727-4a04-ad92-2c4dc05ae2b1", "chapters": 2, "total_word_count": 74, "asset_queue": {"conflict": 0, "missing_evidence": 0, "candidate": 2, "needs_review": 0, "confirmed": 1}, "library": {"documents": 1, "chunks": 1}, "jobs": [{"kind": "ingest_document", "status": "ok"}, {"kind": "extract_assets", "status": "ok"}], "handoff_id": "025925a5-8b24-4787-9dfd-c0bf163b777f"} |
+| 22 | 最终状态 | {"project_id": "65f16622-e965-4793-a7e8-db9e544c234c", "chapters": 2, "total_word_count": 74, "asset_queue": {"conflict": 0, "missing_evidence": 0, "candidate": 2, "needs_review": 0, "confirmed": 1}, "library": {"documents": 1, "chunks": 1}, "jobs": [{"kind": "ingest_document", "status": "ok"}, {"kind": "extract_assets", "status": "ok"}], "handoff_id": "2301e3e3-ecaf-4f25-a8a0-7f0bc86b9332"} |
 
 ## 结束时的数据状态
 
 ```json
 {
-  "project_id": "be467140-1727-4a04-ad92-2c4dc05ae2b1",
+  "project_id": "65f16622-e965-4793-a7e8-db9e544c234c",
   "chapters": 2,
   "total_word_count": 74,
   "asset_queue": {
@@ -58,7 +58,7 @@
       "status": "ok"
     }
   ],
-  "handoff_id": "025925a5-8b24-4787-9dfd-c0bf163b777f"
+  "handoff_id": "2301e3e3-ecaf-4f25-a8a0-7f0bc86b9332"
 }
 ```
 

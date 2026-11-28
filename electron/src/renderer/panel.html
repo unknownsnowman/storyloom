@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <!-- 与主窗口同一套 CSP：浮窗也不出网，数据一律走 preload 的动作通道 -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>文墨 · 面板</title>
+    <link rel="stylesheet" href="workspace.css" />
+  </head>
+  <body class="panel-body">
+    <div id="root"></div>
+    <script src="panel.js"></script>
+  </body>
+</html>

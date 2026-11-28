@@ -42,6 +42,18 @@ export const WORKSPACE_PANELS: PanelId[] = ['catalog', 'agent', 'editor'];
 /** 抽屉面板：默认不占工作区，按需停靠。 */
 export const DRAWER_PANELS: PanelId[] = ['references', 'assets', 'storylines', 'jobs'];
 
+/**
+ * 可浮出的面板：只有"自取数据的只读面板"。
+ *
+ * 正文浮出去会出现两份编辑缓冲（互相覆盖），对话浮出去会重复订阅 SSE、重复处理确认，
+ * 所以这两个面板永远不离开主窗口——主进程与界面两侧都用这一份清单判断。
+ */
+export const FLOATABLE_PANELS: PanelId[] = ['references', 'assets', 'storylines', 'jobs'];
+
+export function canFloatPanel(panel: PanelId): boolean {
+  return FLOATABLE_PANELS.includes(panel);
+}
+
 export const LAYOUT_VERSION = 2;
 
 /** 最小尺寸：任何分割都不能把面板压得看不见（正文另有一套更严格的下限）。 */

@@ -34,6 +34,11 @@ export interface WenmoBridgeLike {
     status: number;
     data: unknown;
   }>;
+  panelFloat: (panel: string, projectId: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  panelDock: (panel: string) => Promise<{ ok: boolean; status: number; data: unknown }>;
+  panelState: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  onPanelClosed: (callback: (payload: Record<string, unknown>) => void) => number;
+  offPanelClosed: (id: number) => void;
   apiStatus: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiLog: () => Promise<{ ok: boolean; status: number; data: unknown }>;
   apiRestart: () => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -73,6 +78,29 @@ export async function exportText(
   const data = (response.data ?? {}) as { path?: string; canceled?: boolean; code?: string };
   if (response.ok) return { ok: true, ...(data.path ? { path: data.path } : {}), ...(data.canceled ? { canceled: true } : {}) };
   return { ok: false, code: typeof data.code === 'string' ? data.code : 'EXPORT_FAILED' };
+}
+
+/** 把面板浮出成独立窗口（正文与对话会被主进程拒绝）。 */
+export async function panelFloat(
+  panel: string,
+  projectId: string,
+): Promise<{ ok: boolean; code?: string; open?: string[] }> {
+  const response = await bridge().panelFloat(panel, projectId);
+  const data = (response.data ?? {}) as { code?: string; open?: string[] };
+  if (response.ok) return { ok: true, ...(data.open ? { open: data.open } : {}) };
+  return { ok: false, code: typeof data.code === 'string' ? data.code : 'PANEL_FLOAT_FAILED' };
+}
+
+/** 让浮窗停靠回工作区（真正关闭与插回布局由主进程 + 关闭事件完成）。 */
+export async function panelDock(panel: string): Promise<boolean> {
+  const response = await bridge().panelDock(panel);
+  return response.ok;
+}
+
+/** 订阅"浮窗被关掉"：主窗口据此把面板插回布局树。返回退订函数。 */
+export function onPanelClosed(callback: (payload: Record<string, unknown>) => void): () => void {
+  const id = bridge().onPanelClosed(callback);
+  return () => bridge().offPanelClosed(id);
 }
 
 /** 查一次本地服务状态（主进程负责"谁启动的"，界面只显示）。 */
