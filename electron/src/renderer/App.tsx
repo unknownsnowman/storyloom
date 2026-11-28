@@ -930,6 +930,8 @@ export function App(): React.JSX.Element {
         const first = tree?.volumes?.[0]?.chapters?.[0];
         if (first) await openChapter(first.id);
       },
+      openChapter: async (chapterId: string) => openChapter(chapterId),
+      editorTextLength: () => (editorRef.current?.getPlainText() ?? '').length,
       type: (text: string) => editorRef.current?.insertText(text),
       select: (start: number, end: number) => editorRef.current?.selectPlainTextRange(start, end),
       selection: () => editorRef.current?.getSelectionUtf16(latest.current.state.draft?.text ?? '') ?? null,

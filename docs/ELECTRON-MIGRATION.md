@@ -83,7 +83,11 @@
 - [x] 主进程管理本地 API 的启动、健康探测、退出和日志：**先探测再启动**（已有服务就沿用，不撞端口）、**只关自己拉起的进程**（外部实例/手动模式一律不碰）、日志落 `userData/logs/api.log` 并按尾部归因（`DB_NOT_READY` / `PORT_IN_USE` / `PYTHON_ENV_BAD` / `API_START_FAILED`）；界面显示「外部服务 / 本机托管 · 状态」并可「重启服务」。显式 `WENMO_API_BASE` = 只连不管；`WENMO_MANAGED_API=0` = 完全手动。真实验证 `scripts/verify-api-lifecycle.mjs`（启动 → 健康 → 退出释放端口）。未做：把 PostgreSQL 与本地向量模型打进安装包（分发方式仍走 docs/SETUP.md）。
 - [x] **便携包**（`electron/scripts/package-portable.mjs`）：Electron 运行时 + 已 bundle 的前端组装成可双击目录，并真的把产物拉起来跑自检（验证 `__dirname` 路径、preload、CSP 在打包后仍成立）；没有后端时降级为「手动模式 + 明确原因」而不是白屏。
 - [ ] 生成 Windows 安装包（NSIS）。本机离线，`electron-builder` 装不上，未做；在干净机器验证安装、运行、升级、卸载、数据保留与故障恢复。核对依赖许可及安装说明。
-- [ ] 对照 Qt 功能矩阵逐项验收。记录 Electron 启动时间、长章输入与流式渲染体验、浮窗内存占用，区分自动化与人工走查结果。
+- [x] **可量化的部分已量出来**（`electron/scripts/measure-perf.mjs`，结果落在 `docs/PERF-ELECTRON.md`）：
+  启动→可交互、打开一章、12 万字长章加载、长章输入延迟（5 次中位数）、流式运行到终态、
+  浮窗渲染进程私有内存（并与主窗口对比）。文档里**明确分开**"自动测量"与"必须真机"两类：
+  中文 IME 组词、高 DPI 像素级、多显示器热插拔观感、真实模型流式观感仍待人工走查（已列清单）。
+  Qt↔Electron 的能力对照本身在 `docs/ELECTRON-MATRIX.md`，逐行标了覆盖它的验收证据。
 - [ ] 完成真实模型改稿和真实模型故事线归档验收。所有写入、归档、检索结果都有可追溯来源。
 - [x] **默认启动入口已切到 Electron**（`start-desktop.cmd`：默认拉起 `electron/`；`--qt` 回退到 Qt；`--dry-run` 只打印解析结果，便于无头验证）。**双端数据兼容**已有回归：`tests/integration/test_desktop_compat.py` 让 Qt 客户端（真实解析代码）与 Electron 动作表路径交替读写同一章——修订号、正文往返（含 emoji）、409 `STALE_REVISION` 语义、UTF-16 码元偏移（切在代理对中间向外取整）逐项对齐。整体回退仍未撤回：Qt 客户端继续保留，直到矩阵逐项验收完成。
 

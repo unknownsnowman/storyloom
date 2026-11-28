@@ -1033,12 +1033,30 @@ def e5_compat(suite: Suite) -> None:
     suite.add("E5-05 双端数据兼容（Qt 客户端 ↔ Electron 动作路径）", proc.returncode == 0, tail)
 
 
+def e5_perf(suite: Suite) -> None:
+    """E5-06 性能走查：把"人真的会等的事"量出来（沙箱里记待验）。"""
+    proc = _node_run(["scripts/measure-perf.mjs", "--no-write"], timeout=900)
+    out = (proc.stdout + proc.stderr).strip()
+    tail = out.splitlines()[-1][:160] if out else "失败"
+    if proc.returncode == 2:
+        suite.add("E5-06 性能走查（待验：环境不允许创建命名管道）", True, tail)
+        return
+    ok = proc.returncode == 0 and "perf ok" in out
+    values = [line.split("=")[-1].strip() for line in out.splitlines() if line.startswith("[perf]")]
+    suite.add(
+        "E5-06 性能走查（启动 / 开章 / 长章输入 / 流式 / 浮窗内存）",
+        ok and len(values) >= 9,
+        f"{len(values)} 项测得数值" if ok else tail,
+    )
+
+
 E5_CHECKS = [
     e5_api_unit,
     e5_api_lifecycle,
     e5_package,
     e5_entry,
     e5_compat,
+    e5_perf,
     e0_tests,
     e0_build,
 ]

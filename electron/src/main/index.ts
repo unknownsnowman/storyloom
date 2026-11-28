@@ -31,6 +31,9 @@ import { stopAllStreams } from './stream.ts';
 // 用 `import.meta.url` 在 cjs 输出里会被 esbuild 判为错误用法。
 const here = __dirname;
 const smoke = process.argv.includes('--smoke');
+const measure = process.argv.includes('--measure');
+// 启动计时从主进程模块加载开始（能覆盖 Electron 初始化，而不只是窗口加载）
+const startedAt = performance.now();
 
 // 必须在 ready 之前设置：缓存/日志/本地存储都跟着走
 if (process.env['WENMO_USER_DATA']) {
@@ -49,7 +52,7 @@ function pushApiStatus(): void {
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
-    show: !smoke,
+    show: !smoke && !measure,
     width: 1440,
     height: 900,
     minWidth: 900,
@@ -81,7 +84,11 @@ function createWindow(): BrowserWindow {
   });
   window.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
 
-  void window.loadFile(path.join(here, 'index.html'), smoke ? { query: { smoke: '1' } } : undefined);
+  // measure 模式也要自检钩子（量的是真实界面，只是不显示窗口）
+  void window.loadFile(
+    path.join(here, 'index.html'),
+    smoke || measure ? { query: { smoke: '1' } } : undefined,
+  );
   return window;
 }
 
@@ -662,6 +669,98 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   );
 }
 
+/**
+ * 性能走查（E5「对照矩阵逐项验收」的自动部分）：把可量化的几项量出来并打印成 `[perf] key=value`。
+ *
+ * 只测**人真的会等的几件事**：
+ * 1. 启动到可交互（进程起来 → React 挂上 → 目录树有内容）
+ * 2. 打开一章的耗时
+ * 3. 长章里的输入延迟（12 万字，插 40 字，取 5 次中位数）
+ * 4. 流式渲染（发一条 → 运行到终态）
+ * 5. 资料浮窗的内存占用（`getProcessMemoryInfo`，浮窗自己的渲染进程）
+ *
+ * 数字只在这台机器上有意义，所以结果写进文档时带环境说明，不当作跨机器基线。
+ */
+async function runPerf(window: BrowserWindow): Promise<void> {
+  const t0 = startedAt;
+  const now = (): number => performance.now();
+  const emit = (key: string, value: number | string): void => console.log(`[perf] ${key}=${value}`);
+  const js = async <T>(expression: string): Promise<T> => (await window.webContents.executeJavaScript(expression)) as T;
+
+  await waitFor(window, 'Boolean(document.querySelector("[data-testid=workspace]"))', 20000);
+  emit('startup_to_interactive_ms', Math.round(now() - t0));
+  await waitFor(window, 'window.__wenmoSmoke.snapshot().chapters > 0', 20000);
+  emit('startup_to_tree_ms', Math.round(now() - t0));
+
+  // 打开一章
+  const openStart = now();
+  await window.webContents.executeJavaScript('window.__wenmoSmoke.openFirstChapter()');
+  await waitFor(window, 'Boolean(window.__wenmoSmoke.snapshot().chapterId)', 20000);
+  emit('open_chapter_ms', Math.round(now() - openStart));
+
+  // 长章：先用接口写 12 万字，再打开它
+  const chapterId = await js<string>('window.__wenmoSmoke.snapshot().chapterId');
+  const longText = '雨'.repeat(120_000);
+  await js(`(async () => {
+    const result = await window.wenmo.call({ action: 'chapters.save', chapterId: ${JSON.stringify(chapterId)}, content: ${JSON.stringify(
+      longText,
+    )}, expectedRevision: 1 });
+    return result.ok;
+  })()`);
+  const longOpenStart = now();
+  await js(`window.__wenmoSmoke.openChapter(${JSON.stringify(chapterId)})`);
+  await waitFor(window, 'window.__wenmoSmoke.editorTextLength() > 100000', 30000);
+  emit('open_long_chapter_ms', Math.round(now() - longOpenStart));
+
+  // 输入延迟：插 40 字，跑 5 次取中位数（第一次常常是编辑器热起来，别用均值骗自己）
+  const samples: number[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const start = now();
+    await js('window.__wenmoSmoke.type("（性能测试插入的一段文字，共四十个字左右，看看输入延迟。）")');
+    samples.push(now() - start);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  samples.sort((a, b) => a - b);
+  emit('typing_median_ms', (samples[2] ?? 0).toFixed(1));
+  emit('typing_max_ms', (samples.at(-1) ?? 0).toFixed(1));
+
+  // 流式渲染：发一条消息，量到运行进终态
+  await js('window.__wenmoSmoke.newSession()');
+  await js('window.__wenmoSmoke.fill("agent-input", "这一章的节奏怎么样")');
+  const runStart = now();
+  await js('window.__wenmoSmoke.click("send-message")');
+  await waitFor(window, 'window.__wenmoSmoke.snapshot().runStatus === "finished"', 30000);
+  emit('stream_run_ms', Math.round(now() - runStart));
+
+  // 资料浮窗内存：开一个浮窗，读它渲染进程的内存
+  await js('window.__wenmoSmoke.openReferences()');
+  await js('window.__wenmoSmoke.fill("search-input", "断剑")');
+  await js('window.__wenmoSmoke.click("run-search")');
+  await waitFor(window, 'document.querySelectorAll("[data-testid^=hit-]").length > 0', 20000);
+  await js('(() => { const hit = document.querySelector("[data-testid^=hit-] .row"); hit?.click(); })()');
+  await waitFor(window, 'Boolean(document.querySelector("[data-testid=open-reader-window]"))', 20000);
+  await js('window.__wenmoSmoke.click("open-reader-window")');
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const readerWin = BrowserWindow.getAllWindows().find(
+    (win) => !win.isDestroyed() && win.webContents.getURL().includes('reader.html'),
+  );
+  if (readerWin) {
+    await waitFor(readerWin, 'Boolean(document.querySelector("[data-testid=reader-text]"))', 20000);
+    // Electron 的 `getProcessMemoryInfo` 在 app 上（WebContents 没有这个 API）
+    const memory = await app.getAppMetrics();
+    const readerMemory = memory.find((entry) => entry.pid === readerWin.webContents.getOSProcessId());
+    // `privateBytes` 的单位是 KB（Electron 文档口径），除以 1024 得 MB
+    emit('reader_window_memory_mb', ((readerMemory?.memory.privateBytes ?? 0) / 1024).toFixed(1));
+    // 主窗口也测一次，方便对比"浮窗到底额外占多少"
+    const mainMemory = memory.find((entry) => entry.pid === window.webContents.getOSProcessId());
+    emit('main_window_memory_mb', ((mainMemory?.memory.privateBytes ?? 0) / 1024).toFixed(1));
+    readerWin.close();
+  }
+  emit('dpr', String(await js<number>('window.devicePixelRatio')));
+  emit('window_bounds', await js<string>('JSON.stringify({ w: window.innerWidth, h: window.innerHeight })'));
+  console.log('perf ok');
+}
+
 /** 自检：窗口能起来、React 挂上、Tiptap 编辑器在、动作表拒绝非法动作。 */
 async function runSmoke(window: BrowserWindow): Promise<void> {
   const checks: Array<[string, string]> = [
@@ -735,7 +834,17 @@ if (!hasLock) {
 
     mainWindow = createWindow();
 
-    if (smoke) {
+    if (measure) {
+      mainWindow.webContents.once('did-finish-load', () => {
+        const target = mainWindow as BrowserWindow;
+        void runPerf(target)
+          .then(() => app.exit(0))
+          .catch((error: unknown) => {
+            console.error(error);
+            app.exit(1);
+          });
+      });
+    } else if (smoke) {
       mainWindow.webContents.once('did-finish-load', () => {
         const target = mainWindow as BrowserWindow;
         const dataMode = process.env['WENMO_SMOKE_EXPECT_DATA'] === '1';

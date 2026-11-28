@@ -101,6 +101,7 @@ cd electron && npm run test                                        :: contract.t
   重试 → 快照历史 → 结案预览/结案/重开）；冲突以后端为准（`409 SNAPSHOT_STALE` /
   `409 ARCHIVE_BATCH_NOT_REVIEWABLE`），界面不自己发明状态
 
+- **E5 性能走查**：`node scripts/measure-perf.mjs` 量启动/开章/长章输入/流式/浮窗内存，写 `docs/PERF-ELECTRON.md`
 - **E5 默认入口**：仓库根 `start-desktop.cmd` 默认拉起 Electron（`--qt` 回退 Qt，`--dry-run` 只打印命令）
 - **E5 便携包**：`node scripts/package-portable.mjs --verify` 组装可双击目录并拉起产物自检
   （只含客户端；后端分发见 docs/SETUP.md）
