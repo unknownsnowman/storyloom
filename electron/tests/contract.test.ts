@@ -330,7 +330,8 @@ test('交接契约：只带上下文，不携带写入授权', () => {
 
 test('阅读窗口契约：start/end 是高亮区间，窗口向两侧补上下文', () => {
   const read = fixture.calls.find((call) => call.action === 'documents.read');
-  assert.ok(read?.note?.includes('高亮区间'), '契约记录应写明 start/end 的语义');
+  assert.ok(read, '夹具里应有阅读窗口记录');
+  assert.ok(read.note?.includes('高亮区间'), '契约记录应写明 start/end 的语义');
   assert.ok(read.fields.includes('window_start') && read.fields.includes('window_end'));
 });
 
