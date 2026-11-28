@@ -28,6 +28,10 @@ export const NARROW_WIDTH = 1080;
 export interface LayoutState {
   catalogWidth: number;
   agentWidth: number;
+  /** 叠放：目录与对话挤进同一栏，用标签切换（窄屏 / 只盯正文时更省地方） */
+  stacked: boolean;
+  /** 叠放时当前显示的是哪一栏 */
+  stackActive: 'catalog' | 'agent';
   /** 目录是否折叠（作者显式折叠或窄窗口自动折叠都算） */
   catalogCollapsed: boolean;
   /** 各栏是否可见 */
@@ -39,6 +43,8 @@ export interface LayoutState {
 export const defaultLayout: LayoutState = {
   catalogWidth: CATALOG_DEFAULT,
   agentWidth: AGENT_DEFAULT,
+  stacked: false,
+  stackActive: 'catalog',
   catalogCollapsed: false,
   visible: { catalog: true, agent: true, editor: true },
   autoCollapsed: false,
@@ -62,6 +68,9 @@ export function normalizeLayout(raw: unknown): LayoutState {
   return {
     catalogWidth: clamp(numeric(data.catalogWidth, CATALOG_DEFAULT), CATALOG_MIN, CATALOG_MAX),
     agentWidth: clamp(numeric(data.agentWidth, AGENT_DEFAULT), AGENT_MIN, AGENT_MAX),
+    stacked: data.stacked === true,
+    // 叠放里只能停在"目录"或"对话"；旧文件没有这个字段就回默认
+    stackActive: data.stackActive === 'agent' ? 'agent' : 'catalog',
     catalogCollapsed: data.catalogCollapsed === true,
     visible: {
       catalog: visibleRaw['catalog'] !== false,
@@ -91,6 +100,17 @@ export function togglePanel(layout: LayoutState, panel: PanelId): LayoutState {
   return { ...layout, visible: { ...layout.visible, [panel]: !layout.visible[panel] } };
 }
 
+export function toggleStack(layout: LayoutState): LayoutState {
+  if (layout.stacked) return { ...layout, stacked: false };
+  // 打开叠放：如果当前停在的那一栏是隐藏的，就切到另一栏，避免叠出个空栏
+  const active = layout.visible[layout.stackActive] ? layout.stackActive : layout.stackActive === 'catalog' ? 'agent' : 'catalog';
+  return { ...layout, stacked: true, stackActive: active };
+}
+
+export function setStackActive(layout: LayoutState, panel: 'catalog' | 'agent'): LayoutState {
+  return { ...layout, stackActive: panel };
+}
+
 export function toggleCatalog(layout: LayoutState): LayoutState {
   return { ...layout, catalogCollapsed: !layout.catalogCollapsed, autoCollapsed: false };
 }
@@ -103,7 +123,9 @@ export function resizePane(layout: LayoutState, panel: 'catalog' | 'agent', widt
 /** 编辑器栏至少要留出的宽度：拖拽时不能把正文挤成一条线。 */
 export function maxPaneWidth(layout: LayoutState, panel: 'catalog' | 'agent', containerWidth: number): number {
   const fixed = panel === 'catalog' ? layout.agentWidth : layout.catalogWidth;
-  const other = layout.visible[panel === 'catalog' ? 'agent' : 'catalog'] ? fixed : 0;
+  const otherPanel = panel === 'catalog' ? 'agent' : 'catalog';
+  // 叠放时两栏共用一列，不存在"另一栏固定宽度"，上限只看正文最小宽度
+  const other = !layout.stacked && layout.visible[otherPanel] ? fixed : 0;
   const limit = containerWidth - other - EDITOR_MIN;
   const ceiling = panel === 'catalog' ? CATALOG_MAX : AGENT_MAX;
   return Math.max(panel === 'catalog' ? CATALOG_MIN : AGENT_MIN, Math.min(ceiling, limit));
@@ -111,8 +133,18 @@ export function maxPaneWidth(layout: LayoutState, panel: 'catalog' | 'agent', co
 
 export function gridColumns(layout: LayoutState): string {
   const parts: string[] = [];
-  if (layout.visible.catalog && !layout.catalogCollapsed) parts.push(`${layout.catalogWidth}px`);
-  if (layout.visible.agent) parts.push(`${layout.agentWidth}px`);
+  if (layout.stacked) {
+    // 叠放：目录与对话共用一列，宽度跟当前显示的那一栏走（切标签不跳宽度太突兀）
+    const anyVisible = isPanelVisible(layout, 'catalog') || isPanelVisible(layout, 'agent');
+    if (anyVisible) {
+      const width =
+        layout.stackActive === 'catalog' && isPanelVisible(layout, 'catalog') ? layout.catalogWidth : layout.agentWidth;
+      parts.push(`${width}px`);
+    }
+  } else {
+    if (layout.visible.catalog && !layout.catalogCollapsed) parts.push(`${layout.catalogWidth}px`);
+    if (layout.visible.agent) parts.push(`${layout.agentWidth}px`);
+  }
   parts.push('minmax(0, 1fr)');
   return parts.join(' ');
 }

@@ -86,6 +86,7 @@ cd electron && npm run test                                        :: contract.t
 - **E1 资料浮窗**：抽屉「在浮窗打开」→ 独立窗口（同 CSP/preload/动作通道），位置记在
   `userData/reader-bounds.json`，拔屏/改分辨率后自动夹回可见范围（`shared/window-bounds.ts`）
 - **E1 跨卷拖放**：章行拖到别的卷（卷高亮为投放区）；落点算法在 `shared/tree-dnd.ts`，原位=空操作
+- **E1 面板叠放**：顶栏「叠放」把目录与对话叠成一栏（标签切换；隐藏栏不叠出空栏；宽度保留）
 - **E1 桌面工作区（起步）**：三栏（目录/Agent/Tiptap）、拖拽改宽、折叠与显隐（Ctrl+1/2/3）、
   恢复默认（Ctrl+Shift+L）、布局落盘到 `userData/wenmo-layout.json`、窄窗口自动折叠、
   卷章维护（新建作品/卷/章、重命名、卷内上下移）

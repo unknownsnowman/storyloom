@@ -25,8 +25,10 @@ import {
   maxPaneWidth,
   normalizeLayout,
   resizePane,
+  setStackActive,
   toggleCatalog,
   togglePanel,
+  toggleStack,
 } from '../src/shared/layout.ts';
 
 test('clamp 夹取并取整', () => {
@@ -102,4 +104,50 @@ test('栅格列随可见性变化', () => {
   assert.equal(gridColumns(toggleCatalog(defaultLayout)), `${AGENT_DEFAULT}px minmax(0, 1fr)`);
   assert.equal(gridColumns(togglePanel(defaultLayout, 'agent')), `${CATALOG_DEFAULT}px minmax(0, 1fr)`);
   assert.equal(gridColumns(togglePanel(toggleCatalog(defaultLayout), 'agent')), 'minmax(0, 1fr)');
+});
+
+test('叠放：两栏共用一列，宽度跟当前显示的那栏走', () => {
+  const layout = toggleStack(defaultLayout);
+  assert.equal(layout.stacked, true);
+  // 叠放后只有一列固定宽（目录/对话）+ 正文；`minmax(0, 1fr)` 里带空格，所以比完整字符串
+  assert.equal(gridColumns(layout), `${CATALOG_DEFAULT}px minmax(0, 1fr)`);
+
+  const onAgent = setStackActive(layout, 'agent');
+  assert.equal(gridColumns(onAgent), `${AGENT_DEFAULT}px minmax(0, 1fr)`);
+});
+
+test('叠放：目录被隐藏时打开叠放会自动停在对话上（不叠出空栏）', () => {
+  const hidden = togglePanel(defaultLayout, 'catalog');
+  const stacked = toggleStack(hidden);
+  assert.equal(stacked.stacked, true);
+  assert.equal(stacked.stackActive, 'agent');
+  // 两栏都隐藏：仍然只有正文一列
+  const none = togglePanel(togglePanel(defaultLayout, 'catalog'), 'agent');
+  assert.equal(gridColumns(toggleStack(none)), 'minmax(0, 1fr)');
+});
+
+test('叠放：再点一次回到并排，宽度不丢', () => {
+  const stacked = setStackActive(toggleStack(resizePane(resizePane(defaultLayout, 'catalog', 260), 'agent', 420)), 'agent');
+  const unstacked = toggleStack(stacked);
+  assert.equal(unstacked.stacked, false);
+  assert.equal(unstacked.catalogWidth, 260);
+  assert.equal(unstacked.agentWidth, 420);
+  assert.equal(gridColumns(unstacked), '260px 420px minmax(0, 1fr)');
+});
+
+test('叠放时拖宽上限只看正文最小宽度（没有另一栏占位）', () => {
+  const stacked = toggleStack(defaultLayout);
+  // 窗口窄到"并排会挤到正文"时差别才显出来：并排上限要扣掉对话栏，叠放不用
+  const narrow = 900;
+  const limitStacked = maxPaneWidth(stacked, 'catalog', narrow);
+  const limitSideBySide = maxPaneWidth(defaultLayout, 'catalog', narrow);
+  assert.equal(limitSideBySide, narrow - AGENT_DEFAULT - EDITOR_MIN);
+  assert.equal(limitStacked, Math.min(CATALOG_MAX, narrow - EDITOR_MIN));
+  assert.ok(limitStacked > limitSideBySide);
+});
+
+test('旧布局文件（没有 stacked 字段）读回来是并排', () => {
+  const legacy = normalizeLayout({ catalogWidth: 240, agentWidth: 300, catalogCollapsed: false, visible: {} });
+  assert.equal(legacy.stacked, false);
+  assert.equal(legacy.stackActive, 'catalog');
 });

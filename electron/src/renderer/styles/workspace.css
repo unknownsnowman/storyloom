@@ -946,3 +946,53 @@ button.danger {
 .chapter-row[draggable="true"] {
   cursor: grab;
 }
+
+/* 面板叠放（E1）：目录与对话共用一栏，用标签切换 */
+.stacked-leaf {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.stack-tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stack-tab {
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 4px 4px 0 0;
+}
+
+.stack-tab.active {
+  background: var(--panel);
+  border-color: var(--line);
+  border-bottom-color: var(--panel);
+  color: var(--ink);
+}
+
+.stack-tab:disabled {
+  opacity: 0.45;
+}
+
+.stack-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.stack-content > .tree,
+.stack-content > .agent-panel {
+  flex: 1;
+  min-height: 0;
+  border-right: none;
+}

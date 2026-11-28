@@ -15,7 +15,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, openSync, closeSync, readFileSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,6 +45,12 @@ const env = {
   // 导出走系统保存框，头less 自检没法点它：给一个固定路径（只在 `--smoke` 下被主进程采用）
   ...(apiBase ? { WENMO_SMOKE_EXPORT: path.join(scratch, 'export-assets.md') } : {}),
 };
+
+// 自检必须从"干净状态"开始：布局与浮窗坐标是上次跑留下的，
+// 不清掉会出现"上次叠放着，这次一进来自检就少一栏"这种假失败
+for (const name of ['wenmo-layout.json', 'reader-bounds.json']) {
+  rmSync(path.join(userData, name), { force: true });
+}
 
 const logFd = openSync(logPath, 'w');
 const child = spawn(electronBinary, ['.', '--smoke', `--user-data-dir=${userData}`], {

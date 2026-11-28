@@ -304,28 +304,28 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     '章行可拖拽（draggable）',
     '[...document.querySelectorAll(".chapter-row")].every((row) => row.draggable === true)',
   );
-  const dragPlan = (await run(
-    '(() => { const tree = window.__wenmoSmoke.treeTitles(); return window.__wenmoSmoke.snapshot().chapterId; })()',
-  )) as string;
-  const volumes = (await run('window.__wenmoSmoke.treeTitles()')) as Array<{ volume: string; chapters: string[] }>;
-  const lastVolume = (await run('(() => { const sections = [...document.querySelectorAll("[data-testid^=volume-drop-]")]; return sections.at(-1)?.dataset.testid ?? ""; })()')) as string;
-  if (volumes.length < 2) throw new Error('自检失败：跨卷拖放需要至少两卷');
-  const targetVolumeId = lastVolume.replace('volume-drop-', '');
+  const treeRows = (await run('window.__wenmoSmoke.treeChapters()')) as Array<{
+    id: string;
+    title: string;
+    volume: string;
+    volumeId: string;
+  }>;
+  const volumesSeen = [...new Set(treeRows.map((row) => row.volumeId))];
+  if (volumesSeen.length < 2) throw new Error('自检失败：跨卷拖放需要至少两卷');
+  // 明确从"第一卷里的一章"拖到"最后一卷"，不依赖当前打开的是哪一章
+  const sourceRow = treeRows.find((row) => row.volumeId === volumesSeen[0]);
+  const targetVolumeId = volumesSeen[volumesSeen.length - 1];
+  if (!sourceRow) throw new Error('自检失败：第一卷里没有章节');
   await run(
-    `window.__wenmoSmoke.dropChapter(${JSON.stringify(dragPlan)}, ${JSON.stringify(targetVolumeId)}, null)`,
+    `window.__wenmoSmoke.dropChapter(${JSON.stringify(sourceRow.id)}, ${JSON.stringify(targetVolumeId)}, null)`,
   );
-  const moved = (await run(
-    `window.__wenmoSmoke.chapterInfo(${JSON.stringify(dragPlan)})`,
-  )) as { volume: string; volumeId: string; title: string; index: number } | null;
-  if (!moved) throw new Error('自检失败：找不到要拖动的那一章');
-  const movedTitle = moved.title;
   await expect(
     '跨卷拖放后章出现在目标卷',
-    `(() => { const t = window.__wenmoSmoke.treeTitles(); const last = t.at(-1); return Boolean(last) && last.chapters.includes(${JSON.stringify(movedTitle)}); })()`,
+    `(() => { const rows = window.__wenmoSmoke.treeChapters(); const target = ${JSON.stringify(targetVolumeId)}; return rows.some((row) => row.id === ${JSON.stringify(sourceRow.id)} && row.volumeId === target); })()`,
     15000,
   );
   await run(
-    `window.__wenmoSmoke.dropChapter(${JSON.stringify(dragPlan)}, ${JSON.stringify(targetVolumeId)}, null)`,
+    `window.__wenmoSmoke.dropChapter(${JSON.stringify(sourceRow.id)}, ${JSON.stringify(targetVolumeId)}, null)`,
   );
   await expect(
     '拖到原位是空操作（提示位置没变）',
@@ -670,6 +670,29 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await expect('折叠后出现「展开目录」按钮', 'Boolean(document.querySelector("[data-testid=reopen-catalog]"))');
   await run('window.__wenmoSmoke.toggleCatalog()');
   await expect('再点一次展开目录', 'window.__wenmoSmoke.layout().catalogCollapsed === false');
+
+  // ---- E1：面板叠放（目录与对话共用一栏，标签切换；再点回到并排）
+  await run('window.__wenmoSmoke.toggleStack()');
+  await expect('叠放后出现标签栏', 'window.__wenmoSmoke.stackState().tabs === 2');
+  await expect(
+    '叠放时只显示一栏（另一栏不在 DOM 里）',
+    '(() => { const s = window.__wenmoSmoke.stackState(); return s.leafPresent && s.catalogVisible && !s.agentVisible; })()',
+  );
+  await run('window.__wenmoSmoke.click("stack-tab-agent")');
+  await expect(
+    '切到对话标签后显示对话栏',
+    '(() => { const s = window.__wenmoSmoke.stackState(); return s.active === "agent" && s.agentVisible && !s.catalogVisible; })()',
+  );
+  await expect(
+    '叠放时栅格只有一列固定宽（叠放栏 + 正文）',
+    // 浏览器会把 minmax(0, 1fr) 规范化成 minmax(0px, 1fr)，所以按"开头只有一个 <数字>px"判断
+    '(() => { const grid = document.querySelector("[data-testid=workspace-body]")?.style.gridTemplateColumns ?? ""; return /^\\d+px minmax\\(/.test(grid); })()',
+  );
+  await run('window.__wenmoSmoke.toggleStack()');
+  await expect(
+    '取消叠放后两栏并排',
+    '(() => { const s = window.__wenmoSmoke.stackState(); return !s.stacked && s.catalogVisible && s.agentVisible && s.tabs === 0; })()',
+  );
 
   await run('window.__wenmoSmoke.togglePanel("agent")');
   await expect('隐藏对话栏', 'window.__wenmoSmoke.layout().visible.agent === false');

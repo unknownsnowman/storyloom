@@ -30,8 +30,10 @@ import {
   maxPaneWidth,
   normalizeLayout,
   resizePane,
+  setStackActive,
   toggleCatalog,
   togglePanel,
+  toggleStack,
   type LayoutState,
   type PanelId,
 } from '../shared/layout.ts';
@@ -995,6 +997,15 @@ export function App(): React.JSX.Element {
       moveChapter: (chapterId: string, direction: 'up' | 'down') => moveChapter(chapterId, direction),
       dropChapter: (chapterId: string, volumeId: string, beforeIndex: number | null) =>
         dropChapter(chapterId, { volumeId, beforeIndex }),
+      treeChapters: () =>
+        (latest.current.state.tree?.volumes ?? []).flatMap((volume) =>
+          volume.chapters.map((chapter) => ({
+            id: chapter.id,
+            title: chapter.title,
+            volume: volume.title,
+            volumeId: volume.id,
+          })),
+        ),
       chapterInfo: (chapterId: string) => {
         for (const volume of latest.current.state.tree?.volumes ?? []) {
           const index = volume.chapters.findIndex((chapter) => chapter.id === chapterId);
@@ -1069,6 +1080,15 @@ export function App(): React.JSX.Element {
         citationStatus: [...document.querySelectorAll('[data-testid^=citation-] td')].map((cell) => cell.textContent ?? '').join('|'),
       }),
       layout: () => layoutRef.current,
+      toggleStack: () => updateLayout(toggleStack(layoutRef.current)),
+      stackState: () => ({
+        stacked: layoutRef.current.stacked,
+        active: layoutRef.current.stackActive,
+        tabs: document.querySelectorAll('[data-testid^=stack-tab-]').length,
+        catalogVisible: Boolean(document.querySelector('[data-testid=chapter-tree]')),
+        agentVisible: Boolean(document.querySelector('[data-testid=agent-panel]')),
+        leafPresent: Boolean(document.querySelector('[data-testid=stacked-leaf]')),
+      }),
       togglePanel: (panel: 'catalog' | 'agent' | 'editor') => updateLayout(togglePanel(layoutRef.current, panel)),
       toggleCatalog: () => updateLayout(toggleCatalog(layoutRef.current)),
       resizePane: (panel: 'catalog' | 'agent', width: number) => updateLayout(resizePane(layoutRef.current, panel, width)),
@@ -1107,6 +1127,182 @@ export function App(): React.JSX.Element {
     updateLayout,
   ]);
 
+  const catalogPane = (
+    <>
+{isPanelVisible(layout, 'catalog') ? (
+  <aside className="tree" data-testid="chapter-tree">
+    <div className="tree-head">
+      <h2>章节目录</h2>
+      <button
+        type="button"
+        onClick={() =>
+          setPrompt({ kind: 'volume', title: '新建卷', label: '卷名', initial: '第 N 卷' })
+        }
+        data-testid="new-volume"
+        title="新建卷"
+      >
+        ＋卷
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          setPrompt({ kind: 'chapter', title: '新建章', label: '章名', initial: '第 N 章' })
+        }
+        data-testid="new-chapter"
+        title="新建章（建在最后一卷）"
+      >
+        ＋章
+      </button>
+      <button type="button" onClick={() => updateLayout(toggleCatalog(layout))} data-testid="collapse-catalog" title="折叠目录">
+        «
+      </button>
+    </div>
+    {(state.tree?.volumes ?? []).map((volume) => (
+      <section
+        key={volume.id}
+        className={dropVolume === volume.id ? 'volume drop-target' : 'volume'}
+        data-testid={`volume-drop-${volume.id}`}
+        onDragOver={(event) => {
+          if (!dragChapter) return;
+          // 只有 preventDefault 才会触发 drop
+          event.preventDefault();
+          setDropVolume(volume.id);
+        }}
+        onDragLeave={() => setDropVolume((prev) => (prev === volume.id ? null : prev))}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDropVolume(null);
+          const chapterId = dragChapter ?? event.dataTransfer.getData('application/x-wenmo-chapter');
+          setDragChapter(null);
+          if (!chapterId) return;
+          // 落在某一章行上 = 插在它前面；落在卷标题/空白 = 该卷末尾
+          const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-chapter-index]');
+          const beforeIndex = row ? Number(row.dataset['chapterIndex']) : null;
+          void dropChapter(chapterId, {
+            volumeId: volume.id,
+            beforeIndex: beforeIndex !== null && Number.isInteger(beforeIndex) ? beforeIndex : null,
+          });
+        }}
+      >
+        <p className="volume-title">{volume.title}</p>
+        {volume.chapters.map((chapter, chapterIndex) => (
+          <div
+            className="chapter-row"
+            key={chapter.id}
+            data-chapter-index={chapterIndex}
+            draggable
+            onDragStart={(event) => {
+              event.dataTransfer.setData('application/x-wenmo-chapter', chapter.id);
+              event.dataTransfer.effectAllowed = 'move';
+              setDragChapter(chapter.id);
+            }}
+            onDragEnd={() => {
+              setDragChapter(null);
+              setDropVolume(null);
+            }}
+          >
+            <button
+              type="button"
+              className={chapter.id === state.chapter?.id ? 'chapter current' : 'chapter'}
+              onClick={() => requestChapter(chapter.id)}
+              title={`r${chapter.current_revision} · ${chapter.word_count} 字`}
+              data-testid={`chapter-item-${chapter.id}`}
+            >
+              {chapter.title}
+              {chapter.status === 'final' ? ' ·定稿' : ''}
+            </button>
+            <span className="chapter-actions">
+              <button
+                type="button"
+                title="重命名"
+                data-testid={`rename-chapter-${chapter.id}`}
+                onClick={() =>
+                  setPrompt({
+                    kind: 'rename-chapter',
+                    title: '重命名章节',
+                    label: '章名',
+                    initial: chapter.title,
+                    chapterId: chapter.id,
+                  })
+                }
+              >
+                改
+              </button>
+              <button
+                type="button"
+                title="上移"
+                data-testid={`move-up-${chapter.id}`}
+                onClick={() => void moveChapter(chapter.id, 'up')}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                title="下移"
+                data-testid={`move-down-${chapter.id}`}
+                onClick={() => void moveChapter(chapter.id, 'down')}
+              >
+                ↓
+              </button>
+            </span>
+          </div>
+        ))}
+      </section>
+    ))}
+    {chapterCount === 0 ? <p className="empty">这个作品还没有章节</p> : null}
+  </aside>
+  ) : (
+    <button
+      type="button"
+      className="catalog-reopen"
+      onClick={() => updateLayout(toggleCatalog(layout))}
+      data-testid="reopen-catalog"
+      title="展开目录"
+    >
+      »
+    </button>
+  )}
+    </>
+  );
+  const agentPane = (
+    <>
+{isPanelVisible(layout, 'agent') ? (
+  <AgentPanel
+    sessions={sessions}
+    session={session}
+    messages={messages}
+    models={models}
+    run={run}
+    targetChapter={targetChapter}
+    currentChapter={currentChapterNode}
+    selectionLabel={referenceLabel}
+    handoffLabel={handoffLabel}
+    busy={busy}
+    onSelectSession={(sessionId) => setSession(sessions.find((item) => item.id === sessionId) ?? null)}
+    onNewSession={() => void newSession()}
+    onResume={() => void requestResume()}
+    onSetTargetToCurrent={() => void setTargetToCurrent()}
+    onClearTarget={() => void clearTarget()}
+    onModelChange={(credentialId, modelName) => setModel({ credentialId, modelName })}
+    storylines={storylines}
+    onStorylineChange={(storylineId) => void changeStoryline(storylineId)}
+    onSend={(text) => void sendMessage(text)}
+    onStop={() => void stopRun()}
+    onConfirmCall={(callId) => void confirmCall(callId)}
+    onOpenCandidate={(candidateId) => void openCandidateById(candidateId)}
+    onOpenHit={({ documentId, start }) => {
+      if (!state.projectId) return;
+      void openReader({ projectId: state.projectId, documentId, start }).then((result) => {
+        dispatch({
+          type: 'status',
+          status: result.ok ? '已在浮窗打开命中的资料片段' : errorText(result.code ?? 'INTERNAL_ERROR'),
+        });
+      });
+    }}
+  />
+  ) : null}
+    </>
+  );
   return (
     <div className="workspace" data-testid="workspace">
       <header className="topbar">
@@ -1155,6 +1351,14 @@ export function App(): React.JSX.Element {
           新建作品
         </button>
         <span className="panel-toggles">
+          <button
+            type="button"
+            onClick={() => updateLayout(toggleStack(layout))}
+            data-testid="stack-panels"
+            title="把目录与对话叠成一栏（标签切换）"
+          >
+            {layout.stacked ? '并排' : '叠放'}
+          </button>
           <button
             type="button"
             onClick={() => updateLayout(togglePanel(layout, 'catalog'))}
@@ -1209,182 +1413,44 @@ export function App(): React.JSX.Element {
       </header>
 
       <main className="body" style={{ gridTemplateColumns: gridColumns(layout) }} data-testid="workspace-body">
-        {isPanelVisible(layout, 'catalog') ? (
-        <aside className="tree" data-testid="chapter-tree">
-          <div className="tree-head">
-            <h2>章节目录</h2>
-            <button
-              type="button"
-              onClick={() =>
-                setPrompt({ kind: 'volume', title: '新建卷', label: '卷名', initial: '第 N 卷' })
-              }
-              data-testid="new-volume"
-              title="新建卷"
-            >
-              ＋卷
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setPrompt({ kind: 'chapter', title: '新建章', label: '章名', initial: '第 N 章' })
-              }
-              data-testid="new-chapter"
-              title="新建章（建在最后一卷）"
-            >
-              ＋章
-            </button>
-            <button type="button" onClick={() => updateLayout(toggleCatalog(layout))} data-testid="collapse-catalog" title="折叠目录">
-              «
-            </button>
-          </div>
-          {(state.tree?.volumes ?? []).map((volume) => (
-            <section
-              key={volume.id}
-              className={dropVolume === volume.id ? 'volume drop-target' : 'volume'}
-              data-testid={`volume-drop-${volume.id}`}
-              onDragOver={(event) => {
-                if (!dragChapter) return;
-                // 只有 preventDefault 才会触发 drop
-                event.preventDefault();
-                setDropVolume(volume.id);
-              }}
-              onDragLeave={() => setDropVolume((prev) => (prev === volume.id ? null : prev))}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDropVolume(null);
-                const chapterId = dragChapter ?? event.dataTransfer.getData('application/x-wenmo-chapter');
-                setDragChapter(null);
-                if (!chapterId) return;
-                // 落在某一章行上 = 插在它前面；落在卷标题/空白 = 该卷末尾
-                const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-chapter-index]');
-                const beforeIndex = row ? Number(row.dataset['chapterIndex']) : null;
-                void dropChapter(chapterId, {
-                  volumeId: volume.id,
-                  beforeIndex: beforeIndex !== null && Number.isInteger(beforeIndex) ? beforeIndex : null,
-                });
-              }}
-            >
-              <p className="volume-title">{volume.title}</p>
-              {volume.chapters.map((chapter, chapterIndex) => (
-                <div
-                  className="chapter-row"
-                  key={chapter.id}
-                  data-chapter-index={chapterIndex}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData('application/x-wenmo-chapter', chapter.id);
-                    event.dataTransfer.effectAllowed = 'move';
-                    setDragChapter(chapter.id);
-                  }}
-                  onDragEnd={() => {
-                    setDragChapter(null);
-                    setDropVolume(null);
-                  }}
+        {layout.stacked ? (
+          <div className="stacked-leaf" data-testid="stacked-leaf">
+            <div className="stack-tabs" data-testid="stack-tabs" role="tablist">
+              {(['catalog', 'agent'] as const).map((panelId) => (
+                <button
+                  key={panelId}
+                  type="button"
+                  role="tab"
+                  aria-selected={layout.stackActive === panelId}
+                  className={layout.stackActive === panelId ? 'stack-tab active' : 'stack-tab'}
+                  onClick={() => updateLayout(setStackActive(layout, panelId))}
+                  disabled={!isPanelVisible(layout, panelId)}
+                  data-testid={`stack-tab-${panelId}`}
+                  title={isPanelVisible(layout, panelId) ? `切到${panelId === 'catalog' ? '目录' : '对话'}` : '这一栏已隐藏'}
                 >
-                  <button
-                    type="button"
-                    className={chapter.id === state.chapter?.id ? 'chapter current' : 'chapter'}
-                    onClick={() => requestChapter(chapter.id)}
-                    title={`r${chapter.current_revision} · ${chapter.word_count} 字`}
-                    data-testid={`chapter-item-${chapter.id}`}
-                  >
-                    {chapter.title}
-                    {chapter.status === 'final' ? ' ·定稿' : ''}
-                  </button>
-                  <span className="chapter-actions">
-                    <button
-                      type="button"
-                      title="重命名"
-                      data-testid={`rename-chapter-${chapter.id}`}
-                      onClick={() =>
-                        setPrompt({
-                          kind: 'rename-chapter',
-                          title: '重命名章节',
-                          label: '章名',
-                          initial: chapter.title,
-                          chapterId: chapter.id,
-                        })
-                      }
-                    >
-                      改
-                    </button>
-                    <button
-                      type="button"
-                      title="上移"
-                      data-testid={`move-up-${chapter.id}`}
-                      onClick={() => void moveChapter(chapter.id, 'up')}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      title="下移"
-                      data-testid={`move-down-${chapter.id}`}
-                      onClick={() => void moveChapter(chapter.id, 'down')}
-                    >
-                      ↓
-                    </button>
-                  </span>
-                </div>
+                  {panelId === 'catalog' ? '目录' : '对话'}
+                </button>
               ))}
-            </section>
-          ))}
-          {chapterCount === 0 ? <p className="empty">这个作品还没有章节</p> : null}
-        </aside>
+              <span className="grow" />
+              <button
+                type="button"
+                onClick={() => updateLayout(toggleStack(layout))}
+                data-testid="unstack-panels"
+                title="取消叠放（恢复并排）"
+              >
+                并排
+              </button>
+            </div>
+            <div className="stack-content">
+              {layout.stackActive === 'catalog' ? catalogPane : agentPane}
+            </div>
+          </div>
         ) : (
-          <button
-            type="button"
-            className="catalog-reopen"
-            onClick={() => updateLayout(toggleCatalog(layout))}
-            data-testid="reopen-catalog"
-            title="展开目录"
-          >
-            »
-          </button>
+          <>
+            {catalogPane}
+            {agentPane}
+          </>
         )}
-        {isPanelVisible(layout, 'catalog') ? (
-          <div className="splitter" onPointerDown={startDrag('catalog')} data-testid="splitter-catalog" role="separator" />
-        ) : null}
-
-        {isPanelVisible(layout, 'agent') ? (
-        <AgentPanel
-          sessions={sessions}
-          session={session}
-          messages={messages}
-          models={models}
-          run={run}
-          targetChapter={targetChapter}
-          currentChapter={currentChapterNode}
-          selectionLabel={referenceLabel}
-          handoffLabel={handoffLabel}
-          busy={busy}
-          onSelectSession={(sessionId) => setSession(sessions.find((item) => item.id === sessionId) ?? null)}
-          onNewSession={() => void newSession()}
-          onResume={() => void requestResume()}
-          onSetTargetToCurrent={() => void setTargetToCurrent()}
-          onClearTarget={() => void clearTarget()}
-          onModelChange={(credentialId, modelName) => setModel({ credentialId, modelName })}
-          storylines={storylines}
-          onStorylineChange={(storylineId) => void changeStoryline(storylineId)}
-          onSend={(text) => void sendMessage(text)}
-          onStop={() => void stopRun()}
-          onConfirmCall={(callId) => void confirmCall(callId)}
-          onOpenCandidate={(candidateId) => void openCandidateById(candidateId)}
-          onOpenHit={({ documentId, start }) => {
-            if (!state.projectId) return;
-            void openReader({ projectId: state.projectId, documentId, start }).then((result) => {
-              dispatch({
-                type: 'status',
-                status: result.ok ? '已在浮窗打开命中的资料片段' : errorText(result.code ?? 'INTERNAL_ERROR'),
-              });
-            });
-          }}
-        />
-        ) : null}
-        {isPanelVisible(layout, 'agent') && isPanelVisible(layout, 'editor') ? (
-          <div className="splitter" onPointerDown={startDrag('agent')} data-testid="splitter-agent" role="separator" />
-        ) : null}
-
         {isPanelVisible(layout, 'editor') ? (
         <section className="writing">
           <div className="chapter-head">
