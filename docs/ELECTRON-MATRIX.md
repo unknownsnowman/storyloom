@@ -23,7 +23,7 @@
 | 卷章树 | `GET /api/projects/{id}/tree` | 树控件（卷→章） | ✅ 列表（卷→章，标记定稿、字数提示） | E1 起步 |
 | 新建作品 / 卷 / 章 | `POST /api/projects`、`/volumes`、`/chapters` | 有 | ✅ 顶栏「新建作品」、目录「＋卷 / ＋章」 | E1 ✅ |
 | 章重命名 / 移动 | `PATCH /api/chapters/{id}`、`POST /move` | 有（含序号重编） | ✅ 行内「改 / ↑ / ↓」（卷内上下移）+ **跨卷拖放**（拖章到另一卷；落点算法有 7 例单测） | E1 ✅ |
-| 可折叠/可隐藏/可拖宽/布局持久化 | — | 7 个 dock + QSettings | ✅ 拖拽分栏、Ctrl+1/2/3 显隐、Ctrl+Shift+L 恢复默认、`userData/wenmo-layout.json` 落盘、**目录与对话可叠放成标签** | E1 ✅ |
+| 可折叠/可隐藏/可拖宽/布局持久化 | — | 7 个 dock + QSettings | **任意停靠（分割/标签组/拖放重排/菜单移动）** 已补；其余： ✅ 拖拽分栏、Ctrl+1/2/3 显隐、Ctrl+Shift+L 恢复默认、`userData/wenmo-layout.json` 落盘、**目录与对话可叠放成标签** | E1 ✅ |
 | 资料浮窗（独立窗口） | `documents.read` | 独立阅读窗 | ✅ `reader.html`（同 CSP/preload/动作通道）；位置落 `reader-bounds.json`，开窗与显示器变化时夹回可见屏幕 | E1 ✅ |
 | 窄窗口 / 高 DPI / 双屏回收 | — | 已做 | 窄窗口自动折叠（<1080）✅；显示器拔插自动夹回 ✅（单测 8 例）；高 DPI 像素级与实机热插拔待真机 | E1 部分 |
 | 空状态与错误提示 | 错误体 `{code,message,context}` | 有 | ✅ 状态栏 + 错误横幅（按 code 出人话） | E1 起步 |

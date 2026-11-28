@@ -684,9 +684,8 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     '(() => { const s = window.__wenmoSmoke.stackState(); return s.active === "agent" && s.agentVisible && !s.catalogVisible; })()',
   );
   await expect(
-    '叠放时栅格只有一列固定宽（叠放栏 + 正文）',
-    // 浏览器会把 minmax(0, 1fr) 规范化成 minmax(0px, 1fr)，所以按"开头只有一个 <数字>px"判断
-    '(() => { const grid = document.querySelector("[data-testid=workspace-body]")?.style.gridTemplateColumns ?? ""; return /^\\d+px minmax\\(/.test(grid); })()',
+    '叠放后布局树是"一个标签组 + 正文"',
+    'window.__wenmoSmoke.dockSummary() === "row[tabs(agent,catalog)|editor]"',
   );
   await run('window.__wenmoSmoke.toggleStack()');
   await expect(
@@ -709,8 +708,95 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 600));
   const layoutFile = path.join(app.getPath('userData'), 'wenmo-layout.json');
   const persisted = fs.existsSync(layoutFile) ? JSON.parse(fs.readFileSync(layoutFile, 'utf8')) : null;
-  log(`${persisted && persisted.catalogWidth >= 160 && persisted.visible ? 'ok' : 'FAIL'} 布局已落盘（${layoutFile}）`);
-  if (!persisted) throw new Error('自检失败：布局没有落盘');
+  const persistedOk = Boolean(persisted && persisted.version >= 2 && persisted.root && Array.isArray(persisted.hidden));
+  log(`${persistedOk ? 'ok' : 'FAIL'} 布局已落盘（版本化布局树 · ${layoutFile}）`);
+  if (!persistedOk) throw new Error('自检失败：布局没有按版本化树落盘');
+
+  // ---- E1 补齐：任意停靠（菜单移动 / 拖放 / 标签组）
+  log(`    停靠前布局：${String(await run('window.__wenmoSmoke.dockSummary()'))}`);
+  await run('window.__wenmoSmoke.dockMove("agent", "right")');
+  await expect(
+    '把对话移到最右（整块分割）',
+    'window.__wenmoSmoke.dockSummary() === "row[row[catalog|editor]|agent]"',
+  );
+  await run('window.__wenmoSmoke.dockMove("agent", "bottom")');
+  log(`    移到下方后布局：${String(await run('window.__wenmoSmoke.dockSummary()'))}`);
+  await expect(
+    '把对话移到下方（纵向分割）',
+    'window.__wenmoSmoke.dockSummary().startsWith("column[")',
+  );
+  await run('window.__wenmoSmoke.dockStack("catalog", "agent")');
+  await expect(
+    '把目录叠进对话的标签组',
+    '(() => { const s = window.__wenmoSmoke.dockSummary(); return s.includes("tabs(") && window.__wenmoSmoke.layout().visible.catalog && window.__wenmoSmoke.layout().visible.agent; })()',
+  );
+  await expect(
+    '叠进组后标签数正确（两个面板一组）',
+    'window.__wenmoSmoke.stackState().tabs === 2',
+  );
+  await run(
+    '(() => { const tab = document.querySelector("[data-testid=stack-tab-catalog]"); tab?.click(); })()',
+  );
+  await expect(
+    '组内切标签后目录可见、对话不渲染',
+    '(() => { const s = window.__wenmoSmoke.stackState(); return s.active === "catalog" && s.catalogVisible && !s.agentVisible; })()',
+  );
+
+  // 真拖放：合成 dragstart → dragover（看落点预览）→ drop
+  const dragResult = (await run(`(async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 60));
+    const tab = document.querySelector('[data-testid=stack-tab-agent], [data-testid=stack-tab-catalog]');
+    const target = document.querySelector('[data-testid=dock-panel-editor]')?.parentElement;
+    if (!tab || !target) return { ok: false, reason: '缺少抓手或正文面板' };
+    const dt = new DataTransfer();
+    tab.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    await tick();
+    const rect = target.getBoundingClientRect();
+    const point = { clientX: rect.right - 12, clientY: rect.top + rect.height / 2 };
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, ...point }));
+    await tick();
+    const preview = document.querySelector('[data-testid=drop-preview]')?.getAttribute('data-drop-edge') ?? null;
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, ...point }));
+    await tick();
+    return { ok: true, preview, summary: window.__wenmoSmoke.dockSummary() };
+  })()`)) as { ok: boolean; preview?: string | null; summary?: string; reason?: string };
+  if (!dragResult.ok) throw new Error(`自检失败：拖放准备不完整（${dragResult.reason ?? '未知'}）`);
+  log(`    ${dragResult.preview === 'right' ? 'ok' : 'FAIL'} 拖动时显示落点预览（右侧分割）`);
+  if (dragResult.preview !== 'right') throw new Error('自检失败：拖动没有落点预览');
+  log(`${(dragResult.summary ?? '').includes('row[') ? 'ok' : 'FAIL'} 拖放把面板停靠到了正文右侧（${dragResult.summary}）`);
+  if (!(dragResult.summary ?? '').includes('row[')) throw new Error('自检失败：拖放没有改变布局树');
+  log(`    拖放后布局：${String(await run('window.__wenmoSmoke.dockSummary()'))}`);
+
+  // 标签重排：把目录的标签拖到对话标签上 → 组内顺序互换
+  const reorderResult = (await run(`(async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 60));
+    const tabsNow = [...document.querySelectorAll('[data-testid^=stack-tab-]')];
+    if (tabsNow.length < 2) return { ok: false, reason: '当前没有两个标签' };
+    const before = tabsNow.map((element) => element.getAttribute('data-testid')).join(',');
+    const dt = new DataTransfer();
+    tabsNow[1].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    await tick();
+    tabsNow[0].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await tick();
+    tabsNow[0].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    await tick();
+    const after = [...document.querySelectorAll('[data-testid^=stack-tab-]')]
+      .map((element) => element.getAttribute('data-testid'))
+      .join(',');
+    return { ok: true, before, after };
+  })()`)) as { ok: boolean; before?: string; after?: string; reason?: string };
+  if (!reorderResult.ok) throw new Error(`自检失败：标签重排准备不完整（${reorderResult.reason ?? '未知'}）`);
+  log(`${reorderResult.before !== reorderResult.after ? 'ok' : 'FAIL'} 标签重排（${reorderResult.before} → ${reorderResult.after}）`);
+  if (reorderResult.before === reorderResult.after) throw new Error('自检失败：拖到标签上没有重排');
+
+  // 面板菜单：移到最上（键盘/菜单入口与拖动等价）
+  await run('window.__wenmoSmoke.click("panel-menu-catalog")');
+  await expect('面板菜单打开（移动/叠放/隐藏入口）', 'Boolean(document.querySelector("[data-testid=panel-menu]"))');
+  await run('window.__wenmoSmoke.click("menu-move-top")');
+  await expect(
+    '菜单「移到上方」生效（布局树出现纵向分割）',
+    'window.__wenmoSmoke.dockSummary().startsWith("column[")',
+  );
 
   await run('window.__wenmoSmoke.resetLayout()');
   await expect(

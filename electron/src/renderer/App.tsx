@@ -24,19 +24,20 @@ import { selectedText } from '../shared/selection.ts';
 import type { Chapter, ChapterNode, Project, ProjectTree } from '../shared/types.ts';
 import {
   applyWindowWidth,
-  defaultLayout,
-  gridColumns,
-  isPanelVisible,
-  maxPaneWidth,
-  normalizeLayout,
-  resizePane,
-  setStackActive,
-  toggleCatalog,
-  togglePanel,
-  toggleStack,
-  type LayoutState,
+  defaultDockLayout,
+  describeLayout,
+  findPanel,
+  markFloated,
+  movePanel,
+  normalizeDockLayout,
+  resizeSplit,
+  stackInto,
+  toggleCatalogCollapsed,
+  togglePanelHidden,
+  unstackToLeft,
+  type DockLayout,
   type PanelId,
-} from '../shared/layout.ts';
+} from '../shared/dock-model.ts';
 import {
   apiRestart,
   apiStatus,
@@ -50,6 +51,7 @@ import {
   subscribeRunEvents,
 } from './api/client.ts';
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
+import { DockView } from './components/DockView.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
 import { PromptDialog } from './components/PromptDialog.tsx';
 import { ReferencesDrawer } from './components/ReferencesDrawer.tsx';
@@ -62,6 +64,13 @@ import type { CitationRange } from './editor/CitationMarks.ts';
 import { PlainTextEditor, type EditorHandle } from './editor/PlainTextEditor.tsx';
 import { initialWorkspaceState, isDirty, workspaceReducer } from './state/model.ts';
 import { planDrop } from '../shared/tree-dnd.ts';
+
+/** 面板在父分割里的固定尺寸（自检与"布局"钩子读它；末块是弹性宽度，读 0）。 */
+function splitSizeOf(layout: DockLayout, panel: PanelId): number {
+  const location = findPanel(layout.root, panel);
+  if (!location || !location.parent) return 0;
+  return location.parent.node.sizes[location.parent.index] ?? 0;
+}
 
 type Health = 'unknown' | 'ok' | 'down';
 type Pending = { kind: 'chapter'; chapterId: string } | { kind: 'project'; projectId: string };
@@ -124,22 +133,51 @@ export function App(): React.JSX.Element {
   const latest = useRef({ state, session });
   latest.current = { state, session };
 
-  // 布局（E1）：宽窄、折叠、可见性；持久化在主进程
-  const [layout, setLayout] = useState<LayoutState>(defaultLayout);
-  const layoutRef = useRef<LayoutState>(defaultLayout);
+  // 布局（E1 补齐）：版本化布局树（分割 / 标签组 / 隐藏 / 浮出）；持久化在主进程
+  const [layout, setLayout] = useState<DockLayout>(() => defaultDockLayout());
+  const layoutRef = useRef<DockLayout>(layout);
   layoutRef.current = layout;
   const layoutLoaded = useRef(false);
 
-  const updateLayout = useCallback((next: LayoutState) => {
+  const updateLayout = useCallback((next: DockLayout) => {
     layoutRef.current = next;
     setLayout(next);
   }, []);
+
+  /** 恢复默认布局（主进程写盘 → 回读规范化结果，保证两边一致）。 */
+  const resetToDefault = useCallback(async () => {
+    const result = await resetLayout();
+    if (result.ok) updateLayout(normalizeDockLayout(result.data));
+  }, [updateLayout]);
+
+  /** 预设"叠放"：目录与对话在同一个标签组里就取消（拆到左边），否则把目录叠进对话。 */
+  const toggleStackPreset = useCallback(() => {
+    const current = layoutRef.current;
+    const catalog = findPanel(current.root, 'catalog');
+    const agent = findPanel(current.root, 'agent');
+    const stacked = Boolean(catalog && agent && catalog.node.id === agent.node.id);
+    updateLayout(
+      stacked ? unstackToLeft(current, 'catalog', 'agent') : stackInto(current, 'catalog', 'agent'),
+    );
+  }, [updateLayout]);
+
+  /** 面板宽度（自检与分割条都用同一套夹取规则）。 */
+  const resizePanelTo = useCallback(
+    (panel: PanelId, width: number) => {
+      const current = layoutRef.current;
+      const location = findPanel(current.root, panel);
+      if (!location || !location.parent) return;
+      const container = document.querySelector('[data-testid=workspace-body]')?.clientWidth ?? window.innerWidth;
+      updateLayout(resizeSplit(current, location.parent.node.id, location.parent.index, width, container));
+    },
+    [updateLayout],
+  );
 
   // 载入已保存布局
   useEffect(() => {
     void (async () => {
       const result = await loadLayout();
-      if (result.ok) updateLayout(normalizeLayout(result.data));
+      if (result.ok) updateLayout(normalizeDockLayout(result.data));
       layoutLoaded.current = true;
     })();
   }, [updateLayout]);
@@ -169,7 +207,7 @@ export function App(): React.JSX.Element {
         event.preventDefault();
         void (async () => {
           const result = await resetLayout();
-          if (result.ok) updateLayout(normalizeLayout(result.data));
+          if (result.ok) updateLayout(normalizeDockLayout(result.data));
         })();
         return;
       }
@@ -177,37 +215,10 @@ export function App(): React.JSX.Element {
       const panel = map[event.key];
       if (event.shiftKey || !panel) return;
       event.preventDefault();
-      updateLayout(togglePanel(layoutRef.current, panel));
+      updateLayout(togglePanelHidden(layoutRef.current, panel));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [updateLayout]);
-
-  // 拖拽分栏
-  const dragRef = useRef<{ panel: 'catalog' | 'agent'; startX: number; startWidth: number } | null>(null);
-  const startDrag = useCallback((panel: 'catalog' | 'agent') => (event: React.PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    dragRef.current = {
-      panel,
-      startX: event.clientX,
-      startWidth: panel === 'catalog' ? layoutRef.current.catalogWidth : layoutRef.current.agentWidth,
-    };
-    const onMove = (move: PointerEvent): void => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const delta = move.clientX - drag.startX;
-      const container = document.querySelector('.body')?.getBoundingClientRect().width ?? window.innerWidth;
-      const limit = maxPaneWidth(layoutRef.current, drag.panel, container);
-      const width = Math.min(limit, drag.startWidth + delta);
-      updateLayout(resizePane(layoutRef.current, drag.panel, width));
-    };
-    const onUp = (): void => {
-      dragRef.current = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
   }, [updateLayout]);
 
   const applyRun = useCallback((next: RunView) => {
@@ -1079,22 +1090,47 @@ export function App(): React.JSX.Element {
         citations: document.querySelectorAll('[data-testid^=citation-]').length,
         citationStatus: [...document.querySelectorAll('[data-testid^=citation-] td')].map((cell) => cell.textContent ?? '').join('|'),
       }),
-      layout: () => layoutRef.current,
-      toggleStack: () => updateLayout(toggleStack(layoutRef.current)),
-      stackState: () => ({
-        stacked: layoutRef.current.stacked,
-        active: layoutRef.current.stackActive,
-        tabs: document.querySelectorAll('[data-testid^=stack-tab-]').length,
-        catalogVisible: Boolean(document.querySelector('[data-testid=chapter-tree]')),
-        agentVisible: Boolean(document.querySelector('[data-testid=agent-panel]')),
-        leafPresent: Boolean(document.querySelector('[data-testid=stacked-leaf]')),
+      layout: () => ({
+        // 兼容旧断言：三栏可见性 / 折叠 / 首级宽度都还能读，同时给出树结构
+        visible: {
+          catalog: !layoutRef.current.hidden.includes('catalog') && !layoutRef.current.floated.includes('catalog'),
+          agent: !layoutRef.current.hidden.includes('agent') && !layoutRef.current.floated.includes('agent'),
+          editor: !layoutRef.current.hidden.includes('editor') && !layoutRef.current.floated.includes('editor'),
+        },
+        catalogCollapsed: layoutRef.current.catalogCollapsed,
+        catalogWidth: splitSizeOf(layoutRef.current, 'catalog'),
+        agentWidth: splitSizeOf(layoutRef.current, 'agent'),
+        tree: describeLayout(layoutRef.current),
+        hidden: [...layoutRef.current.hidden],
+        floated: [...layoutRef.current.floated],
       }),
-      togglePanel: (panel: 'catalog' | 'agent' | 'editor') => updateLayout(togglePanel(layoutRef.current, panel)),
-      toggleCatalog: () => updateLayout(toggleCatalog(layoutRef.current)),
-      resizePane: (panel: 'catalog' | 'agent', width: number) => updateLayout(resizePane(layoutRef.current, panel, width)),
+      dockSummary: () => describeLayout(layoutRef.current),
+      dockMove: (panel: PanelId, edge: 'left' | 'right' | 'top' | 'bottom' | 'center') =>
+        updateLayout(movePanel(layoutRef.current, panel, { nodeId: layoutRef.current.root.id, edge })),
+      dockStack: (panel: PanelId, host: PanelId) => updateLayout(stackInto(layoutRef.current, panel, host)),
+      dockFloat: (panel: PanelId) => updateLayout(markFloated(layoutRef.current, panel, true)),
+      dockDock: (panel: PanelId) => updateLayout(markFloated(layoutRef.current, panel, false)),
+      toggleStack: () => toggleStackPreset(),
+      stackState: () => {
+        const current = layoutRef.current;
+        const agent = findPanel(current.root, 'agent');
+        const catalog = findPanel(current.root, 'catalog');
+        const shared = Boolean(agent && catalog && agent.node.id === catalog.node.id);
+        return {
+          stacked: shared,
+          active: agent?.node.active ?? catalog?.node.active ?? 'catalog',
+          tabs: shared && agent ? agent.node.panels.length : 0,
+          catalogVisible: Boolean(document.querySelector('[data-testid=chapter-tree]')),
+          agentVisible: Boolean(document.querySelector('[data-testid=agent-panel]')),
+          leafPresent: Boolean(document.querySelector('[data-testid=stack-tabs]')),
+        };
+      },
+      togglePanel: (panel: PanelId) => updateLayout(togglePanelHidden(layoutRef.current, panel)),
+      toggleCatalog: () => updateLayout(toggleCatalogCollapsed(layoutRef.current)),
+      resizePane: (panel: PanelId, width: number) => resizePanelTo(panel, width),
       resetLayout: async () => {
         const result = await resetLayout();
-        if (result.ok) updateLayout(normalizeLayout(result.data));
+        if (result.ok) updateLayout(normalizeDockLayout(result.data));
       },
       dialogState: () => ({
         settings: Boolean(document.querySelector('[data-testid=settings-dialog]')),
@@ -1128,8 +1164,6 @@ export function App(): React.JSX.Element {
   ]);
 
   const catalogPane = (
-    <>
-{isPanelVisible(layout, 'catalog') ? (
   <aside className="tree" data-testid="chapter-tree">
     <div className="tree-head">
       <h2>章节目录</h2>
@@ -1153,7 +1187,7 @@ export function App(): React.JSX.Element {
       >
         ＋章
       </button>
-      <button type="button" onClick={() => updateLayout(toggleCatalog(layout))} data-testid="collapse-catalog" title="折叠目录">
+      <button type="button" onClick={() => updateLayout(toggleCatalogCollapsed(layout))} data-testid="collapse-catalog" title="折叠目录">
         «
       </button>
     </div>
@@ -1251,22 +1285,8 @@ export function App(): React.JSX.Element {
     ))}
     {chapterCount === 0 ? <p className="empty">这个作品还没有章节</p> : null}
   </aside>
-  ) : (
-    <button
-      type="button"
-      className="catalog-reopen"
-      onClick={() => updateLayout(toggleCatalog(layout))}
-      data-testid="reopen-catalog"
-      title="展开目录"
-    >
-      »
-    </button>
-  )}
-    </>
   );
   const agentPane = (
-    <>
-{isPanelVisible(layout, 'agent') ? (
   <AgentPanel
     sessions={sessions}
     session={session}
@@ -1300,9 +1320,42 @@ export function App(): React.JSX.Element {
       });
     }}
   />
-  ) : null}
-    </>
   );
+  const editorPane = (
+  <section className="writing">
+          <div className="chapter-head">
+            <h1 data-testid="chapter-title">{state.chapter?.title ?? '选择一章开始写'}</h1>
+            <span className={finalStatus ? 'badge-final' : 'badge-draft'} data-testid="chapter-status">
+              {finalStatus ? '已定稿' : state.chapter ? '草稿' : '—'}
+            </span>
+            <span className={`dirty-${dirty ? 'yes' : 'no'}`} data-testid="dirty-state">
+              {dirty ? '有未保存的修改' : state.chapter ? '已保存' : '—'}
+            </span>
+          </div>
+          <PlainTextEditor
+            ref={editorRef}
+            initialText={state.chapter?.content ?? ''}
+            editable={Boolean(state.chapter) && !finalStatus}
+            onChange={(text) => dispatch({ type: 'draftChanged', text })}
+            citationRanges={citationRanges}
+            onCitationClick={(citationId) => {
+              const range = citationRanges.find((item) => item.id === citationId);
+              if (!range || !state.projectId) return;
+              void openReader({
+                projectId: state.projectId,
+                documentId: range.documentId ?? '',
+                start: range.sourceStart ?? 0,
+              }).then((result) => {
+                dispatch({
+                  type: 'status',
+                  status: result.ok ? '已在浮窗打开这条引用的来源' : errorText(result.code ?? 'INTERNAL_ERROR'),
+                });
+              });
+            }}
+          />
+  </section>
+  );
+
   return (
     <div className="workspace" data-testid="workspace">
       <header className="topbar">
@@ -1353,26 +1406,26 @@ export function App(): React.JSX.Element {
         <span className="panel-toggles">
           <button
             type="button"
-            onClick={() => updateLayout(toggleStack(layout))}
+            onClick={() => toggleStackPreset()}
             data-testid="stack-panels"
-            title="把目录与对话叠成一栏（标签切换）"
+            title="把目录叠进对话的标签组（再点一次拆回左侧）"
           >
-            {layout.stacked ? '并排' : '叠放'}
+            叠放
           </button>
           <button
             type="button"
-            onClick={() => updateLayout(togglePanel(layout, 'catalog'))}
+            onClick={() => updateLayout(togglePanelHidden(layout, 'catalog'))}
             data-testid="toggle-catalog"
             title="Ctrl+1"
           >
             目录
           </button>
-          <button type="button" onClick={() => updateLayout(togglePanel(layout, 'agent'))} data-testid="toggle-agent" title="Ctrl+2">
+          <button type="button" onClick={() => updateLayout(togglePanelHidden(layout, 'agent'))} data-testid="toggle-agent" title="Ctrl+2">
             对话
           </button>
           <button
             type="button"
-            onClick={() => updateLayout(togglePanel(layout, 'editor'))}
+            onClick={() => updateLayout(togglePanelHidden(layout, 'editor'))}
             data-testid="toggle-editor"
             title="Ctrl+3"
           >
@@ -1412,79 +1465,15 @@ export function App(): React.JSX.Element {
         </button>
       </header>
 
-      <main className="body" style={{ gridTemplateColumns: gridColumns(layout) }} data-testid="workspace-body">
-        {layout.stacked ? (
-          <div className="stacked-leaf" data-testid="stacked-leaf">
-            <div className="stack-tabs" data-testid="stack-tabs" role="tablist">
-              {(['catalog', 'agent'] as const).map((panelId) => (
-                <button
-                  key={panelId}
-                  type="button"
-                  role="tab"
-                  aria-selected={layout.stackActive === panelId}
-                  className={layout.stackActive === panelId ? 'stack-tab active' : 'stack-tab'}
-                  onClick={() => updateLayout(setStackActive(layout, panelId))}
-                  disabled={!isPanelVisible(layout, panelId)}
-                  data-testid={`stack-tab-${panelId}`}
-                  title={isPanelVisible(layout, panelId) ? `切到${panelId === 'catalog' ? '目录' : '对话'}` : '这一栏已隐藏'}
-                >
-                  {panelId === 'catalog' ? '目录' : '对话'}
-                </button>
-              ))}
-              <span className="grow" />
-              <button
-                type="button"
-                onClick={() => updateLayout(toggleStack(layout))}
-                data-testid="unstack-panels"
-                title="取消叠放（恢复并排）"
-              >
-                并排
-              </button>
-            </div>
-            <div className="stack-content">
-              {layout.stackActive === 'catalog' ? catalogPane : agentPane}
-            </div>
-          </div>
-        ) : (
-          <>
-            {catalogPane}
-            {agentPane}
-          </>
-        )}
-        {isPanelVisible(layout, 'editor') ? (
-        <section className="writing">
-          <div className="chapter-head">
-            <h1 data-testid="chapter-title">{state.chapter?.title ?? '选择一章开始写'}</h1>
-            <span className={finalStatus ? 'badge-final' : 'badge-draft'} data-testid="chapter-status">
-              {finalStatus ? '已定稿' : state.chapter ? '草稿' : '—'}
-            </span>
-            <span className={`dirty-${dirty ? 'yes' : 'no'}`} data-testid="dirty-state">
-              {dirty ? '有未保存的修改' : state.chapter ? '已保存' : '—'}
-            </span>
-          </div>
-          <PlainTextEditor
-            ref={editorRef}
-            initialText={state.chapter?.content ?? ''}
-            editable={Boolean(state.chapter) && !finalStatus}
-            onChange={(text) => dispatch({ type: 'draftChanged', text })}
-            citationRanges={citationRanges}
-            onCitationClick={(citationId) => {
-              const range = citationRanges.find((item) => item.id === citationId);
-              if (!range || !state.projectId) return;
-              void openReader({
-                projectId: state.projectId,
-                documentId: range.documentId ?? '',
-                start: range.sourceStart ?? 0,
-              }).then((result) => {
-                dispatch({
-                  type: 'status',
-                  status: result.ok ? '已在浮窗打开这条引用的来源' : errorText(result.code ?? 'INTERNAL_ERROR'),
-                });
-              });
-            }}
-          />
-        </section>
-        ) : null}
+      <main className="body dock-body" data-testid="workspace-body">
+        <DockView
+          layout={layout}
+          onChange={updateLayout}
+          renderPanel={(panel) => (panel === 'catalog' ? catalogPane : panel === 'agent' ? agentPane : editorPane)}
+          collapsedPanels={layout.catalogCollapsed ? ['catalog'] : []}
+          onExpand={() => updateLayout(toggleCatalogCollapsed(layout))}
+          onReset={() => void resetToDefault()}
+        />
       </main>
 
       {drawer ? (
