@@ -267,6 +267,13 @@ smoke ok
 这条链路就是迁移清单要求的「首个交付切片」：进入作品 → 打开章节 → 选区改写 → 检查差异 → 确认 → 恢复旧稿。
 
 
+## E3 追加 · 运行中出事故的两种语义（本轮）
+
+| 项 | 通过条件 | 验证 | 结果 |
+|---|---|---|---|
+| E3-05 | 运行中切写入目标 | 本次运行继续落在**冻结**的目标章，候选只出现在那一章；下一次运行才用新目标 | `tests/integration/test_run_target_freeze.py::test_switching_target_mid_run_keeps_the_frozen_chapter` |
+| E3-06 | 运行期间正文被改（目标修订过期） | 候选基准仍是运行开始时的修订；确认回 `409 CANDIDATE_STALE`，正文保持作者那版，列表里 `can_apply=false` / `stale=true` | 同上 `::test_stale_target_revision_blocks_candidate_apply` |
+
 ## E1 · 桌面工作区（本轮起步）
 
 | 项 | 通过条件（迁移清单 E1） | 验证 | 结果 |
