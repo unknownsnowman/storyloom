@@ -909,7 +909,7 @@ def e2_smoke_data(suite: Suite) -> None:
 
 def e3_smoke_data(suite: Suite) -> None:
     """E3 数据模式自检：选区改写 → Agent 运行（SSE）→ 候选 → 确认 → 恢复旧稿。"""
-    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=45)
+    _smoke_data(suite, label="E3-04 数据模式自检（选区改写 / 运行 / 候选 / 恢复 / 设置 / 交接 / 布局）", minimum=50)
 
 
 E2_CHECKS = [
@@ -929,7 +929,7 @@ E3_CHECKS = [
 
 def e1_smoke_data(suite: Suite) -> None:
     """E1 数据模式自检：折叠 / 隐藏 / 拖拽 / 落盘 / 恢复默认（同一份 smoke 的布局段）。"""
-    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=45)
+    _smoke_data(suite, label="E1-03 数据模式自检（折叠 / 隐藏 / 拖拽 / 布局落盘 / 恢复默认）", minimum=50)
 
 
 E1_CHECKS = [

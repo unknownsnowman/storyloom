@@ -692,3 +692,32 @@ button.danger {
   font-size: 13px;
   color: var(--muted);
 }
+
+.chapter-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.chapter-row .chapter {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chapter-actions {
+  display: none;
+  gap: 2px;
+}
+
+.chapter-row:hover .chapter-actions {
+  display: inline-flex;
+}
+
+.chapter-actions button {
+  padding: 1px 5px;
+  font-size: 11px;
+  line-height: 1.4;
+}

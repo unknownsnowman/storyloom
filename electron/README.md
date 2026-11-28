@@ -84,7 +84,8 @@ cd electron && npm run test                                        :: contract.t
   ——`smoke-data.mjs` 一条命令跑通「选区改写 → 运行 → 候选 → 确认 → 恢复旧稿 → 设置 → 交接」
 
 - **E1 桌面工作区（起步）**：三栏（目录/Agent/Tiptap）、拖拽改宽、折叠与显隐（Ctrl+1/2/3）、
-  恢复默认（Ctrl+Shift+L）、布局落盘到 `userData/wenmo-layout.json`、窄窗口自动折叠
+  恢复默认（Ctrl+Shift+L）、布局落盘到 `userData/wenmo-layout.json`、窄窗口自动折叠、
+  卷章维护（新建作品/卷/章、重命名、卷内上下移）
 
 下一步：E3 只剩真实模型联调（生成时切章 / 断线 / 目标修订过期）→ E1 剩余（新建卷章与排序、标签叠放、独立浮窗与双屏）
 → E4 资料·记忆·故事线 → E5 打包与默认入口。

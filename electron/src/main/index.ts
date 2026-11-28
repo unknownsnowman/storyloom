@@ -173,6 +173,38 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     10000,
   );
 
+  // ---- E1：卷章维护（新建卷/章、重命名、上下移）
+  await run('window.__wenmoSmoke.newVolume("第二卷 断剑")');
+  await expect(
+    '新建卷出现在目录',
+    'window.__wenmoSmoke.treeTitles().some((volume) => volume.volume === "第二卷 断剑")',
+  );
+  await run('window.__wenmoSmoke.newChapter("第四章 收束")');
+  await expect(
+    '新建章落在最后一卷',
+    'window.__wenmoSmoke.treeTitles().at(-1).chapters.includes("第四章 收束")',
+  );
+
+  const firstChapterId = (await run('window.__wenmoSmoke.snapshot()')) as { chapterId: string | null };
+  if (!firstChapterId.chapterId) throw new Error('自检失败：当前没有打开的章节');
+  await run(`window.__wenmoSmoke.renameChapter(${JSON.stringify(firstChapterId.chapterId)}, "第一章 雨夜（改）")`);
+  await expect(
+    '重命名落到目录',
+    'window.__wenmoSmoke.treeTitles().some((volume) => volume.chapters.includes("第一章 雨夜（改）"))',
+  );
+  await expect(
+    '打开中的章节标题同步',
+    'document.querySelector("[data-testid=chapter-title]").textContent.includes("（改）")',
+  );
+
+  const secondChapter = (await run('window.__wenmoSmoke.treeTitles()')) as Array<{ chapters: string[] }>;
+  await run('window.__wenmoSmoke.moveChapter(window.__wenmoSmoke.snapshot().chapterId, "down")');
+  await expect(
+    '下移后目录顺序变化',
+    '(() => { const t = window.__wenmoSmoke.treeTitles()[0].chapters; return t.indexOf("第一章 雨夜（改）") > 0; })()',
+  );
+  void secondChapter;
+
   // ---- E3 收尾：设置（凭据 / 连接测试 / 默认模型 / 向量化）
   await run('window.__wenmoSmoke.openDialog("settings")');
   await expect('设置对话框打开', 'window.__wenmoSmoke.dialogState().settings');

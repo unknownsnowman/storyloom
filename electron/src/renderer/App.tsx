@@ -38,6 +38,7 @@ import {
 import { call, loadLayout, resetLayout, saveLayout, startRunStream, subscribeRunEvents } from './api/client.ts';
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { CandidateDialog } from './components/CandidateDialog.tsx';
+import { PromptDialog } from './components/PromptDialog.tsx';
 import { HandoffDialog } from './components/HandoffDialog.tsx';
 import { RevisionDialog } from './components/RevisionDialog.tsx';
 import { SettingsDialog } from './components/SettingsDialog.tsx';
@@ -61,6 +62,16 @@ export function App(): React.JSX.Element {
   const [pending, setPending] = useState<Pending | null>(null);
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
   const [candidateOpen, setCandidateOpen] = useState<CandidateOpen>(null);
+  const [prompt, setPrompt] = useState<
+    | null
+    | {
+        kind: 'project' | 'volume' | 'chapter' | 'rename-chapter';
+        title: string;
+        label: string;
+        initial: string;
+        chapterId?: string;
+      }
+  >(null);
   const [handoffPreview, setHandoffPreview] = useState<{ summary: string; turns: number } | null>(null);
   const [handoffLabel, setHandoffLabel] = useState<string | null>(null);
   const [handoffs, setHandoffs] = useState<Record<string, string>>({});
@@ -286,6 +297,99 @@ export function App(): React.JSX.Element {
       applyChapter(result.data, result.data.content ?? '');
     },
     [applyChapter],
+  );
+
+  const reloadTree = useCallback(async () => {
+    const projectId = latest.current.state.projectId;
+    if (!projectId) return;
+    const result = await call<ProjectTree>({ action: 'projects.tree', projectId });
+    if (result.ok) dispatch({ type: 'treeLoaded', tree: result.data });
+  }, []);
+
+  const createProject = useCallback(async (title: string) => {
+    const result = await call<Project>({ action: 'projects.create', title });
+    if (!result.ok) {
+      dispatch({ type: 'status', status: errorText(result.code) });
+      return;
+    }
+    dispatch({ type: 'projectsLoaded', projects: [result.data, ...latest.current.state.projects] });
+    dispatch({ type: 'projectSelected', projectId: result.data.id });
+    dispatch({ type: 'status', status: `已新建作品《${result.data.title}》` });
+  }, []);
+
+  const createVolume = useCallback(
+    async (title: string) => {
+      const projectId = latest.current.state.projectId;
+      if (!projectId) return;
+      const result = await call<{ id: string; title: string }>({ action: 'volumes.create', projectId, title });
+      dispatch({
+        type: 'status',
+        status: result.ok ? `已新建卷《${result.data.title}》` : errorText(result.code),
+      });
+      await reloadTree();
+    },
+    [reloadTree],
+  );
+
+  const createChapter = useCallback(
+    async (title: string) => {
+      const projectId = latest.current.state.projectId;
+      const tree = latest.current.state.tree;
+      if (!projectId || !tree?.volumes.length) {
+        dispatch({ type: 'status', status: '先建一个卷，再建章' });
+        return;
+      }
+      const volumeId = tree.volumes[tree.volumes.length - 1]?.id;
+      const result = await call<Chapter>({ action: 'chapters.create', projectId, title, volumeId });
+      dispatch({ type: 'status', status: result.ok ? `已新建章《${result.data.title}》` : errorText(result.code) });
+      await reloadTree();
+    },
+    [reloadTree],
+  );
+
+  const renameChapter = useCallback(
+    async (chapterId: string, title: string) => {
+      const result = await call<Chapter>({ action: 'chapters.patch', chapterId, title });
+      if (!result.ok) {
+        dispatch({ type: 'status', status: errorText(result.code) });
+        return;
+      }
+      dispatch({ type: 'status', status: `已改名为《${result.data.title}》` });
+      await reloadTree();
+      if (latest.current.state.chapter?.id === chapterId) {
+        dispatch({ type: 'chapterOpened', chapter: result.data, text: latest.current.state.draft?.text ?? '' });
+      }
+    },
+    [reloadTree],
+  );
+
+  /** 卷内上移/下移一章（后端会重排 order_index 与 global_index）。 */
+  const moveChapter = useCallback(
+    async (chapterId: string, direction: 'up' | 'down') => {
+      const tree = latest.current.state.tree;
+      if (!tree) return;
+      const volume = tree.volumes.find((item) => item.chapters.some((chapter) => chapter.id === chapterId));
+      if (!volume) return;
+      const index = volume.chapters.findIndex((chapter) => chapter.id === chapterId);
+      const target = direction === 'up' ? index : index + 2; // 后端 index 从 1 起
+      if (target < 1 || target > volume.chapters.length) {
+        dispatch({ type: 'status', status: direction === 'up' ? '已经是这一卷的第一章' : '已经是这一卷的最后一章' });
+        return;
+      }
+      const result = await call<Chapter>({
+        action: 'chapters.move',
+        chapterId,
+        volumeId: volume.id,
+        index: target,
+      });
+      if (!result.ok) {
+        dispatch({ type: 'status', status: errorText(result.code) });
+        return;
+      }
+      dispatch({ type: 'status', status: `已${direction === 'up' ? '上移' : '下移'}《${result.data.title}》` });
+      await reloadTree();
+    },
+    [reloadTree],
   );
 
   const dirty = isDirty(state);
@@ -704,6 +808,16 @@ export function App(): React.JSX.Element {
         element.click();
         return true;
       },
+      newProject: (title: string) => createProject(title),
+      newVolume: (title: string) => createVolume(title),
+      newChapter: (title: string) => createChapter(title),
+      renameChapter: (chapterId: string, title: string) => renameChapter(chapterId, title),
+      moveChapter: (chapterId: string, direction: 'up' | 'down') => moveChapter(chapterId, direction),
+      treeTitles: () =>
+        (latest.current.state.tree?.volumes ?? []).map((volume) => ({
+          volume: volume.title,
+          chapters: volume.chapters.map((chapter) => chapter.title),
+        })),
       layout: () => layoutRef.current,
       togglePanel: (panel: 'catalog' | 'agent' | 'editor') => updateLayout(togglePanel(layoutRef.current, panel)),
       toggleCatalog: () => updateLayout(toggleCatalog(layoutRef.current)),
@@ -725,10 +839,15 @@ export function App(): React.JSX.Element {
       delete (window as unknown as { __wenmoSmoke?: typeof hook }).__wenmoSmoke;
     };
   }, [
+    createChapter,
+    createProject,
+    createVolume,
+    moveChapter,
     newSession,
     openCandidateById,
     openChapter,
     openSelectionRewrite,
+    renameChapter,
     requestResume,
     save,
     sendMessage,
@@ -761,6 +880,13 @@ export function App(): React.JSX.Element {
         <span className="grow" />
         <button type="button" onClick={() => void save()} disabled={!dirty || state.saving} data-testid="save">
           {state.saving ? '保存中…' : '保存正文'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setPrompt({ kind: 'project', title: '新建作品', label: '作品名', initial: '' })}
+          data-testid="new-project"
+        >
+          新建作品
         </button>
         <span className="panel-toggles">
           <button
@@ -818,6 +944,26 @@ export function App(): React.JSX.Element {
         <aside className="tree" data-testid="chapter-tree">
           <div className="tree-head">
             <h2>章节目录</h2>
+            <button
+              type="button"
+              onClick={() =>
+                setPrompt({ kind: 'volume', title: '新建卷', label: '卷名', initial: '第 N 卷' })
+              }
+              data-testid="new-volume"
+              title="新建卷"
+            >
+              ＋卷
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setPrompt({ kind: 'chapter', title: '新建章', label: '章名', initial: '第 N 章' })
+              }
+              data-testid="new-chapter"
+              title="新建章（建在最后一卷）"
+            >
+              ＋章
+            </button>
             <button type="button" onClick={() => updateLayout(toggleCatalog(layout))} data-testid="collapse-catalog" title="折叠目录">
               «
             </button>
@@ -826,17 +972,52 @@ export function App(): React.JSX.Element {
             <section key={volume.id}>
               <p className="volume-title">{volume.title}</p>
               {volume.chapters.map((chapter) => (
-                <button
-                  type="button"
-                  key={chapter.id}
-                  className={chapter.id === state.chapter?.id ? 'chapter current' : 'chapter'}
-                  onClick={() => requestChapter(chapter.id)}
-                  title={`r${chapter.current_revision} · ${chapter.word_count} 字`}
-                  data-testid={`chapter-item-${chapter.id}`}
-                >
-                  {chapter.title}
-                  {chapter.status === 'final' ? ' ·定稿' : ''}
-                </button>
+                <div className="chapter-row" key={chapter.id}>
+                  <button
+                    type="button"
+                    className={chapter.id === state.chapter?.id ? 'chapter current' : 'chapter'}
+                    onClick={() => requestChapter(chapter.id)}
+                    title={`r${chapter.current_revision} · ${chapter.word_count} 字`}
+                    data-testid={`chapter-item-${chapter.id}`}
+                  >
+                    {chapter.title}
+                    {chapter.status === 'final' ? ' ·定稿' : ''}
+                  </button>
+                  <span className="chapter-actions">
+                    <button
+                      type="button"
+                      title="重命名"
+                      data-testid={`rename-chapter-${chapter.id}`}
+                      onClick={() =>
+                        setPrompt({
+                          kind: 'rename-chapter',
+                          title: '重命名章节',
+                          label: '章名',
+                          initial: chapter.title,
+                          chapterId: chapter.id,
+                        })
+                      }
+                    >
+                      改
+                    </button>
+                    <button
+                      type="button"
+                      title="上移"
+                      data-testid={`move-up-${chapter.id}`}
+                      onClick={() => void moveChapter(chapter.id, 'up')}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      title="下移"
+                      data-testid={`move-down-${chapter.id}`}
+                      onClick={() => void moveChapter(chapter.id, 'down')}
+                    >
+                      ↓
+                    </button>
+                  </span>
+                </div>
               ))}
             </section>
           ))}
@@ -974,6 +1155,23 @@ export function App(): React.JSX.Element {
               end: selection.end,
               label: `${state.chapter?.title ?? ''} 选区 ${selection.start}–${selection.end}`,
             });
+          }}
+        />
+      ) : null}
+
+      {prompt ? (
+        <PromptDialog
+          title={prompt.title}
+          label={prompt.label}
+          initial={prompt.initial}
+          onClose={() => setPrompt(null)}
+          onConfirm={(value) => {
+            const current = prompt;
+            setPrompt(null);
+            if (current.kind === 'project') void createProject(value);
+            else if (current.kind === 'volume') void createVolume(value);
+            else if (current.kind === 'chapter') void createChapter(value);
+            else if (current.kind === 'rename-chapter' && current.chapterId) void renameChapter(current.chapterId, value);
           }}
         />
       ) : null}

@@ -28,6 +28,7 @@ const uuid = () => crypto.randomUUID();
 const db = {
   projectId: uuid(),
   volumeId: uuid(),
+  volumes: [],
   chapters: new Map(),
   sessions: new Map(),
   messages: [], // {id, session_id, run_id, role, parts, created_at}
@@ -60,6 +61,7 @@ function seedChapter(title, order, content) {
   return chapter;
 }
 
+db.volumes.push({ id: db.volumeId, title: '第一卷 雨与剑' });
 seedChapter('第一章 雨夜', 1, '雨夜里，顾青推门进来，斗笠上的水顺着门槛淌。\n\n他把断剑放在桌上，没说话。\n');
 seedChapter('第二章 断剑', 2, '顾青在灯下看了很久，认出剑身上的「砚」字。\n');
 seedChapter('第三章 空稿', 3, '');
@@ -103,14 +105,14 @@ function treeOut() {
   const chapters = [...db.chapters.values()].sort((a, b) => a.global_index - b.global_index);
   return {
     project: projectOut(),
-    volumes: [
-      {
-        id: db.volumeId,
-        title: '第一卷 雨与剑',
-        order_index: 1,
-        chapters: chapters.map((chapter) => chapterOut(chapter, { withContent: false })),
-      },
-    ],
+    volumes: db.volumes.map((volume, index) => ({
+      id: volume.id,
+      title: volume.title,
+      order_index: index + 1,
+      chapters: chapters
+        .filter((chapter) => chapter.volume_id === volume.id)
+        .map((chapter) => chapterOut(chapter, { withContent: false })),
+    })),
     chapter_count: chapters.length,
     total_word_count: chapters.reduce((total, chapter) => {
       const current = chapter.revisions.at(-1);
@@ -701,6 +703,60 @@ function route(method, pathname, query, body) {
     }
   }
 
+  // ---- 目录维护：新建作品 / 卷 / 章，重命名章，移动章
+  if (method === 'POST' && pathname === '/api/projects') {
+    return json(201, {
+      id: uuid(),
+      title: String(body?.title ?? '新作品'),
+      description: String(body?.description ?? ''),
+      local_only: false,
+      created_at: now(),
+      updated_at: now(),
+    });
+  }
+  if (method === 'POST' && pathname === `/api/projects/${db.projectId}/volumes`) {
+    const volume = { id: uuid(), title: String(body?.title ?? '新卷'), order_index: 999, chapter_count: 0 };
+    db.volumes.push(volume);
+    return json(201, volume);
+  }
+  if (method === 'POST' && pathname === `/api/projects/${db.projectId}/chapters`) {
+    const volumeId = String(body?.volume_id ?? db.volumes[0].id);
+    const chapter = seedChapter(String(body?.title ?? '新章'), [...db.chapters.values()].length + 1, '');
+    chapter.volume_id = volumeId;
+    return json(201, chapterOut(chapter));
+  }
+  const moveMatch = pathname.match(/^\/api\/chapters\/([0-9a-f-]{36})\/(move|finalize|reopen)$/);
+  if (moveMatch && method === 'POST') {
+    const chapter = db.chapters.get(moveMatch[1]);
+    if (!chapter) return error(404, 'NOT_FOUND', '章节不存在', {});
+    if (moveMatch[2] === 'move') {
+      // 与真后端同语义：插到目标卷第 index 位（1 起，越界夹到末尾），再重排卷内序号与全书序号
+      const targetVolumeId = String(body?.volume_id ?? chapter.volume_id);
+      if (!db.volumes.some((volume) => volume.id === targetVolumeId)) {
+        return error(404, 'VOLUME_NOT_FOUND', '目标卷不存在', {});
+      }
+      const siblings = [...db.chapters.values()]
+        .filter((item) => item.volume_id === targetVolumeId && item.id !== chapter.id)
+        .sort((a, b) => a.order_index - b.order_index);
+      const index = Math.max(1, Number(body?.index ?? 1));
+      siblings.splice(Math.min(index - 1, siblings.length), 0, chapter);
+      chapter.volume_id = targetVolumeId;
+      siblings.forEach((item, position) => {
+        item.order_index = position + 1;
+      });
+      let global = 1;
+      for (const volume of db.volumes) {
+        for (const item of [...db.chapters.values()]
+          .filter((candidate) => candidate.volume_id === volume.id)
+          .sort((a, b) => a.order_index - b.order_index)) {
+          item.global_index = global;
+          global += 1;
+        }
+      }
+      return json(200, chapterOut(chapter));
+    }
+  }
+
   // ---- 章节
   const chapterMatch = pathname.match(/^\/api\/chapters\/([0-9a-f-]{36})(\/[a-z]+)?$/);
   if (chapterMatch) {
@@ -708,6 +764,10 @@ function route(method, pathname, query, body) {
     if (!chapter) return error(404, 'NOT_FOUND', '章节不存在', { id: chapterMatch[1] });
     const suffix = chapterMatch[2] ?? '';
     if (method === 'GET' && suffix === '') return json(200, chapterOut(chapter));
+    if (method === 'PATCH' && suffix === '' && body?.title) {
+      chapter.title = String(body.title);
+      return json(200, chapterOut(chapter));
+    }
     if (method === 'GET' && suffix === '/revisions') {
       return json(
         200,
