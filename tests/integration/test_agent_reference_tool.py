@@ -123,9 +123,7 @@ def test_reference_search_fails_loudly_without_project_or_query(client: TestClie
     assert empty.failure_code == "EMPTY_QUERY"
 
 
-def test_reference_search_without_hits_is_not_a_failure(
-    client: TestClient, created_projects: list[str]
-) -> None:
+def test_reference_search_without_hits_is_not_a_failure(client: TestClient, created_projects: list[str]) -> None:
     """库里没有任何资料时：`ok=True` + 空命中（"没查到"不是错误，模型可以换个说法再查）。
 
     注意：**有**资料但检索不到是很难稳定构造的（向量召回会给出低相关但高于阈值的结果），
