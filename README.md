@@ -40,6 +40,8 @@
 
 以 H·P·洛夫克拉夫特原著《疯狂山脉》为例。截图来自文墨的 Electron 客户端，正文取自 Markdown 样本，分析结果与对话为按原文整理的演示数据。
 
+译稿来源为 GitHub 上的《克苏鲁神话（中文合集）》。[Rhino-Nine/COC_ZH](https://github.com/Rhino-Nine/COC_ZH)
+
 **作品工作区** · 左侧浏览十二章目录，中间讨论丹弗斯外传的切入点，右侧查阅原作第十二章。
 
 ![《疯狂山脉》的作品目录、丹弗斯外传构思对话和第十二章正文](docs/screenshots/v1-mountains-workspace.png)
