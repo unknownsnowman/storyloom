@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from wenmo.core.errors import local_only_policy
 from wenmo.core.text import content_hash
+from wenmo.models.usage import usage_scope
 from wenmo.references import embedding
 from wenmo.storage.models.references import Chunk, Document, DocumentStatus, Library, LibraryDocument
 from wenmo.storage.models.writing import Project
@@ -166,7 +167,8 @@ def search(
     mode = "vector_lexical"
     degraded: str | None = None
     try:
-        query_vector = embedding.embed_query(text)
+        with usage_scope(project_id, "reference_search"):
+            query_vector = embedding.embed_query(text)
         # 必须 cast 成 float：`<=>` 表达式沿用列类型（vector），
         # 不 cast 会把距离套上 Vector 的结果解析器，变成 list 而不是数字
         distance = cast(Chunk.embedding.op("<=>")(format_vector(query_vector)), Float).label("distance")

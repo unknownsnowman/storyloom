@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorText } from '../../shared/errors.ts';
 import { failureText, jobBoard, jobSummary, resultHint, sortJobs, type JobRow } from '../../shared/jobs.ts';
 import { call } from '../api/client.ts';
+import { UsageSummary } from './UsageSummary.tsx';
 
 export interface JobsTabProps {
   projectId: string | null;
@@ -25,6 +26,7 @@ export interface JobsTabProps {
 export function JobsTab({ projectId, onStatus, onOpenBatch }: JobsTabProps): React.JSX.Element {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [usageRefresh, setUsageRefresh] = useState(0);
 
   const reload = useCallback(async () => {
     const result = await call<{ jobs: JobRow[] }>({
@@ -37,6 +39,7 @@ export function JobsTab({ projectId, onStatus, onOpenBatch }: JobsTabProps): Rea
       return;
     }
     setJobs(result.data.jobs ?? []);
+    setUsageRefresh((value) => value + 1);
   }, [onStatus, projectId]);
 
   useEffect(() => {
@@ -65,6 +68,7 @@ export function JobsTab({ projectId, onStatus, onOpenBatch }: JobsTabProps): Rea
         </button>
         <span className="hint">这里能看失败原因；「待审核」表示跑完了但结果要你在对应面板里确认</span>
       </div>
+      {projectId && <UsageSummary projectId={projectId} label="作品累计模型用量" refreshKey={usageRefresh} breakdown />}
 
       <ul className="list jobs-list" data-testid="jobs-list">
         {rows.map((job) => {

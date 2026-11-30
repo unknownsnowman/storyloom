@@ -9,7 +9,7 @@
  * 以后加能力（Agent 运行、资料、故事线）只往动作表里加，不加通道。
  */
 
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -31,6 +31,7 @@ export const LAYOUT_GET = 'wenmo:layout-get';
 export const LAYOUT_SAVE = 'wenmo:layout-save';
 export const LAYOUT_RESET = 'wenmo:layout-reset';
 export const UPLOAD_DOCUMENT = 'wenmo:upload-document';
+export const PREVIEW_BOOK = 'wenmo:preview-book';
 export const READER_OPEN = 'wenmo:reader-open';
 export const EXPORT_TEXT = 'wenmo:export-text';
 export const PANEL_FLOAT = 'wenmo:panel-float';
@@ -70,6 +71,17 @@ function failure(code: string, message: string, context: Record<string, unknown>
 }
 
 export function registerIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle('wenmo:open-web-source', async (event: IpcMainInvokeEvent, raw: unknown) => {
+    if (!trustedSender(event) || typeof raw !== 'string' || raw.length > 2048) return false;
+    try {
+      const url = new URL(raw);
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return false;
+      await shell.openExternal(url.href);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   ipcMain.handle(CHANNEL, async (event: IpcMainInvokeEvent, raw: unknown): Promise<CallEnvelope> => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
@@ -135,6 +147,38 @@ export function registerStreamIpc(getWindow: () => BrowserWindow | null): void {
  * 取消选择返回 `CANCELLED`（不是错误，界面不必弹红条）。
  */
 export function registerUploadIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle(PREVIEW_BOOK, async (event: IpcMainInvokeEvent): Promise<CallEnvelope> => {
+    const window = getWindow();
+    if (!window) return failure('NO_WINDOW', '窗口还没准备好');
+    if (!trustedSender(event)) return failure('INVALID_SENDER', '只接受本应用窗口主框架的调用');
+    const picked = await dialog.showOpenDialog(window, {
+      properties: ['openFile'],
+      filters: [{ name: '小说文件', extensions: ['txt', 'md', 'markdown', 'epub'] }],
+    });
+    const file = picked.filePaths[0];
+    if (picked.canceled || !file) return failure('CANCELLED', '没有选择文件');
+    let bytes: Buffer;
+    try {
+      const limit = 24 * 1024 * 1024;
+      if ((await fs.promises.stat(file)).size > limit) return failure('UPLOAD_TOO_LARGE', '小说文件上限为 24 MB');
+      bytes = await readFile(file);
+      if (bytes.length > limit) return failure('UPLOAD_TOO_LARGE', '小说文件上限为 24 MB');
+    } catch {
+      return failure('READ_FAILED', '无法读取所选文件');
+    }
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+      const token = process.env['WENMO_API_TOKEN'];
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const response = await fetch(
+        `${apiBaseUrl()}/api/book-imports?filename=${encodeURIComponent(path.basename(file))}`,
+        { method: 'POST', headers, body: new Uint8Array(bytes), redirect: 'error', signal: AbortSignal.timeout(60_000) },
+      );
+      return { ok: response.ok, status: response.status, data: await response.json() };
+    } catch {
+      return failure('CANNOT_CONNECT', '无法预览小说，请检查本地服务');
+    }
+  });
   ipcMain.handle(UPLOAD_DOCUMENT, async (event: IpcMainInvokeEvent, rawProjectId: unknown) => {
     const window = getWindow();
     if (!window) return failure('NO_WINDOW', '窗口还没准备好');
@@ -348,6 +392,7 @@ export function unregisterIpc(): void {
   ipcMain.removeHandler(LAYOUT_SAVE);
   ipcMain.removeHandler(LAYOUT_RESET);
   ipcMain.removeHandler(UPLOAD_DOCUMENT);
+  ipcMain.removeHandler(PREVIEW_BOOK);
   ipcMain.removeHandler(READER_OPEN);
   ipcMain.removeHandler(EXPORT_TEXT);
   ipcMain.removeHandler(PANEL_FLOAT);
@@ -357,6 +402,7 @@ export function unregisterIpc(): void {
   ipcMain.removeHandler(API_LOG);
   ipcMain.removeHandler(API_RESTART);
   ipcMain.removeHandler(CHANNEL);
+  ipcMain.removeHandler('wenmo:open-web-source');
   ipcMain.removeHandler(STREAM_START);
   ipcMain.removeHandler(STREAM_STOP);
 }

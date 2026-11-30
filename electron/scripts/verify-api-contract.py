@@ -754,8 +754,8 @@ def main() -> int:
                 second = asset_service.upsert_candidate(
                     session,
                     project_id=uuid.UUID(project_id),
-                    kind="foreshadow",
-                    name="契约伏笔",
+                    kind="entity",
+                    name="用于删除的契约实体",
                     fields={},
                     summary="没有证据的候选",
                     evidence=[],

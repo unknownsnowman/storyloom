@@ -14,7 +14,9 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -122,6 +124,7 @@ class ChapterRevision(Base):
     )
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    formats: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     word_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_by: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'user'"))
@@ -130,4 +133,23 @@ class ChapterRevision(Base):
     chapter: Mapped[Chapter] = relationship(back_populates="revisions")
 
 
-__all__ = ["Chapter", "ChapterRevision", "Project", "Volume"]
+class PlanningDocument(Base):
+    __tablename__ = "planning_documents"
+    __table_args__ = (
+        CheckConstraint("kind IN ('outline', 'design')", name="ck_planning_documents_kind"),
+        Index("ix_planning_documents_project_id", "project_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    formats: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+__all__ = ["Chapter", "ChapterRevision", "PlanningDocument", "Project", "Volume"]

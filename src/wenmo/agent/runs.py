@@ -34,6 +34,7 @@ from wenmo.agent.intent import parse_intent
 from wenmo.agent.tools.registry import ToolRegistry, assemble_registry
 from wenmo.core.enums import TERMINAL_RUN_STATUSES, RunStatus
 from wenmo.core.errors import (
+    ApiError,
     not_found,
     reference_too_long,
     request_key_conflict,
@@ -65,7 +66,7 @@ def create_session(
     if project_id is not None:
         _require_project(session, project_id)
     if chapter_id is not None:
-        _require_chapter(session, chapter_id)
+        _require_chapter(session, chapter_id, project_id=project_id)
     if handoff_id is not None:
         _require_handoff(session, handoff_id, project_id=project_id)
     if storyline_id is not None:
@@ -112,10 +113,10 @@ def update_session_target(
     """更新"正在看的章"与"固定的写入目标"（两者独立）。"""
     agent_session = get_session(session, session_id)
     if chapter_id is not None:
-        _require_chapter(session, chapter_id)
+        _require_chapter(session, chapter_id, project_id=agent_session.project_id)
         agent_session.chapter_id = chapter_id
     if write_target_chapter_id is not None:
-        _require_chapter(session, write_target_chapter_id)
+        _require_chapter(session, write_target_chapter_id, project_id=agent_session.project_id)
         agent_session.write_target_chapter_id = write_target_chapter_id
     if title is not None:
         agent_session.title = title
@@ -337,9 +338,7 @@ def _freeze_target(
     chapter_id = explicit_chapter_id or agent_session.write_target_chapter_id
     if chapter_id is None:
         return None, None
-    chapter = session.scalars(select(Chapter).where(Chapter.id == chapter_id)).first()
-    if chapter is None:
-        raise not_found("章节", chapter_id)
+    chapter = _require_chapter(session, chapter_id, project_id=agent_session.project_id)
     return chapter.id, chapter.current_revision
 
 
@@ -392,14 +391,16 @@ def _require_project(session: Session, project_id: uuid.UUID) -> None:
         raise not_found("作品", project_id)
 
 
-def _require_chapter(session: Session, chapter_id: uuid.UUID) -> None:
-    exists = session.scalars(select(Chapter.id).where(Chapter.id == chapter_id)).first()
-    if exists is None:
+def _require_chapter(session: Session, chapter_id: uuid.UUID, *, project_id: uuid.UUID | None) -> Chapter:
+    chapter = session.get(Chapter, chapter_id)
+    if chapter is None:
         raise not_found("章节", chapter_id)
+    if project_id is not None and chapter.project_id != project_id:
+        raise ApiError(409, "CHAPTER_PROJECT_MISMATCH", "章节属于另一个作品")
+    return chapter
 
 
 def _require_storyline(session: Session, storyline_id: uuid.UUID, *, project_id: uuid.UUID | None) -> None:
-    from wenmo.core.errors import ApiError
     from wenmo.storage.models.storyline import Storyline
 
     row = session.scalars(select(Storyline).where(Storyline.id == storyline_id)).first()
@@ -414,12 +415,8 @@ def _require_handoff(session: Session, handoff_id: uuid.UUID, *, project_id: uui
 
     handoff = handoff_service.get(session, handoff_id)
     if handoff.removed_at is not None:
-        from wenmo.core.errors import ApiError
-
         raise ApiError(409, "HANDOFF_REMOVED", "这份交接已被移除，不能再使用")
     if project_id is not None and handoff.project_id != project_id:
-        from wenmo.core.errors import ApiError
-
         raise ApiError(409, "HANDOFF_PROJECT_MISMATCH", "交接快照属于另一个作品")
 
 

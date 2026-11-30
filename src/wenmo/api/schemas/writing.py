@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class StrictModel(BaseModel):
@@ -69,6 +70,17 @@ class ChapterMove(StrictModel):
     index: int = Field(ge=1, description="目标卷内的位置，1 起")
 
 
+class InlineFormat(StrictModel):
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    size: int | None = Field(default=None, ge=8, le=72)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    bold: bool | None = None
+    italic: bool | None = None
+    align: Literal["left", "center", "right"] | None = None
+    indent: bool | None = None
+
+
 class ChapterOut(BaseModel):
     id: str
     project_id: str
@@ -82,6 +94,7 @@ class ChapterOut(BaseModel):
     word_count: int = 0
     content: str | None = None
     content_hash: str | None = None
+    formats: list[InlineFormat] | None = None
 
 
 class ChapterTreeNode(BaseModel):
@@ -113,6 +126,7 @@ class ProjectTreeOut(BaseModel):
 
 class ContentWrite(StrictModel):
     content: str
+    formats: list[InlineFormat] | None = Field(default=None, max_length=50000)
     expected_revision: int = Field(ge=0)
 
 
@@ -123,6 +137,7 @@ class RevisionOut(BaseModel):
     content_hash: str
     created_at: str
     content: str | None = None
+    formats: list[InlineFormat] | None = None
     diff: dict[str, Any] | None = None
 
 
@@ -213,3 +228,36 @@ class FinalizeOut(BaseModel):
     chapter: ChapterOut
     job_id: str | None = None
     job_created: bool = False
+
+
+# ---------------------------------------------------------------- 大纲与设计集
+
+
+PlanningKind = Literal["outline", "design"]
+PlanningTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class PlanningCreate(StrictModel):
+    kind: PlanningKind
+    title: PlanningTitle
+
+
+class PlanningSave(StrictModel):
+    title: PlanningTitle
+    content: str
+    formats: list[InlineFormat] | None = Field(default=None, max_length=50000)
+    expected_version: int = Field(ge=0)
+
+
+class PlanningSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    project_id: UUID
+    kind: PlanningKind
+    title: str
+    version: int
+
+
+class PlanningDetail(PlanningSummary):
+    content: str
+    formats: list[InlineFormat] | None

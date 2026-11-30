@@ -1,12 +1,4 @@
-"""作品资产：抽取候选、版本、证据、审核。
-
-规则（规格 W3）：
-
-- 抽取永远先落**候选**，绝不直接把模型输出当事实
-- 同名同类型在作品内只有一个资产；第二次抽到同一个东西就加一版
-- 已确认资产如果又被抽到"说法不一样"，置 `needs_review` 并把差异写进 `note`（冲突裁决入口）
-- 只有"已确认 + 至少一条有效证据"的资产参与写作（`recall.py` 负责过滤）
-"""
+"""作品资产、累积更新、版本、证据与审核。"""
 
 from __future__ import annotations
 
@@ -14,10 +6,10 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from wenmo.core.errors import ApiError, not_found
+from wenmo.core.errors import ApiError, not_found, stale_revision
 from wenmo.core.text import utf16_slice
 from wenmo.storage.models.memory import (
     ASSET_KINDS,
@@ -27,6 +19,7 @@ from wenmo.storage.models.memory import (
     AssetStatus,
     AssetVersion,
 )
+from wenmo.storage.models.writing import Project
 from wenmo.writing import chapters as chapter_service
 
 KIND_LABELS = {
@@ -71,17 +64,22 @@ def upsert_candidate(
     aliases: list[str] | None = None,
     evidence: list[EvidenceInput] | None = None,
     created_by: str = "agent",
+    automatic: bool = False,
 ) -> UpsertOutcome:
-    """登记一条候选（或给已有资产加一版）。同一次抽取重复登记是幂等的。"""
+    """登记候选，或合并有正文依据的自动抽取。"""
     if kind not in ASSET_KINDS:
         raise ApiError(422, "ASSET_KIND_INVALID", f"不支持的资产类型：{kind}", context={"kind": kind})
     clean_name = (name or "").strip()
     if not clean_name:
         raise ApiError(422, "ASSET_NAME_EMPTY", "资产名不能为空")
 
-    asset = session.scalars(
-        select(Asset).where(Asset.project_id == project_id, Asset.kind == kind, Asset.name == clean_name)
-    ).first()
+    session.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    matches = select(Asset).where(Asset.project_id == project_id, Asset.kind == kind)
+    asset = session.scalars(matches.where(Asset.name == clean_name).with_for_update()).first()
+    if asset is None and automatic:
+        by_alias = session.scalars(matches.where(Asset.aliases.contains([clean_name])).limit(2).with_for_update()).all()
+        if len(by_alias) == 1:
+            asset = by_alias[0]
     created = asset is None
     if asset is None:
         asset = Asset(
@@ -89,16 +87,18 @@ def upsert_candidate(
             kind=kind,
             name=clean_name,
             aliases=list(aliases or []),
-            status=AssetStatus.candidate,
+            status=AssetStatus.confirmed if automatic else AssetStatus.candidate,
             current_version=0,
         )
         session.add(asset)
         session.flush()
-    elif aliases:
+    if automatic:
+        return _merge_extraction(session, asset, created, fields, summary, aliases or [], evidence or [])
+    if aliases:
         merged = sorted({*asset.aliases, *[item for item in aliases if item]})
         asset.aliases = merged
 
-    next_version = asset.current_version + 1
+    next_version = _next_version(session, asset)
     conflict_fields: tuple[str, ...] = ()
     if not created:
         previous = session.scalars(
@@ -157,6 +157,167 @@ def upsert_candidate(
     )
 
 
+def _next_version(session: Session, asset: Asset) -> int:
+    latest = session.scalar(select(func.max(AssetVersion.version)).where(AssetVersion.asset_id == asset.id))
+    return (latest or 0) + 1
+
+
+def _merge_extraction(
+    session: Session, asset: Asset, created: bool, fields: dict[str, Any],
+    summary: str, aliases: list[str], evidence: list[EvidenceInput],
+) -> UpsertOutcome:
+    history = session.scalars(
+        select(AssetVersion)
+        .where(AssetVersion.asset_id == asset.id, AssetVersion.version <= asset.current_version)
+        .order_by(AssetVersion.version)
+    ).all()
+    current = history[-1] if history else None
+    if asset.status == AssetStatus.rejected and current is not None:
+        session.commit()
+        return UpsertOutcome(asset, current, False, extras={"duplicate": True})
+
+    # Reassemble legacy chapter fragments the first time this asset is updated.
+    base = history
+    if current is not None and current.created_by != "agent":
+        base = [current]
+    merged = {key: value for row in base for key, value in row.fields.items()}
+    summaries = [row.summary for row in base]
+    protected = set()
+    protected_summary = False
+    for index, row in enumerate(history):
+        if row.created_by != "author_edit":
+            continue
+        prior = history[index - 1] if index else None
+        old = prior.fields if prior else {}
+        protected.update(key for key in old.keys() | row.fields.keys() if (key in old, old.get(key)) != (
+            key in row.fields, row.fields.get(key)
+        ))
+        protected_summary |= row.summary != (prior.summary if prior else "")
+    merged.update({
+        key: value for key, value in fields.items()
+        if key not in protected and key != "book_finding_id" and value not in (None, "")
+    })
+    if not protected_summary:
+        summaries.append(summary)
+    combined = current.summary if protected_summary and current else "\n".join(
+        dict.fromkeys(line.strip() for value in summaries for line in value.splitlines() if line.strip())
+    )
+    asset.aliases = list(dict.fromkeys([*(asset.aliases or []), *aliases]))
+    version = current
+    changed = current is None or current.fields != merged or current.summary != combined
+    if changed:
+        version = AssetVersion(
+            asset_id=asset.id, version=_next_version(session, asset), fields=merged, summary=combined,
+            created_by="chapter_extract",
+        )
+        session.add(version)
+        asset.current_version = version.version
+    assert version is not None
+    added = _attach_evidence(session, asset=asset, version=version.version, evidence=evidence)
+    if added or _has_valid_evidence(session, asset):
+        asset.status = AssetStatus.confirmed
+        asset.note = ""
+    session.commit()
+    return UpsertOutcome(asset, version, created, evidence_count=added, extras={"duplicate": not changed})
+
+
+def _has_valid_evidence(session: Session, asset: Asset) -> bool:
+    return session.scalar(
+        select(AssetEvidence.id).where(AssetEvidence.asset_id == asset.id, AssetEvidence.valid.is_(True)).limit(1)
+    ) is not None
+
+
+def edit_asset(
+    session: Session, *, asset_id: uuid.UUID, expected_version: int, name: str, summary: str, fields: dict[str, Any]
+) -> Asset:
+    project_id = session.scalar(select(Asset.project_id).where(Asset.id == asset_id))
+    session.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    asset = get_asset(session, asset_id, lock=True)
+    if asset.current_version != expected_version:
+        raise stale_revision(expected=expected_version, current=asset.current_version)
+    name = name.strip()
+    if not name:
+        raise ApiError(422, "ASSET_NAME_EMPTY", "资产名不能为空")
+    previous = current_version(session, asset)
+    fields = {key: value for key, value in fields.items() if key != "book_finding_id"}
+    if previous and "book_finding_id" in previous.fields:
+        fields["book_finding_id"] = previous.fields["book_finding_id"]
+    if name != asset.name:
+        duplicate = session.scalar(select(Asset.id).where(
+            Asset.project_id == asset.project_id, Asset.kind == asset.kind, Asset.name == name
+        ))
+        if duplicate is not None:
+            raise ApiError(409, "ASSET_NAME_CONFLICT", "已有同名资产")
+        asset.aliases = list(dict.fromkeys([*(alias for alias in asset.aliases if alias != name), asset.name]))
+        asset.name = name
+    version = _next_version(session, asset)
+    session.add(AssetVersion(asset_id=asset.id, version=version, fields=fields, summary=summary, created_by="author_edit"))
+    asset.current_version = version
+    if _has_valid_evidence(session, asset):
+        asset.status = AssetStatus.confirmed
+        asset.note = ""
+    session.commit()
+    return asset
+
+
+def adopt_book_finding(
+    session: Session,
+    *,
+    project_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    kind: str,
+    name: str,
+    aliases: list[str],
+    summary: str,
+    evidence: list[EvidenceInput],
+) -> Asset:
+    """A writer explicitly adopts an evidence-backed finding without overwriting an existing asset."""
+    if kind not in ASSET_KINDS:
+        raise ApiError(422, "ASSET_KIND_INVALID", "该条目类型不属于资产库")
+    session.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    existing = session.scalars(
+        select(Asset)
+        .join(AssetVersion, AssetVersion.asset_id == Asset.id)
+        .where(
+            Asset.project_id == project_id,
+            AssetVersion.fields["book_finding_id"].astext == str(finding_id),
+        )
+    ).first()
+    if existing is not None:
+        return existing
+    if not evidence:
+        raise ApiError(409, "ASSET_NEEDS_EVIDENCE", "对应章节已改动，请重新分析后再加入资产库")
+    if (
+        session.scalars(
+            select(Asset.id).where(
+                Asset.project_id == project_id,
+                Asset.kind == kind,
+                Asset.name == name,
+            )
+        ).first()
+        is not None
+    ):
+        raise ApiError(409, "ASSET_NAME_CONFLICT", "资产库中已有同名条目，请订正名称后再加入")
+    asset = Asset(
+        project_id=project_id, kind=kind, name=name, aliases=aliases, current_version=1, status=AssetStatus.confirmed
+    )
+    session.add(asset)
+    session.flush()
+    session.add(
+        AssetVersion(
+            asset_id=asset.id,
+            version=1,
+            fields={"book_finding_id": str(finding_id)},
+            summary=summary,
+            created_by="author",
+        )
+    )
+    session.flush()
+    _attach_evidence(session, asset=asset, version=1, evidence=evidence)
+    session.commit()
+    return asset
+
+
 def _attach_evidence(session: Session, *, asset: Asset, version: int, evidence: list[EvidenceInput]) -> int:
     added = 0
     for item in evidence:
@@ -199,7 +360,7 @@ def list_assets(
     status: str | None = None,
     kind: str | None = None,
 ) -> list[Asset]:
-    query = select(Asset).where(Asset.project_id == project_id)
+    query = select(Asset).where(Asset.project_id == project_id, Asset.kind.in_(ASSET_KINDS))
     if status:
         query = query.where(Asset.status == status)
     if kind:
@@ -207,8 +368,9 @@ def list_assets(
     return list(session.scalars(query.order_by(Asset.kind, Asset.name)).all())
 
 
-def get_asset(session: Session, asset_id: uuid.UUID) -> Asset:
-    asset = session.scalars(select(Asset).where(Asset.id == asset_id)).first()
+def get_asset(session: Session, asset_id: uuid.UUID, *, lock: bool = False) -> Asset:
+    query = select(Asset).where(Asset.id == asset_id)
+    asset = session.scalars(query.with_for_update() if lock else query).first()
     if asset is None:
         raise not_found("资产", asset_id)
     return asset
@@ -261,7 +423,7 @@ def detail(session: Session, asset: Asset) -> dict[str, Any]:
         "status": asset.status,
         "note": asset.note,
         "current_version": asset.current_version,
-        "participates": asset.status == AssetStatus.confirmed and bool(valid_evidence),
+        "participates": asset.kind in ASSET_KINDS and asset.status == AssetStatus.confirmed and bool(valid_evidence),
         "created_at": asset.created_at.isoformat(),
         "updated_at": asset.updated_at.isoformat(),
         "versions": [
@@ -332,7 +494,7 @@ def review_queue(session: Session, *, project_id: uuid.UUID) -> dict[str, list[d
 
 def confirm(session: Session, *, asset_id: uuid.UUID, version: int | None = None) -> Asset:
     """确认（可指定确认哪一版）。没有有效证据的资产不允许确认——"无据可查即不可用"。"""
-    asset = get_asset(session, asset_id)
+    asset = get_asset(session, asset_id, lock=True)
     target = version if version is not None else asset.current_version
     row = session.scalars(
         select(AssetVersion).where(AssetVersion.asset_id == asset.id, AssetVersion.version == target)
@@ -357,18 +519,16 @@ def confirm(session: Session, *, asset_id: uuid.UUID, version: int | None = None
     return asset
 
 
-def reject(session: Session, *, asset_id: uuid.UUID, reason: str = "") -> Asset:
-    asset = get_asset(session, asset_id)
-    asset.status = AssetStatus.rejected
-    asset.note = reason or "作者已拒绝"
+def reject(session: Session, *, asset_id: uuid.UUID) -> None:
+    deleted_id = session.scalar(delete(Asset).where(Asset.id == asset_id).returning(Asset.id))
+    if deleted_id is None:
+        raise not_found("资产", asset_id)
     session.commit()
-    session.refresh(asset)
-    return asset
 
 
 def resolve_conflict(session: Session, *, asset_id: uuid.UUID, keep_version: int) -> Asset:
     """冲突裁决：保留某一版为准，清掉冲突提示并置为已确认。"""
-    asset = get_asset(session, asset_id)
+    asset = get_asset(session, asset_id, lock=True)
     row = session.scalars(
         select(AssetVersion).where(AssetVersion.asset_id == asset.id, AssetVersion.version == keep_version)
     ).first()

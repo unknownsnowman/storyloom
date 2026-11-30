@@ -50,6 +50,33 @@ def start_run(client: TestClient, session_id: str, message: str) -> dict[str, An
     return response.json()
 
 
+def test_run_and_session_reject_chapter_from_another_project(
+    client: TestClient, created_projects: list[str]
+) -> None:
+    project_a = make_project(client, created_projects, "甲作品")
+    project_b = make_project(client, created_projects, "乙作品")
+    chapter_b = make_chapter(client, project_b["id"])
+    agent_session = make_session(client, project_a["id"])
+
+    patched = client.patch(
+        f"/api/agent/sessions/{agent_session['id']}", json={"write_target_chapter_id": chapter_b["id"]}
+    )
+    assert patched.status_code == 409, patched.text
+    assert patched.json()["code"] == "CHAPTER_PROJECT_MISMATCH"
+
+    started = client.post(
+        "/api/agent/runs",
+        json={
+            "session_id": agent_session["id"],
+            "message": "帮我改写正文",
+            "request_key": uuid.uuid4().hex,
+            "target_chapter_id": chapter_b["id"],
+        },
+    )
+    assert started.status_code == 409, started.text
+    assert started.json()["code"] == "CHAPTER_PROJECT_MISMATCH"
+
+
 def test_switching_target_mid_run_keeps_the_frozen_chapter(
     client: TestClient,
     created_projects: list[str],

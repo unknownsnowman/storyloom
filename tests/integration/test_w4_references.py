@@ -11,17 +11,19 @@
 from __future__ import annotations
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier, Event
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 
 from tests.integration.support import make_chapter, make_project, unique_note
 from wenmo.references import documents as document_service
 from wenmo.references import embedding
-from wenmo.storage.models.references import Document
-from wenmo.storage.session import SessionLocal
+from wenmo.storage.models.references import Document, Library
+from wenmo.storage.session import SessionLocal, engine
 
 NOTE_MD = (
     "# 雨夜设定\n\n"
@@ -66,6 +68,34 @@ def run_ingest(client: TestClient, document_id: str) -> dict[str, Any]:
             payload={"document_id": document_id, "path": str(document_service.upload_path_for(document_id))},
         )
         return dict(document_service.handle_ingest_job(session, job))
+
+
+def test_first_documents_and_library_requests_can_run_concurrently(client, created_projects) -> None:
+    project_id = make_project(client, created_projects)["id"]
+    checked = Event()
+    first_reads = Barrier(2, action=checked.set, timeout=10)
+
+    def after_select(_conn, _cursor, statement, _parameters, _context, _executemany):
+        # Let both requests see the missing library before either can create it.
+        if not checked.is_set() and statement.startswith("SELECT libraries.") and "FROM libraries" in statement:
+            first_reads.wait()
+
+    event.listen(engine, "after_cursor_execute", after_select)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            documents = pool.submit(client.get, f"/api/projects/{project_id}/documents")
+            library = pool.submit(client.get, f"/api/projects/{project_id}/library")
+            response = documents.result()
+            assert response.status_code == 200, response.text
+            assert response.json() == []
+            response = library.result()
+            assert response.status_code == 200, response.text
+            assert response.json()["documents"] == 0
+    finally:
+        event.remove(engine, "after_cursor_execute", after_select)
+
+    with SessionLocal() as session:
+        assert session.scalars(select(Library).where(Library.project_id == uuid.UUID(project_id))).one()
 
 
 def test_upload_ingest_and_dedupe(

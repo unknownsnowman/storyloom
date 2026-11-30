@@ -7,6 +7,7 @@
  * 用法：
  *   node scripts/smoke-data.mjs
  *   node scripts/smoke-data.mjs --port 8762
+ *   node scripts/smoke-data.mjs --project-switch
  *
  * 受限沙箱里 Electron 起不来（mojo 命名管道），子进程会返回 2，这里原样透传（"待验"）。
  */
@@ -21,7 +22,10 @@ const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8761;
 const base = `http://127.0.0.1:${port}`;
 
-const fake = spawn(process.execPath, ['dev/fake-server.mjs', '--port', String(port)], {
+const projectSwitch = args.includes('--project-switch');
+const mode = projectSwitch ? ['--project-switch'] : [];
+
+const fake = spawn(process.execPath, ['dev/fake-server.mjs', '--port', String(port), ...mode], {
   cwd: root,
   stdio: ['ignore', 'inherit', 'inherit'],
 });
@@ -51,7 +55,7 @@ if (!healthy) {
   process.exit(1);
 }
 
-const child = spawn(process.execPath, ['scripts/smoke.mjs', '--api', base], {
+const child = spawn(process.execPath, ['scripts/smoke.mjs', '--api', base, ...mode], {
   cwd: root,
   stdio: ['ignore', 'inherit', 'inherit'],
 });

@@ -10,7 +10,7 @@
  * 启动用 `python -m wenmo.api --port <n>`，`PYTHONPATH` 指向 `src/`（项目是应用不是包）。
  */
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -51,6 +51,7 @@ export function resolveRepoRoot(startDir: string): string | null {
 
 export class ApiService {
   private child: ChildProcess | null = null;
+  private stopping = false;
   private status: ApiStatus;
   private readonly logPath: string;
   private readonly onStatus: (status: ApiStatus) => void;
@@ -131,13 +132,13 @@ export class ApiService {
    * `waitMs` 内反复探测；托管模式下探测失败才启动，启动后再等到就绪。
    */
   async ensureReady(waitMs = 30_000): Promise<ApiStatus> {
-    if (await this.probe()) {
+    const alreadyReady = await this.probe();
+    if (this.stopping) return this.getStatus();
+    if (alreadyReady) {
       // 已经有服务在跑：绝不再起一个，也绝不把它算成"自己的"
       this.update({
         state: 'ready',
-        owned: false,
-        pid: null,
-        ...(this.status.mode === 'managed' ? { reason: '已有本机服务在跑：沿用，不重复启动' } : {}),
+        ...(this.status.mode === 'managed' && !this.child ? { reason: '已有本机服务在跑：沿用，不重复启动' } : {}),
       });
       return this.getStatus();
     }
@@ -159,7 +160,9 @@ export class ApiService {
     this.start();
     const deadline = Date.now() + waitMs;
     while (Date.now() < deadline) {
-      if (await this.probe()) {
+      const ready = await this.probe();
+      if (this.stopping) return this.getStatus();
+      if (ready) {
         this.update({ state: 'ready', hint: null });
         return this.getStatus();
       }
@@ -182,17 +185,18 @@ export class ApiService {
     fs.writeSync(logFd, `\n=== ${new Date().toISOString()} 启动托管后端 :${this.port} ===\n`);
     const child = spawn(
       this.pythonPath,
-      ['-m', 'wenmo.api', '--port', String(this.port)],
+      ['-m', 'wenmo.api', '--port', String(this.port), '--parent-stdin'],
       {
         cwd: repoRoot,
         env: { ...process.env, PYTHONPATH: path.join(repoRoot, 'src'), PYTHONUNBUFFERED: '1' },
-        stdio: ['ignore', logFd, logFd],
+        stdio: ['pipe', logFd, logFd],
         windowsHide: true,
       },
     );
     fs.closeSync(logFd);
     this.child = child;
     this.update({ state: 'starting', owned: true, pid: child.pid ?? null });
+    child.stdin?.on('error', () => {}); // The child may exit before shutdown closes the pipe.
 
     child.on('exit', (code, signal) => {
       this.child = null;
@@ -214,6 +218,7 @@ export class ApiService {
 
   /** 停掉自己拉起的那个进程；外部实例一律不碰。 */
   async stop(): Promise<void> {
+    this.stopping = true;
     const child = this.child;
     if (!child || !this.status.owned) {
       this.update({ state: this.status.state === 'ready' ? 'ready' : 'stopped' });
@@ -222,25 +227,22 @@ export class ApiService {
     this.child = null;
     this.update({ state: 'stopped', owned: false, pid: null });
     await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        child.removeListener('exit', done);
+        resolve();
+      };
       const timer = setTimeout(() => {
-        // 5 秒还不退就强杀（uvicorn 正常会自己收尾）
-        try {
+        // Windows venv Python is a launcher. Force-stop the entire tree if graceful shutdown stalls.
+        if (process.platform === 'win32' && child.pid) {
+          execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 }, done);
+        } else {
           child.kill('SIGKILL');
-        } catch {
-          // 已经退了
+          done();
         }
-        resolve();
-      }, 5000);
-      child.once('exit', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      try {
-        child.kill();
-      } catch {
-        clearTimeout(timer);
-        resolve();
-      }
+      }, 6000);
+      child.once('exit', done);
+      child.stdin?.end();
     });
   }
 }

@@ -40,6 +40,7 @@ const electronBinary = path.join(
 
 const env = {
   ...process.env,
+  WENMO_SMOKE_PROJECT_SWITCH: args.includes('--project-switch') ? '1' : '0',
   WENMO_USER_DATA: userData,
   ...(apiBase ? { WENMO_API_BASE: apiBase, WENMO_SMOKE_EXPECT_DATA: '1' } : {}),
   // 导出走系统保存框，头less 自检没法点它：给一个固定路径（只在 `--smoke` 下被主进程采用）

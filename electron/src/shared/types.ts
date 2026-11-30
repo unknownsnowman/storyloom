@@ -39,7 +39,35 @@ export interface ProjectTree {
   total_word_count: number;
 }
 
+/** 样式使用 UTF-16 区间。段落格式的 start 和 end 相同，指向段首。 */
+export interface InlineFormat {
+  start: number;
+  end: number;
+  size?: number;
+  color?: string;
+  bold?: boolean;
+  italic?: boolean;
+  align?: 'left' | 'center' | 'right';
+  indent?: boolean;
+}
+
+export type PlanningKind = 'outline' | 'design';
+
+export interface PlanningSummary {
+  id: string;
+  project_id: string;
+  kind: PlanningKind;
+  title: string;
+  version: number;
+}
+
+export interface PlanningDocument extends PlanningSummary {
+  content: string;
+  formats: InlineFormat[] | null;
+}
+
 export interface Chapter {
+  formats?: InlineFormat[] | null;
   id: string;
   project_id: string;
   volume_id: string;

@@ -37,6 +37,7 @@ def test_builtin_tools_satisfy_contract() -> None:
         "novel_get_context",
         "chapter_read",
         "reference_search",
+        "web_search",
         "candidate_list",
         "chapter_propose",
         "candidate_apply",

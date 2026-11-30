@@ -7,6 +7,7 @@
 
 export interface UnsavedGuardProps {
   what: string;
+  subject?: string;
   onSaveAndContinue: () => void;
   onDiscardAndContinue: () => void;
   onCancel: () => void;
@@ -14,6 +15,7 @@ export interface UnsavedGuardProps {
 
 export function UnsavedGuard({
   what,
+  subject = '当前章节',
   onSaveAndContinue,
   onDiscardAndContinue,
   onCancel,
@@ -21,10 +23,10 @@ export function UnsavedGuard({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="unsaved-guard">
       <div className="modal narrow">
-        <h2>当前章节有未保存的修改</h2>
+        <h2>{subject}有未保存的修改</h2>
         <div className="modal-body">
-          <p>{`要${what}，但正文还有没保存的改动。先保存，还是丢掉这些改动？`}</p>
-          <p className="hint">丢掉之后只能从修订历史里找回旧版本，当前这些字就没了。</p>
+          <p>{`要${what}，但还有没保存的改动。先保存，还是丢掉这些改动？`}</p>
+          <p className="hint">丢弃的修改将不会保存。</p>
         </div>
         <div className="modal-foot">
           <span className="grow" />

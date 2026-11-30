@@ -10,6 +10,7 @@
 """
 
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
+from wenmo.storage.models.books import BookFinding, BookImport, BookTraceBatch
 from wenmo.storage.models.candidates import CandidateKind, CandidateStatus, ChapterCandidate
 from wenmo.storage.models.jobs import Job, JobKind, JobStatus
 from wenmo.storage.models.memory import (
@@ -46,6 +47,7 @@ from wenmo.storage.models.storyline import (
     StorylineSnapshot,
     StorylineStatus,
 )
+from wenmo.storage.models.usage import ModelUsageRecord
 from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
 
 __all__ = [
@@ -65,6 +67,9 @@ __all__ = [
     "AssetKind",
     "AssetStatus",
     "AssetVersion",
+    "BookFinding",
+    "BookImport",
+    "BookTraceBatch",
     "CandidateKind",
     "CandidateStatus",
     "Chapter",
@@ -81,6 +86,7 @@ __all__ = [
     "Library",
     "LibraryDocument",
     "LibraryStats",
+    "ModelUsageRecord",
     "Project",
     "RunEvent",
     "SnapshotSection",

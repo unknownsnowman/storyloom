@@ -39,6 +39,7 @@ class JobKind:
     ingest_document = "ingest_document"
     cleanup_documents = "cleanup_documents"
     archive_storyline = "archive_storyline"
+    analyze_book = "analyze_book"
 
 
 class Job(Base):

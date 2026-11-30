@@ -1261,7 +1261,7 @@ class ReviewPanel(QWidget):
         self.confirm_button = QPushButton("确认这一版")
         self.confirm_button.setObjectName("primaryAction")
         self.confirm_button.clicked.connect(self._on_confirm)
-        self.reject_button = QPushButton("拒绝")
+        self.reject_button = QPushButton("拒绝并删除")
         self.reject_button.setObjectName("dangerAction")
         self.reject_button.clicked.connect(lambda: self.reject_requested.emit(self._current_asset_id or ""))
         self.resolve_button = QPushButton("裁决保留这一版")
@@ -1341,6 +1341,19 @@ class ReviewPanel(QWidget):
         self.confirm_button.setEnabled(True)
         self.reject_button.setEnabled(True)
         self.resolve_button.setEnabled(conflict)
+
+    def clear_asset(self, asset_id: str) -> None:
+        if self._current_asset_id != asset_id:
+            return
+        self._current_asset_id = None
+        self._current_version = 0
+        self._current_conflict = False
+        self._evidence_payload = []
+        self.fields.clear()
+        self.evidence.clear()
+        self.confirm_button.setEnabled(False)
+        self.reject_button.setEnabled(False)
+        self.resolve_button.setEnabled(False)
 
     def show_error(self, text: str) -> None:
         self.status_label.setText(text)

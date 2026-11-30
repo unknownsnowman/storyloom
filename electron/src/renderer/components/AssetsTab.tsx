@@ -1,11 +1,5 @@
 /**
- * 资产审核（E4）：队列 → 详情（版本 + 证据）→ 确认 / 拒绝 / 冲突裁决。
- *
- * 三条与后端一致的硬规则，界面上必须看得见：
- * 1. **只有「已确认 + 有有效证据」的资产参与写作**（`participates`），
- *    没有有效证据时「确认」会被后端拒绝（`ASSET_NEEDS_EVIDENCE`），界面不给按会更省事
- * 2. **冲突要裁决**：同一说法出现两个版本时进 `conflict` 组，保留哪一版由作者定
- * 3. **证据要看得到原文**：点证据回到章节并按区间选中，而不是只给一个哈希
+ * 查看当前资产、修改内容、回看版本和章节证据。
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -80,6 +74,10 @@ export function AssetsTab({ projectId, projectTitle, onStatus, onJumpToEvidence 
   const [queue, setQueue] = useState<ReviewQueue | null>(null);
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<AssetDetail | null>(null);
+  const [deleting, setDeleting] = useState<AssetDetail | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const currentVersion = detail?.versions.find((version) => version.is_current);
   // 批量确认：勾选的是"要确认的资产 id"（能不能确认由 `batchPlan` 判定，界面把不能的列出来）
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
@@ -125,10 +123,21 @@ export function AssetsTab({ projectId, projectTitle, onStatus, onJumpToEvidence 
 
   const reject = async (asset: AssetDetail): Promise<void> => {
     setBusy(true);
-    const result = await call<AssetDetail>({ action: 'assets.reject', assetId: asset.id, reason: '作者拒绝' });
+    setDeleteError('');
+    const result = await call<{ id: string; status: string }>({ action: 'assets.reject', assetId: asset.id });
     setBusy(false);
-    onStatus(result.ok ? `已拒绝「${result.data.name}」` : errorText(result.code));
-    if (result.ok) setDetail(result.data);
+    if (!result.ok) {
+      setDeleteError(errorText(result.code));
+      return;
+    }
+    if (result.data.status !== 'deleted') {
+      setDeleteError('请重启后端以启用永久删除。');
+      return;
+    }
+    setDeleting(null);
+    setDetail((current) => current?.id === asset.id ? null : current);
+    setPicked((current) => new Set([...current].filter((id) => id !== asset.id)));
+    onStatus(`已删除「${asset.name}」`);
     await reload();
   };
 
@@ -289,32 +298,42 @@ export function AssetsTab({ projectId, projectTitle, onStatus, onJumpToEvidence 
             {detail.note ? <p className="warn-text">{detail.note}</p> : null}
 
             <div className="drawer-row">
-              <button type="button" className="primary" onClick={() => void confirm(detail)} disabled={busy} data-testid="confirm-asset">
+              <button type="button" onClick={() => setEditing(detail)} disabled={busy || !currentVersion} data-testid="edit-asset">修改资产</button>
+              {detail.status !== 'confirmed' && <button type="button" className="primary" onClick={() => void confirm(detail)} disabled={busy} data-testid="confirm-asset">
                 确认这一版
-              </button>
-              <button type="button" className="danger" onClick={() => void reject(detail)} disabled={busy} data-testid="reject-asset">
-                拒绝
+              </button>}
+              <button type="button" className="danger" onClick={() => { setDeleteError(''); setDeleting(detail); }}
+                disabled={busy} data-testid="reject-asset">
+                拒绝并删除
               </button>
             </div>
 
-            <h4>版本</h4>
+            {currentVersion && <>
+              <h4>当前内容</h4>
+              <p className="book-finding-summary">{currentVersion.summary}</p>
+              <dl>{Object.entries(currentVersion.fields).filter(([key]) => key !== 'book_finding_id').map(([key, value]) =>
+                <div key={key}><dt>{key}</dt><dd>{fieldText(value)}</dd></div>)}</dl>
+            </>}
+            <details open={detail.status !== 'confirmed'}>
+              <summary>版本历史</summary>
             <ul className="list" data-testid="asset-versions">
               {detail.versions.map((version) => (
                 <li key={version.version} className="version-row">
                   <span>
                     第 {version.version} 版{version.is_current ? '（当前）' : ''} · {version.summary || '（无摘要）'}
                   </span>
-                  <button
+                  {detail.status !== 'confirmed' && <button
                     type="button"
                     onClick={() => void resolve(detail, version.version)}
                     disabled={busy || version.is_current}
                     data-testid={`resolve-${version.version}`}
                   >
                     保留这一版
-                  </button>
+                  </button>}
                 </li>
               ))}
             </ul>
+            </details>
 
             <h4>证据</h4>
             <ul className="list" data-testid="asset-evidence">
@@ -341,6 +360,75 @@ export function AssetsTab({ projectId, projectTitle, onStatus, onJumpToEvidence 
           <p className="hint">选左边一条资产，看它的版本与证据。</p>
         )}
       </div>
+      {deleting && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="删除资产">
+        <section className="modal narrow">
+          <h2>删除「{deleting.name}」</h2>
+          <p>资产及其历史版本和证据记录将永久删除。</p>
+          {deleteError && <p className="warn-text" role="alert">{deleteError}</p>}
+          <footer className="modal-foot">
+            <button type="button" disabled={busy} onClick={() => setDeleting(null)}>取消</button>
+            <button type="button" className="danger" disabled={busy} onClick={() => void reject(deleting)}>确认删除</button>
+          </footer>
+        </section>
+      </div>}
+      {editing && <AssetEditor key={editing.id} asset={editing} onClose={() => setEditing(null)} onSaved={(result) => {
+        setEditing(null);
+        setDetail(result);
+        void reload();
+        onStatus('资产修改已保存');
+      }} />}
+    </div>
+  );
+}
+
+function fieldText(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+}
+
+function AssetEditor({ asset, onClose, onSaved }: {
+  asset: AssetDetail; onClose: () => void; onSaved: (asset: AssetDetail) => void;
+}) {
+  const version = asset.versions.find((row) => row.is_current);
+  const [name, setName] = useState(asset.name);
+  const [summary, setSummary] = useState(version?.summary ?? '');
+  const [fields, setFields] = useState(version?.fields ?? {});
+  const [newField, setNewField] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const save = async () => {
+    setSaving(true);
+    const result = await call<AssetDetail>({
+      action: 'assets.edit', assetId: asset.id, expectedVersion: asset.current_version, name, summary, fields,
+    });
+    if (result.ok) onSaved(result.data);
+    else setError(result.code === 'STALE_REVISION' ? '资产刚刚更新。关闭编辑窗口后重新选择这条资产，即可查看最新内容。' : result.message);
+    setSaving(false);
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="修改资产">
+      <section className="modal book-correction">
+        <h2>修改资产</h2>
+        <label className="field">名称<input autoFocus value={name} maxLength={120} onChange={(event) => setName(event.target.value)} /></label>
+        <label className="field">摘要<textarea value={summary} rows={6} maxLength={24000} onChange={(event) => setSummary(event.target.value)} /></label>
+        {Object.entries(fields).filter(([key]) => key !== 'book_finding_id').map(([key, value]) => (
+          <div className="drawer-row" key={key}>
+            <label>{key} <input value={fieldText(value)} onChange={(event) => setFields({ ...fields, [key]: event.target.value })} /></label>
+            <button type="button" onClick={() => setFields(Object.fromEntries(Object.entries(fields).filter(([field]) => field !== key)))}>移除</button>
+          </div>
+        ))}
+        <div className="drawer-row">
+          <input aria-label="新字段名称" placeholder="新字段名称" value={newField} maxLength={40} onChange={(event) => setNewField(event.target.value)} />
+          <button type="button" disabled={!newField.trim() || Object.hasOwn(fields, newField.trim()) || Object.keys(fields).length >= 100}
+            onClick={() => { setFields({ ...fields, [newField.trim()]: '' }); setNewField(''); }}>添加字段</button>
+        </div>
+        {error && <p role="alert" className="warn-text">{error}</p>}
+        <footer className="modal-foot">
+          <button type="button" disabled={saving} onClick={onClose}>取消</button>
+          <button type="button" className="primary" disabled={saving || !name.trim()} onClick={() => void save()}>保存修改</button>
+        </footer>
+      </section>
     </div>
   );
 }

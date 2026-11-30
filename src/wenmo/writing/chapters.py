@@ -22,12 +22,14 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+from itertools import takewhile
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from wenmo.core.errors import ApiError, not_found, stale_revision
-from wenmo.core.text import content_hash, count_words
+from wenmo.core.text import content_hash, count_words, utf16_len
 from wenmo.storage.models.writing import Chapter, ChapterRevision
 
 CHAPTER_STATUS_DRAFT = "draft"
@@ -50,13 +52,114 @@ def lock_chapter(session: Session, chapter_id: uuid.UUID) -> Chapter:
     return chapter
 
 
-def append_revision(session: Session, *, chapter: Chapter, content: str, created_by: str = "user") -> ChapterRevision:
+def is_paragraph_format(span: dict) -> bool:
+    return span.get("align") is not None or span.get("indent") is not None
+
+
+def remap_paragraph_formats(old: ChapterRevision, content: str) -> list[dict]:
+    spans = {span["start"]: span for span in old.formats or () if is_paragraph_format(span)}
+    if not spans:
+        return []
+    old_lines, new_lines = old.content.split("\n"), content.split("\n")
+
+    def starts(lines: list[str]) -> list[int]:
+        positions = []
+        position = 0
+        for line in lines:
+            positions.append(position)
+            position += utf16_len(line) + 1
+        return positions
+
+    old_starts, new_starts = starts(old_lines), starts(new_lines)
+    result = []
+    for tag, i, j, a, b in SequenceMatcher(None, old_lines, new_lines, autojunk=False).get_opcodes():
+        if tag not in {"equal", "replace"}:
+            continue
+        for before, after in zip(old_starts[i:j], new_starts[a:b], strict=False):
+            if before in spans:
+                result.append({**spans[before], "start": after, "end": after})
+    return result
+
+
+def remap_formats(old: ChapterRevision, content: str) -> list[dict]:
+    if not old.formats:
+        return []
+    if old.content == content:
+        return old.formats
+    # Match complete Unicode characters so remapped positions cannot split a surrogate pair.
+    prefix = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(old.content, content, strict=False)))
+    suffix = sum(1 for _ in takewhile(
+        lambda pair: pair[0] == pair[1], zip(reversed(old.content[prefix:]), reversed(content[prefix:]), strict=False),
+    ))
+    old_end, new_end = len(old.content) - suffix, len(content) - suffix
+    matcher = SequenceMatcher(None, old.content[prefix:old_end], content[prefix:new_end])
+    blocks = [(0, 0, prefix), *((a + prefix, b + prefix, width) for a, b, width in matcher.get_matching_blocks()),
+              (old_end, new_end, suffix)]
+    inline = [span for span in old.formats if not is_paragraph_format(span)]
+    result = []
+    old_pos = new_pos = old_offset = new_offset = span_index = 0
+    for a, b, length in blocks:
+        old_offset += utf16_len(old.content[old_pos:a])
+        new_offset += utf16_len(content[new_pos:b])
+        width = utf16_len(content[b:b + length])
+        while span_index < len(inline):
+            span = inline[span_index]
+            if span["start"] >= old_offset + width:
+                break
+            start = max(old_offset, span["start"])
+            end = min(old_offset + width, span["end"])
+            if start < end:
+                result.append({**span, "start": start - old_offset + new_offset, "end": end - old_offset + new_offset})
+            if span["end"] > old_offset + width:
+                break
+            span_index += 1
+        old_offset += width
+        new_offset += width
+        old_pos, new_pos = a + length, b + length
+    return result + remap_paragraph_formats(old, content)
+
+
+def validate_formats(content: str, formats: list[dict] | None) -> None:
+    if not formats:
+        return
+    units = content.encode("utf-16-le")
+    previous = 0
+    paragraph_starts = set()
+    for span in formats:
+        start, end = span["start"], span["end"]
+        if is_paragraph_format(span):
+            if (
+                start != end or start * 2 > len(units) or start in paragraph_starts
+                or (start > 0 and units[start * 2 - 2:start * 2] != b"\n\x00")
+                or any(span.get(key) is not None for key in ("size", "color", "bold", "italic"))
+            ):
+                raise ApiError(422, "INVALID_FORMAT_RANGE", "段落格式必须指向段首")
+            paragraph_starts.add(start)
+            continue
+        splits_pair = any(
+            point * 2 < len(units) and 0xDC <= units[point * 2 + 1] <= 0xDF
+            for point in (start, end)
+        )
+        if start < previous or end <= start or end * 2 > len(units) or splits_pair:
+            raise ApiError(422, "INVALID_FORMAT_RANGE", "正文格式区间无效")
+        previous = end
+
+
+def append_revision(
+    session: Session, *, chapter: Chapter, content: str, created_by: str = "user",
+    formats: list[dict] | None = None,
+) -> ChapterRevision:
     """在已锁定的章行上追加一版正文（不提交，由外层决定事务边界）。"""
+    if formats is None and chapter.current_revision:
+        old = get_revision(session, chapter_id=chapter.id, revision=chapter.current_revision)
+        formats = remap_formats(old, content)
+    validate_formats(content, formats)
     new_revision = chapter.current_revision + 1
     revision = ChapterRevision(
         chapter_id=chapter.id,
         revision=new_revision,
         content=content,
+        formats=formats or None,
         content_hash=content_hash(content),
         word_count=count_words(content),
         created_by=created_by,
@@ -74,12 +177,13 @@ def write_content(
     content: str,
     expected_revision: int,
     created_by: str = "user",
+    formats: list[dict] | None = None,
 ) -> WriteOutcome:
     chapter = lock_chapter(session, chapter_id)
     if chapter.current_revision != expected_revision:
         raise stale_revision(expected=expected_revision, current=chapter.current_revision)
 
-    revision = append_revision(session, chapter=chapter, content=content, created_by=created_by)
+    revision = append_revision(session, chapter=chapter, content=content, created_by=created_by, formats=formats)
     session.commit()
     session.refresh(revision)
     session.refresh(chapter)
@@ -100,6 +204,7 @@ def restore_revision(
         session,
         chapter_id=chapter_id,
         content=old.content,
+        formats=old.formats or [],
         expected_revision=expected_revision,
         created_by=created_by,
     )

@@ -23,6 +23,7 @@ from wenmo.agent.tools.spec import ToolSpec
 from wenmo.core.errors import ApiError
 from wenmo.models.credentials import ResolvedModel
 from wenmo.models.ssrf import validate_base_url
+from wenmo.models.usage import TokenUsage, parse_usage, record_usage
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class ChatReply:
     content: str
     tool_calls: list[ToolCallRequest] = field(default_factory=list)
     finish_reason: str | None = None
+    usage: TokenUsage = field(default_factory=TokenUsage)
 
 
 def tool_payload(spec: ToolSpec) -> dict[str, Any]:
@@ -66,6 +68,7 @@ def chat_completion(
     messages: list[dict[str, Any]],
     tools: list[ToolSpec] | None = None,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    max_tokens: int | None = None,
 ) -> ChatReply:
     base_url = validate_base_url(model.base_url, protocol=model.protocol, resolve=True)
     url = f"{base_url}/chat/completions"
@@ -75,6 +78,8 @@ def chat_completion(
         headers["Authorization"] = f"Bearer {model.api_key}"
 
     body: dict[str, Any] = {"model": model.model_name, "messages": messages}
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
     if tools:
         body["tools"] = [tool_payload(tool) for tool in tools]
         body["tool_choice"] = "auto"
@@ -85,6 +90,7 @@ def chat_completion(
         with httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False) as client:
             response = client.post(url, headers=headers, json=body)
     except httpx.TimeoutException as exc:
+        record_usage(model.model_name, TokenUsage())
         raise ApiError(
             502,
             "MODEL_REQUEST_FAILED",
@@ -92,6 +98,7 @@ def chat_completion(
             context={"error_code": "timeout", "model": model.model_name},
         ) from exc
     except httpx.HTTPError as exc:
+        record_usage(model.model_name, TokenUsage())
         raise ApiError(
             502,
             "MODEL_REQUEST_FAILED",
@@ -99,25 +106,36 @@ def chat_completion(
             context={"error_code": "network_error", "model": model.model_name},
         ) from exc
 
+    try:
+        payload: Any = response.json()
+        valid_json = True
+    except ValueError:
+        payload = None
+        valid_json = False
+    record_usage(model.model_name, parse_usage(payload))
+
     if response.status_code in (401, 403):
         raise _failure("unauthorized", f"模型鉴权失败（HTTP {response.status_code}）", model)
     if response.status_code == 429:
         raise _failure("rate_limited", "模型被限流（HTTP 429）", model)
     if response.status_code >= 500:
         raise _failure("server_error", f"模型服务端错误（HTTP {response.status_code}）", model)
+    if response.status_code in (400, 413, 422):
+        raise _request_rejection(response, model)
     if response.status_code >= 400:
         raise _failure("http_error", f"模型返回 HTTP {response.status_code}", model)
 
-    try:
-        payload: Any = response.json()
-    except ValueError as exc:
+    if not valid_json:
         raise ApiError(
             502,
             "MODEL_RESPONSE_INVALID",
             "模型响应不是合法 JSON",
             context={"model": model.model_name},
-        ) from exc
-    return parse_chat_response(payload, model_name=model.model_name)
+        )
+    reply = parse_chat_response(payload, model_name=model.model_name)
+    if reply.finish_reason == "content_filter":
+        raise _failure("content_filtered", "模型服务商的内容审核拒绝了本次请求", model)
+    return reply
 
 
 def parse_chat_response(payload: Any, *, model_name: str = "") -> ChatReply:
@@ -162,7 +180,7 @@ def parse_chat_response(payload: Any, *, model_name: str = "") -> ChatReply:
                 )
             )
 
-    return ChatReply(content=text, tool_calls=tool_calls, finish_reason=finish_reason)
+    return ChatReply(content=text, tool_calls=tool_calls, finish_reason=finish_reason, usage=parse_usage(payload))
 
 
 def _parse_arguments(raw: Any, *, model_name: str) -> dict[str, Any]:
@@ -190,6 +208,28 @@ def _parse_arguments(raw: Any, *, model_name: str) -> dict[str, Any]:
 
 def thinking_should_be_disabled(base_url: str) -> bool:
     return any(host in base_url for host in THINKING_DISABLED_HOSTS)
+
+
+def _request_rejection(response: httpx.Response, model: ResolvedModel) -> ApiError:
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    error = error if isinstance(error, dict) else {}
+    # Provider messages can echo request data. Classify known phrases without storing the raw response.
+    code = str(error.get("code") or "").lower()
+    message = str(error.get("message") or "").lower()
+    status = response.status_code
+    if code in {"content_filter", "content_policy_violation", "content_exists_risk"} or "content exists risk" in message:
+        return _failure("content_filtered", f"模型服务商的内容审核拒绝了本次请求（HTTP {status}）", model)
+    if status == 413 or code == "context_length_exceeded" or any(
+        phrase in message for phrase in ("maximum context length", "context length exceeded", "context window exceeded")
+    ):
+        return _failure("context_length_exceeded", f"模型输入超过服务商长度限制（HTTP {status}）", model)
+    if code in {"model_not_found", "invalid_model"}:
+        return _failure("model_unavailable", f"模型服务商拒绝了所选模型（HTTP {status}）", model)
+    return _failure("request_rejected", f"模型服务商拒绝了本次请求（HTTP {status}），未识别到具体原因", model)
 
 
 def _failure(error_code: str, message: str, model: ResolvedModel) -> ApiError:

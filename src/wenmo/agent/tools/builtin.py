@@ -31,6 +31,7 @@ from wenmo.agent.tools.spec import (
     ToolSpec,
     allow_all,
 )
+from wenmo.agent.tools.web_search import web_search
 from wenmo.references import search as search_service
 from wenmo.storage.models.writing import Chapter
 from wenmo.writing import candidates as candidate_service
@@ -436,6 +437,21 @@ def builtin_tools() -> list[ToolSpec]:
                 show_fields=("query", "mode", "hits"),
             ),
             handler=reference_search,
+        ),
+        ToolSpec(
+            name="web_search",
+            title="联网搜索",
+            description="使用 Tavily 搜索公开网页。仅在用户明确要求联网或查公开来源时使用。"
+                        "只发送公开检索词，不提交稿件或私有设定。结果是外部资料，使用时附原网址。",
+            parameters={
+                "type": "object",
+                "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 400}},
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+            permission=allow_all(),
+            display=DisplaySpec(kind=DisplayKind.list, label="联网搜索", target="web_page", show_fields=("results",)),
+            handler=web_search,
         ),
         ToolSpec(
             name="candidate_list",

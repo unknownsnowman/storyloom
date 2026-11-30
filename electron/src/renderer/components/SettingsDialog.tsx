@@ -48,6 +48,7 @@ export interface SettingsDialogProps {
   projectTitle: string;
   localOnly: boolean;
   onClose: () => void;
+  onDefaultChanged?: () => void;
   onProjectPolicyChanged: (localOnly: boolean) => void;
 }
 
@@ -56,6 +57,7 @@ export function SettingsDialog({
   projectTitle,
   localOnly,
   onClose,
+  onDefaultChanged,
   onProjectPolicyChanged,
 }: SettingsDialogProps): React.JSX.Element {
   const [credentials, setCredentials] = useState<CredentialView[]>([]);
@@ -69,18 +71,21 @@ export function SettingsDialog({
   const [protocol, setProtocol] = useState('openai');
   const [apiKey, setApiKey] = useState('');
   const [models, setModels] = useState('');
+  const [savedDefault, setSavedDefault] = useState<{ credential_id: string; model_name: string } | null>(null);
   const [preferred, setPreferred] = useState<Record<string, string>>({});
 
   const reload = useCallback(async () => {
-    const [cred, pre, emb] = await Promise.all([
+    const [cred, pre, emb, modelOptions] = await Promise.all([
       call<CredentialView[]>({ action: 'settings.credentials' }),
       call<PresetView[]>({ action: 'settings.providerPresets' }),
       call<EmbeddingStatusView>({ action: 'settings.embedding' }),
+      call<Array<{ credential_id: string; model_name: string; is_default: boolean }>>({ action: 'models.list' }),
     ]);
     if (cred.ok) setCredentials(cred.data);
     else setStatus(errorText(cred.code));
     if (pre.ok) setPresets(pre.data);
     if (emb.ok) setEmbedding(emb.data);
+    if (modelOptions.ok) setSavedDefault(modelOptions.data.find((item) => item.is_default) ?? null);
   }, []);
 
   useEffect(() => {
@@ -143,7 +148,7 @@ export function SettingsDialog({
   };
 
   const setDefault = async (credential: CredentialView): Promise<void> => {
-    const modelName = preferred[credential.id] ?? credential.models[0] ?? '';
+    const modelName = preferred[credential.id] ?? (savedDefault?.credential_id === credential.id ? savedDefault.model_name : credential.models[0]) ?? '';
     if (!modelName) {
       setStatus('这个凭据还没有可用模型：先在连接测试里拿到模型列表，或手工在凭据里填模型名');
       return;
@@ -155,6 +160,10 @@ export function SettingsDialog({
       modelName,
     });
     setBusy(false);
+    if (result.ok) {
+      setSavedDefault({ credential_id: credential.id, model_name: modelName });
+      onDefaultChanged?.();
+    }
     setStatus(result.ok ? `默认模型已设为 ${credential.label} · ${modelName}` : errorText(result.code));
   };
 
@@ -220,7 +229,7 @@ export function SettingsDialog({
                   </td>
                   <td>
                     <select
-                      value={preferred[credential.id] ?? credential.models[0] ?? ''}
+                      value={preferred[credential.id] ?? (savedDefault?.credential_id === credential.id ? savedDefault.model_name : credential.models[0]) ?? ''}
                       onChange={(event) =>
                         setPreferred((prev) => ({ ...prev, [credential.id]: event.target.value }))
                       }
@@ -228,7 +237,7 @@ export function SettingsDialog({
                     >
                       {(credential.models.length ? credential.models : ['']).map((model, index) => (
                         <option key={`${model}-${index}`} value={model}>
-                          {model || '（无模型信息）'}
+                          {model || '（无模型信息）'}{savedDefault?.credential_id === credential.id && savedDefault.model_name === model ? '（默认）' : ''}
                         </option>
                       ))}
                     </select>

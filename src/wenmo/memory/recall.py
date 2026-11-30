@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from wenmo.storage.models.memory import Asset, AssetEvidence, AssetStatus, AssetVersion
+from wenmo.storage.models.memory import ASSET_KINDS, Asset, AssetEvidence, AssetStatus, AssetVersion
 
 SIMILARITY_THRESHOLD = 0.3
 DEFAULT_LIMIT = 12
@@ -82,6 +82,7 @@ def recall(
             select(Asset)
             .where(
                 Asset.project_id == project_id,
+                Asset.kind.in_(ASSET_KINDS),
                 Asset.status == AssetStatus.confirmed,
                 valid_exists,
             )

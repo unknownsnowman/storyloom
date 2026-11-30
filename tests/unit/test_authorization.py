@@ -25,13 +25,13 @@ from wenmo.core.errors import ApiError
 ALL_TOOLS = (
     "novel_get_context",
     "chapter_read",
-    "reference_search",
+    "reference_search", "web_search",
     "candidate_list",
     "chapter_propose",
     "candidate_apply",
 )
 WRITE_TOOLS = ("chapter_propose", "candidate_apply")
-READ_TOOLS = ("novel_get_context", "chapter_read", "reference_search", "candidate_list")
+READ_TOOLS = ("novel_get_context", "chapter_read", "reference_search", "web_search", "candidate_list")
 
 
 def tools_by_name() -> dict[str, ToolSpec]:

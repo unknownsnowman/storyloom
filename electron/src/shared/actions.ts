@@ -13,6 +13,7 @@
  */
 
 import { BridgeError } from './errors.ts';
+import type { InlineFormat, PlanningKind } from './types.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -29,16 +30,26 @@ export interface ResolvedAction {
 export type ActionRequest =
   | { action: 'healthz' }
   | { action: 'projects.list' }
+  | { action: 'books.commit'; importId: string; title: string; chapters: Array<{ title: string; volume: string; mergeWithPrevious?: boolean }>; localOnly: boolean }
+  | { action: 'books.analysis'; projectId: string }
+  | { action: 'books.startAnalysis'; projectId: string; mode: 'overview' | 'continuous' | 'detailed'; angles?: string[]; startChapter?: number; endChapter?: number }
+  | { action: 'books.reuse'; projectId: string; findingId: string }
+  | { action: 'books.deleteFinding'; projectId: string; findingId: string; expectedVersion: number }
+  | { action: 'books.correct'; projectId: string; findingId: string; title: string; summary: string; aliases: string[]; hidden: boolean; expectedVersion: number; spanSummaries?: string[] }
   | { action: 'projects.get'; projectId: string }
   | { action: 'projects.create'; title: string; description?: string }
   | { action: 'projects.tree'; projectId: string }
   | { action: 'volumes.create'; projectId: string; title: string }
   | { action: 'volumes.patch'; volumeId: string; title: string }
+  | { action: 'planning.list'; projectId: string }
+  | { action: 'planning.create'; projectId: string; kind: PlanningKind; title: string }
+  | { action: 'planning.get'; projectId: string; documentId: string }
+  | { action: 'planning.save'; projectId: string; documentId: string; title: string; content: string; formats: InlineFormat[]; expectedVersion: number }
   | { action: 'chapters.create'; projectId: string; title: string; volumeId?: string }
   | { action: 'chapters.get'; chapterId: string }
   | { action: 'chapters.patch'; chapterId: string; title: string }
   | { action: 'chapters.move'; chapterId: string; volumeId: string; index: number }
-  | { action: 'chapters.save'; chapterId: string; content: string; expectedRevision: number }
+  | { action: 'chapters.save'; chapterId: string; content: string; expectedRevision: number; formats?: InlineFormat[] }
   | { action: 'chapters.revisions'; chapterId: string }
   | { action: 'chapters.revision'; chapterId: string; revision: number }
   | { action: 'chapters.diff'; chapterId: string; fromRevision: number; toRevision: number }
@@ -135,6 +146,7 @@ export type ActionRequest =
   | { action: 'assets.queue'; projectId: string }
   | { action: 'assets.list'; projectId: string; status?: string; kind?: string }
   | { action: 'assets.get'; assetId: string }
+  | { action: 'assets.edit'; assetId: string; expectedVersion: number; name: string; summary: string; fields: Record<string, unknown> }
   | { action: 'assets.confirm'; assetId: string; version?: number }
   | { action: 'assets.reject'; assetId: string; reason?: string }
   | { action: 'assets.resolveConflict'; assetId: string; keepVersion: number }
@@ -156,6 +168,7 @@ export type ActionRequest =
   | { action: 'archiveBatches.apply'; batchId: string; decisions?: Array<Record<string, unknown>>; note?: string }
   | { action: 'archiveBatches.retry'; batchId: string }
   | { action: 'jobs.list'; projectId?: string; limit?: number }
+  | { action: 'usage.get'; projectId: string; operationId?: string; conversationId?: string }
   | { action: 'jobs.get'; jobId: string }
   | { action: 'jobs.retry'; jobId: string };
 
@@ -253,6 +266,58 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
   switch (request.action) {
     case 'healthz':
       return { method: 'GET', path: '/healthz' };
+    case 'books.commit': {
+      const chapters = args['chapters'];
+      if (!Array.isArray(chapters) || chapters.length < 1 || chapters.length > 5000 || typeof args['localOnly'] !== 'boolean') {
+        throw new BridgeError('INVALID_REQUEST', '导入目录或设置无效');
+      }
+      return {
+        method: 'POST',
+        path: `/api/book-imports/${requireUuid(args, 'importId')}/commit`,
+        body: {
+          title: requireText(args, 'title'),
+          chapters: chapters.map((row) => {
+            if (!row || typeof row !== 'object') throw new BridgeError('INVALID_REQUEST', '导入章节无效');
+            return {
+              title: requireText(row, 'title'), volume: requireText(row, 'volume'),
+              merge_with_previous: row.mergeWithPrevious === true,
+            };
+          }),
+          local_only: args['localOnly'],
+        },
+      };
+    }
+    case 'books.analysis':
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/book-analysis` };
+    case 'books.startAnalysis': {
+      if (request.mode !== 'overview' && request.mode !== 'continuous' && request.mode !== 'detailed') {
+        throw new BridgeError('INVALID_REQUEST', '分析策略无效');
+      }
+      return { method: 'POST', path: `/api/projects/${requireUuid(args, 'projectId')}/book-analysis`,
+        body: { mode: request.mode, angles: request.angles,
+          start_chapter: request.startChapter === undefined ? undefined : requireInt(args, 'startChapter', 1, MAX_REVISION),
+          end_chapter: request.endChapter === undefined ? undefined : requireInt(args, 'endChapter', 1, MAX_REVISION) } };
+    }
+    case 'books.reuse':
+      return { method: 'POST', path: `/api/projects/${requireUuid(args, 'projectId')}/book-findings/${requireUuid(args, 'findingId')}/reuse` };
+    case 'books.deleteFinding':
+      return { method: 'DELETE',
+        path: `/api/projects/${requireUuid(args, 'projectId')}/book-findings/${requireUuid(args, 'findingId')}?expected_version=${requireInt(args, 'expectedVersion', 1, MAX_REVISION)}` };
+    case 'books.correct': {
+      const aliases = args['aliases'];
+      const summary = args['summary'];
+      if (!Array.isArray(aliases) || aliases.length > 20 || typeof summary !== 'string' || summary.length > 16000
+          || typeof args['hidden'] !== 'boolean') throw new BridgeError('INVALID_REQUEST', '订正内容无效');
+      return {
+        method: 'PUT',
+        path: `/api/projects/${requireUuid(args, 'projectId')}/book-findings/${requireUuid(args, 'findingId')}`,
+        body: {
+          title: requireText(args, 'title'), summary,
+          aliases: aliases.map((alias) => requireText({ alias }, 'alias', 100)),
+          hidden: args['hidden'], span_summaries: request.spanSummaries, expected_version: requireInt(args, 'expectedVersion', 1, MAX_REVISION),
+        },
+      };
+    }
     case 'projects.list':
       return { method: 'GET', path: '/api/projects' };
     case 'projects.get':
@@ -274,6 +339,30 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     case 'volumes.patch': {
       const volumeId = requireUuid(args, 'volumeId');
       return { method: 'PATCH', path: `/api/volumes/${volumeId}`, body: { title: requireText(args, 'title') } };
+    }
+    case 'planning.list':
+    case 'planning.create':
+    case 'planning.get':
+    case 'planning.save': {
+      const path = `/api/projects/${requireUuid(args, 'projectId')}/planning-documents`;
+      if (request.action === 'planning.list') return { method: 'GET', path };
+      if (request.action === 'planning.create') {
+        const kind = args['kind'];
+        if (kind !== 'outline' && kind !== 'design') throw new BridgeError('INVALID_REQUEST', '创作文档类型无效');
+        return { method: 'POST', path, body: { kind, title: requireText(args, 'title') } };
+      }
+      const documentPath = `${path}/${requireUuid(args, 'documentId')}`;
+      if (request.action === 'planning.get') return { method: 'GET', path: documentPath };
+      if (!Array.isArray(args['formats'])) throw new BridgeError('INVALID_REQUEST', '创作文档格式无效');
+      return {
+        method: 'PUT', path: documentPath,
+        body: {
+          title: requireText(args, 'title'),
+          content: requireContent(args, 'content'),
+          formats: args['formats'],
+          expected_version: requireInt(args, 'expectedVersion', 0, MAX_REVISION),
+        },
+      };
     }
     case 'chapters.create': {
       const projectId = requireUuid(args, 'projectId');
@@ -304,6 +393,7 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
         path: `/api/chapters/${chapterId}/content`,
         body: {
           content: requireContent(args, 'content'),
+          ...(Array.isArray(args['formats']) ? { formats: args['formats'] } : {}),
           expected_revision: requireInt(args, 'expectedRevision', 0, MAX_REVISION),
         },
       };
@@ -581,6 +671,15 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'assets.get':
       return { method: 'GET', path: `/api/assets/${requireUuid(args, 'assetId')}` };
+    case 'assets.edit': {
+      const { fields, summary } = request;
+      if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length > 100 ||
+          typeof summary !== 'string' || summary.length > 24000) throw new BridgeError('INVALID_REQUEST', '资产内容无效');
+      return { method: 'PATCH', path: `/api/assets/${requireUuid(args, 'assetId')}`, body: {
+        expected_version: requireInt(args, 'expectedVersion', 1, MAX_REVISION),
+        name: requireText(args, 'name', 120), summary, fields,
+      } };
+    }
     case 'assets.confirm': {
       const assetId = requireUuid(args, 'assetId');
       const body: Record<string, unknown> = {};
@@ -645,6 +744,13 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     }
     case 'archiveBatches.retry':
       return { method: 'POST', path: `/api/archive-batches/${requireUuid(args, 'batchId')}/retry` };
+    case 'usage.get': {
+      const query = new URLSearchParams();
+      if (args['operationId'] !== undefined) query.set('operation_id', requireUuid(args, 'operationId'));
+      if (args['conversationId'] !== undefined) query.set('conversation_id', requireUuid(args, 'conversationId'));
+      const suffix = query.size ? `?${query.toString()}` : '';
+      return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/model-usage${suffix}` };
+    }
     case 'jobs.list': {
       const query: Record<string, string | number> = {};
       if (args['projectId'] !== undefined) query['project_id'] = requireUuid(args, 'projectId');
@@ -684,11 +790,21 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
 export const ACTION_NAMES: readonly ActionName[] = [
   'healthz',
   'projects.list',
+  'books.commit',
+  'books.analysis',
+  'books.startAnalysis',
+  'books.reuse',
+  'books.deleteFinding',
+  'books.correct',
   'projects.get',
   'projects.create',
   'projects.tree',
   'volumes.create',
   'volumes.patch',
+  'planning.list',
+  'planning.create',
+  'planning.get',
+  'planning.save',
   'chapters.create',
   'chapters.get',
   'chapters.patch',
@@ -744,6 +860,7 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'assets.queue',
   'assets.list',
   'assets.get',
+  'assets.edit',
   'assets.confirm',
   'assets.reject',
   'assets.resolveConflict',
@@ -759,6 +876,7 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'archiveBatches.apply',
   'archiveBatches.retry',
   'jobs.list',
+  'usage.get',
   'jobs.get',
   'jobs.retry',
 ];

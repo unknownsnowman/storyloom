@@ -9,7 +9,7 @@
  * 3. **结案后不再自动召回**：状态与冻结版本要在列表和详情里看得见
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { errorText } from '../../shared/errors.ts';
 import { ArchiveDialog } from './ArchiveDialog.tsx';
@@ -37,10 +37,12 @@ interface SnapshotEntry {
   detail: string;
   plot: { chapter_index: number | null; reveal_at_chapter_index?: number | null };
   plot_complete: boolean;
+  sources?: Array<{ chapter_id: string | null; excerpt: string }>;
 }
 
 interface SnapshotView {
   version: number;
+  summary?: string;
   counts: Record<string, number>;
   entries: SnapshotEntry[];
 }
@@ -96,6 +98,35 @@ export interface StorylinesTabProps {
   onStatus: (text: string) => void;
 }
 
+function SnapshotContents({ snapshot, comparison = false }: { snapshot: SnapshotView | null; comparison?: boolean }) {
+  if (!snapshot) return <p className="hint">还没有快照。</p>;
+  return (
+    <>
+      {snapshot.summary && <p className="storyline-snapshot-summary" data-testid={comparison ? 'compare-summary' : 'snapshot-summary'}>
+        {snapshot.summary}
+      </p>}
+      <h4>当前快照条目</h4>
+      <ul className="list" data-testid={comparison ? 'compare-entries' : 'snapshot-entries'}>
+        {snapshot.entries.map((entry) => (
+          <li key={entry.key} className="snapshot-entry">
+            <span className="hint">[{entry.section_label}]</span> {entry.title}
+            <span className="hint">
+              （{entry.plot.chapter_index === null ? '坐标待补' : `第 ${entry.plot.chapter_index} 章`}）
+            </span>
+            {entry.detail && <p>{entry.detail}</p>}
+            {!!entry.sources?.some((source) => source.excerpt) && <details>
+              <summary>章节依据</summary>
+              {entry.sources.filter((source) => source.excerpt).map((source, index) =>
+                <blockquote key={index}>{source.excerpt}</blockquote>)}
+            </details>}
+          </li>
+        ))}
+        {snapshot.entries.length === 0 && <li className="hint">还没有条目</li>}
+      </ul>
+    </>
+  );
+}
+
 export function StorylinesTab({ projectId, currentSessionId, onStatus }: StorylinesTabProps): React.JSX.Element {
   const [storylines, setStorylines] = useState<StorylineSummary[]>([]);
   const [detail, setDetail] = useState<StorylineDetail | null>(null);
@@ -103,6 +134,10 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
   const [rejected, setRejected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [compareId, setCompareId] = useState('');
+  const [comparison, setComparison] = useState<StorylineDetail | null>(null);
+  const detailRequest = useRef(0);
+  const comparing = compareId !== '' && compareId !== detail?.id;
 
   const reload = useCallback(async () => {
     if (!projectId) return;
@@ -118,13 +153,30 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    if (!comparing) return;
+    let current = true;
+    void call<StorylineDetail>({ action: 'storylines.detail', storylineId: compareId }).then((result) => {
+      if (!current) return;
+      if (result.ok && result.data.project_id === projectId) setComparison(result.data);
+      else {
+        setCompareId('');
+        if (!result.ok) onStatus(errorText(result.code));
+      }
+    });
+    return () => { current = false; };
+  }, [compareId, comparing, onStatus, projectId]);
+
   const open = async (storylineId: string): Promise<void> => {
+    const request = ++detailRequest.current;
     const result = await call<StorylineDetail>({ action: 'storylines.detail', storylineId });
+    if (request !== detailRequest.current) return;
     if (!result.ok) {
       onStatus(errorText(result.code));
       return;
     }
     setDetail(result.data);
+    setCompareId((current) => current === result.data.id ? '' : current);
     setBatch(null);
   };
 
@@ -184,7 +236,6 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
       action: 'storylines.close',
       storylineId: detail.id,
       note: '来自 Electron',
-      promote: true,
     });
     setBusy(false);
     onStatus(result.ok ? `已结案，冻结在 v${result.data.frozen_version}` : errorText(result.code));
@@ -266,24 +317,31 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
               )}
             </div>
 
-            {detail.current_snapshot ? (
-              <>
-                <h4>当前快照条目</h4>
-                <ul className="list" data-testid="snapshot-entries">
-                  {detail.current_snapshot.entries.map((entry) => (
-                    <li key={entry.key} className="snapshot-entry">
-                      <span className="hint">[{entry.section_label}]</span> {entry.title}
-                      <span className="hint">
-                        （{entry.plot.chapter_index === null ? '坐标待补' : `第 ${entry.plot.chapter_index} 章`}）
-                      </span>
-                    </li>
-                  ))}
-                  {detail.current_snapshot.entries.length === 0 ? <li className="hint">还没有条目</li> : null}
-                </ul>
-              </>
-            ) : (
-              <p className="hint">还没有快照：把会话消息归档并确认后才有进度。</p>
-            )}
+            {storylines.length > 1 && <label className="storyline-compare-picker">
+              对照故事线
+              <select aria-label="对照故事线" value={comparing ? compareId : ''} onChange={(event) => {
+                setComparison(null);
+                setCompareId(event.target.value);
+              }}>
+                <option value="">选择另一条故事线</option>
+                {storylines.filter((line) => line.id !== detail.id).map((line) =>
+                  <option value={line.id} key={line.id}>{line.title}</option>)}
+              </select>
+            </label>}
+            <div className={comparing ? 'storyline-comparison' : undefined}>
+              <section aria-label={detail.title}>
+                {comparing && <h4>{detail.title} · 快照 v{detail.current_snapshot_version}</h4>}
+                <SnapshotContents snapshot={detail.current_snapshot} />
+              </section>
+              {comparing && (
+                <section aria-label="对照快照" data-testid="storyline-comparison">
+                  {comparison?.id === compareId ? <>
+                    <h4>{comparison.title} · 快照 v{comparison.current_snapshot_version}</h4>
+                    <SnapshotContents snapshot={comparison.current_snapshot} comparison />
+                  </> : <p className="hint" role="status">正在加载对照故事线…</p>}
+                </section>
+              )}
+            </div>
 
             <h4>归档批次</h4>
             <ul className="list" data-testid="batch-list">

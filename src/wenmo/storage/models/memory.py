@@ -46,7 +46,7 @@ class AssetKind:
     foreshadow = "foreshadow"
 
 
-ASSET_KINDS = (AssetKind.entity, AssetKind.relation, AssetKind.event, AssetKind.rule, AssetKind.foreshadow)
+ASSET_KINDS = (AssetKind.entity, AssetKind.relation, AssetKind.rule)
 
 
 class AssetStatus:

@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -27,7 +27,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from wenmo.storage.models.jobs import Job, JobStatus
+from wenmo.core.errors import ApiError
+from wenmo.models.usage import usage_scope
+from wenmo.storage.models.jobs import Job, JobKind, JobStatus
 from wenmo.storage.session import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -88,19 +90,12 @@ def list_jobs(session: Session, *, project_id: uuid.UUID | None = None, limit: i
     return list(session.scalars(query).all())
 
 
-def claim_next(session: Session) -> Job | None:
+def claim_next(session: Session, *, kinds: Collection[str] | None = None) -> Job | None:
     """取一个待跑任务并标 `running`（`FOR UPDATE SKIP LOCKED` 已足够单机使用）。"""
-    job = (
-        session.execute(
-            select(Job)
-            .where(Job.status.in_([JobStatus.pending, JobStatus.needs_review]))
-            .order_by(Job.created_at)
-            .limit(1)
-            .with_for_update(skip_locked=True)
-        )
-        .scalars()
-        .first()
-    )
+    query = select(Job).where(Job.status.in_([JobStatus.pending, JobStatus.needs_review]))
+    if kinds is not None:
+        query = query.where(Job.kind.in_(kinds))
+    job = session.execute(query.order_by(Job.created_at).limit(1).with_for_update(skip_locked=True)).scalars().first()
     if job is None:
         return None
     job.status = JobStatus.running
@@ -114,7 +109,8 @@ def claim_next(session: Session) -> Job | None:
 def run_one(session: Session, job: Job, handler: JobHandler) -> Job:
     """跑一个任务并把结果写回（成功 ok / 失败 failed 或 needs_review）。"""
     try:
-        result = handler(session, job)
+        with usage_scope(job.project_id, job.kind, job.id):
+            result = handler(session, job)
     except JobNotImplemented as exc:
         job.status = JobStatus.pending
         job.last_error = str(exc) or "not implemented yet"
@@ -122,9 +118,14 @@ def run_one(session: Session, job: Job, handler: JobHandler) -> Job:
         session.refresh(job)
         return job
     except Exception as exc:  # handler 自己的异常都算"这次失败"
-        logger.warning("任务 %s 失败：%s", job.id, type(exc).__name__)
-        job.last_error = f"{type(exc).__name__}: {exc}"
-        job.status = JobStatus.failed if job.attempts >= job.max_attempts else JobStatus.pending
+        book_api_error = job.kind == JobKind.analyze_book and isinstance(exc, ApiError)
+        code = exc.context.get("error_code") if book_api_error else None
+        request_rejected = code in (
+            "content_filtered", "context_length_exceeded", "model_unavailable", "request_rejected",
+        )
+        logger.warning("任务 %s 在 %s 失败：%s", job.id, job.stage or "start", code or type(exc).__name__)
+        job.last_error = str(exc) if book_api_error else f"{type(exc).__name__}: {exc}"
+        job.status = JobStatus.failed if request_rejected or job.attempts >= job.max_attempts else JobStatus.pending
         job.ended_at = datetime.now(UTC)
         session.commit()
         session.refresh(job)
@@ -194,7 +195,7 @@ class JobWorker:
 
     def run_once(self) -> bool:
         with SessionLocal() as session:
-            job = claim_next(session)
+            job = claim_next(session, kinds=self._handlers.keys())
             if job is None:
                 return False
             handler = self._handlers.get(job.kind)

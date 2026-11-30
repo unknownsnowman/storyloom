@@ -12,7 +12,9 @@ from fastapi import APIRouter, Query
 from wenmo.api.deps import SessionDep
 from wenmo.api.schemas.memory import (
     AssetConfirmIn,
+    AssetDeletedOut,
     AssetDetailOut,
+    AssetEditIn,
     AssetRejectIn,
     AssetResolveIn,
     AssetSummaryOut,
@@ -93,16 +95,23 @@ def get_asset(asset_id: str, session: SessionDep) -> AssetDetailOut:
     return AssetDetailOut(**asset_service.detail(session, asset))
 
 
+@router.patch("/assets/{asset_id}", response_model=AssetDetailOut)
+def edit_asset(asset_id: str, payload: AssetEditIn, session: SessionDep) -> AssetDetailOut:
+    asset = asset_service.edit_asset(session, asset_id=_uuid(asset_id, kind="资产"), **payload.model_dump())
+    return AssetDetailOut(**asset_service.detail(session, asset))
+
+
 @router.post("/assets/{asset_id}/confirm", response_model=AssetDetailOut)
 def confirm_asset(asset_id: str, payload: AssetConfirmIn, session: SessionDep) -> AssetDetailOut:
     asset = asset_service.confirm(session, asset_id=_uuid(asset_id, kind="资产"), version=payload.version)
     return AssetDetailOut(**asset_service.detail(session, asset))
 
 
-@router.post("/assets/{asset_id}/reject", response_model=AssetDetailOut)
-def reject_asset(asset_id: str, payload: AssetRejectIn, session: SessionDep) -> AssetDetailOut:
-    asset = asset_service.reject(session, asset_id=_uuid(asset_id, kind="资产"), reason=payload.reason)
-    return AssetDetailOut(**asset_service.detail(session, asset))
+@router.post("/assets/{asset_id}/reject", response_model=AssetDeletedOut)
+def reject_asset(asset_id: str, session: SessionDep, _payload: AssetRejectIn | None = None) -> AssetDeletedOut:
+    identifier = _uuid(asset_id, kind="资产")
+    asset_service.reject(session, asset_id=identifier)
+    return AssetDeletedOut(id=str(identifier))
 
 
 @router.post("/assets/{asset_id}/resolve-conflict", response_model=AssetDetailOut)

@@ -11,7 +11,7 @@ import base64
 import binascii
 from enum import StrEnum
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     # 后台任务 worker 是否随服务启动。测试里关掉：否则它会在用例中途抢走任务
     # （同一任务被跑两遍既浪费模型调用，也让断言随机失败）
     jobs_autostart: bool = True
+    tavily_api_key: SecretStr = SecretStr("")
 
     # --- 向量化（W4 资料库）---
     # 默认走**本地**：资料原文与查询都不出机器（NEXT-WORK §2）。

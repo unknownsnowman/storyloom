@@ -40,7 +40,7 @@ export function errorKind(code: string | undefined): ErrorKind {
 export function errorText(code: string | undefined, fallback = '操作失败'): string {
   switch (code) {
     case 'STALE_REVISION':
-      return '这一章在别处被改过了，已重新载入最新正文；你的草稿还在。';
+      return '这一章在别处被改过了，你的草稿已保留。';
     case 'CANDIDATE_STALE':
       return '这条候选已经过期（正文被改过），请重新生成或手动合入。';
     case 'SESSION_BUSY':
@@ -59,6 +59,8 @@ export function errorText(code: string | undefined, fallback = '操作失败'): 
       return '选区不合法（可能越界或只选了一半），请重新选择。';
     case 'REFERENCE_TOO_LONG':
       return '引用的内容太长，请缩小选区或只引用其中一段。';
+    case 'INVALID_FORMAT_RANGE':
+      return '正文格式区间无效。请重新选择要设置格式的文字。';
     case 'CHAPTER_EMPTY':
       return '这一章还没有正文，无法定稿。';
     case 'CANNOT_CONNECT':

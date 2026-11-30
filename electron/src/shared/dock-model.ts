@@ -54,7 +54,9 @@ export function canFloatPanel(panel: PanelId): boolean {
   return FLOATABLE_PANELS.includes(panel);
 }
 
-export const LAYOUT_VERSION = 2;
+import { isTilePreset, type TileLayout } from './tile-layout.ts';
+
+export const LAYOUT_VERSION = 3;
 
 /** 最小尺寸：任何分割都不能把面板压得看不见（正文另有一套更严格的下限）。 */
 export const MIN_SIZES: Record<PanelId, number> = {
@@ -91,7 +93,11 @@ export interface SplitNode {
 
 export type DockNode = TabsNode | SplitNode;
 
+export interface PanelBounds { x: number; y: number; width: number; height: number }
+
 export interface DockLayout {
+  free?: boolean;
+  tiles?: TileLayout;
   version: number;
   root: DockNode;
   /** 被关掉（不在树里）的面板 */
@@ -136,6 +142,7 @@ export const AGENT_DEFAULT = 340;
 export function defaultDockLayout(): DockLayout {
   return {
     version: LAYOUT_VERSION,
+    free: true,
     root: split(
       'row',
       [tabs(['catalog']), tabs(['agent']), tabs(['editor'])],
@@ -563,6 +570,7 @@ function fromLegacy(raw: Record<string, unknown>): DockLayout | null {
 
   return {
     version: LAYOUT_VERSION,
+    free: true,
     root: children.length === 1 ? (children[0] as DockNode) : split('row', children, sizes.slice(0, children.length - 1)),
     hidden,
     floated: [],
@@ -572,6 +580,27 @@ function fromLegacy(raw: Record<string, unknown>): DockLayout | null {
 }
 
 /** 任意来源 → 可用布局（旧三栏、坏文件、空树都能落到"至少正文在"）。 */
+function readTiles(raw: unknown): { tiles?: TileLayout } {
+  if (!raw || typeof raw !== 'object') return {};
+  const input = raw as Partial<TileLayout>;
+  const columns = Array.isArray(input.columns) ? input.columns : [];
+  const row = input.row;
+  const slots = Array.isArray(input.slots) && input.slots.length <= 6
+    ? input.slots.map((panel) => isPanelId(panel) ? panel : null) : undefined;
+  return { tiles: {
+    ...(slots ? { slots } : {}),
+    ...(isTilePreset(input.preset) ? { preset: input.preset } : {}),
+    ...(input.ratios && typeof input.ratios === 'object' ? {
+      ratios: Object.fromEntries(Object.entries(input.ratios).filter(([key, value]) =>
+        /^[a-z-]{1,48}$/.test(key) && Number.isFinite(value) && value >= 0.08 && value <= 0.92)),
+    } : {}),
+    columns: columns.length <= 2 &&
+      columns.every((value, index) => Number.isFinite(value) && value >= 0.15 && value <= 0.85 &&
+        (index === 0 || value - columns[index - 1]! >= 0.14)) ? columns : [],
+    row: typeof row === 'number' && Number.isFinite(row) ? Math.min(0.85, Math.max(0.15, row)) : 0.5,
+  } };
+}
+
 export function normalizeDockLayout(raw: unknown): DockLayout {
   const data = (raw ?? {}) as Record<string, unknown>;
   const version = Number(data['version']);
@@ -593,6 +622,8 @@ export function normalizeDockLayout(raw: unknown): DockLayout {
       }
       return {
         version: LAYOUT_VERSION,
+        free: version < 3 || data['free'] !== false,
+        ...readTiles(data['tiles']),
         root,
         hidden: visibleHidden,
         floated,

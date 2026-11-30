@@ -107,6 +107,256 @@ async function waitFor(window: BrowserWindow, expression: string, timeoutMs = 80
   return false;
 }
 
+async function runProjectSwitchSmoke(window: BrowserWindow): Promise<void> {
+  const run = (expression: string): Promise<unknown> => window.webContents.executeJavaScript(expression);
+  const expect = async (label: string, expression: string): Promise<void> => {
+    if (!(await waitFor(window, expression))) throw new Error(label);
+    console.log('ok ' + label);
+  };
+  const snapshot = 'window.__wenmoSmoke.snapshot()';
+  const click = (id: string) => run('window.__wenmoSmoke.click(' + JSON.stringify(id) + ')');
+  const selectOption = (id: string, index: number) => run(`(() => {
+    const select = document.querySelector('[data-testid=${id}]');
+    select.selectedIndex = ${index};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+
+  await expect('甲的目录与会话已加载', `${snapshot}.chapters === 3 && ${snapshot}.sessionId`);
+  await click('open-panel-menu');
+  await click('panel-open-references');
+  await expect('甲的资料已加载', 'document.querySelector("[data-testid=references-drawer]")?.textContent.includes("北境战史.md")');
+  const firstSession = JSON.stringify(await run(`${snapshot}.sessionId`));
+  await run('document.querySelectorAll(".navigation-sessions li button")[1].click()');
+  await expect('选中甲的第二个会话', `${snapshot}.sessionId && ${snapshot}.sessionId !== ${firstSession}`);
+  const sessionA = JSON.stringify(await run(`${snapshot}.sessionId`));
+  await run('window.__wenmoSmoke.openFirstChapter()');
+  const chapterA = JSON.stringify(await run(`${snapshot}.chapterId`));
+  window.show();
+  window.focus();
+  await click('paragraph-focus');
+  await expect('专注段落与相邻段落色彩不同，正文仍已保存', `(() => {
+    const active = document.querySelector('.paragraph-focus .tiptap > p.has-focus');
+    const other = document.querySelector('.paragraph-focus .tiptap > p:not(.has-focus)');
+    return active && other && getComputedStyle(active).color !== getComputedStyle(other).color && !${snapshot}.dirty;
+  })()`);
+  await run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F8', bubbles: true }))");
+  await expect('F8 退出专注模式', "document.querySelector('[data-testid=paragraph-focus]').getAttribute('aria-pressed') === 'false'");
+  window.hide();
+  await run('window.__wenmoSmoke.select(0, 3)');
+  await click('format-bold');
+  await run(`(() => {
+    for (const [testId, value] of [['format-color', '#a12435'], ['format-size', '24']]) {
+      const select = document.querySelector('[data-testid=' + testId + ']');
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  })()`);
+  await expect('纯格式修改会变脏并保留原文字', `${snapshot}.dirty && document.querySelector('.tiptap span[style*="700"]')?.textContent.length === 3`);
+  await run('document.querySelector("[data-testid=agent-writing-context] summary").click()');
+  await expect('展开写作上下文可以设置目标和选择故事线', `(() => {
+    const context = document.querySelector('[data-testid=agent-writing-context]');
+    return context?.open && context.querySelector('[data-testid=set-target]').getClientRects().length > 0 &&
+      context.querySelector('[data-testid=storyline-select]').getClientRects().length > 0;
+  })()`);
+  await click('set-target');
+  await expect('甲会话的目标是甲章', `${snapshot}.targetChapterId === ${chapterA}`);
+  await run('window.__wenmoSmoke.type("switch-save-marker")');
+  await expect('甲正文有未保存内容', `${snapshot}.dirty`);
+  const windowsBeforeLibrary = BrowserWindow.getAllWindows().length;
+  await click('toggle-references');
+  await expect('资料库在主界面展示当前作品资料', `(() => {
+    const page = document.querySelector('[data-testid=library-page]');
+    return page?.textContent.includes('北境战史.md') && page.clientWidth > innerWidth * 0.8 &&
+      document.querySelector('[data-testid=workspace-body]').getClientRects().length === 0;
+  })()`);
+  await run("document.querySelector('[data-testid=library-page] [data-testid^=read-]').click()");
+  await expect('原文在资料页内可读', "document.querySelector('[data-testid=library-page] [data-testid=reader-window]')?.textContent.includes('断剑')");
+  if (BrowserWindow.getAllWindows().length !== windowsBeforeLibrary) throw new Error('进入资料页或阅读原文时创建了窗口');
+  await click('nav-assets');
+  await expect('资产审核是可切换的整页', "document.querySelector('[data-testid=library-page] .drawer-head strong')?.textContent === '资产审核'");
+  await click('nav-writing');
+  await expect('返回创作保留原草稿和会话', `${snapshot}.dirty && ${snapshot}.text.includes('switch-save-marker') && ${snapshot}.sessionId === ${sessionA}`);
+
+  await selectOption('project-select', 1);
+  await expect('切作品弹出未保存提示', 'document.querySelector("[data-testid=unsaved-guard]")');
+  await click('guard-cancel');
+  await expect('取消后仍在甲章，草稿保留', `${snapshot}.chapterId === ${chapterA} && ${snapshot}.dirty`);
+  await selectOption('project-select', 1);
+  await click('guard-save');
+  await expect('保存后切到乙目录，正文已清空', `${snapshot}.chapters === 1 && !${snapshot}.chapterId`);
+  await run('window.__wenmoSmoke.fill("agent-input", "probe")');
+  await expect('乙会话加载期间无旧会话、目标或发送权限', `!${snapshot}.sessionId && !${snapshot}.targetChapterId &&
+    document.querySelector('[data-testid=send-message]')?.disabled`);
+
+  await expect('乙会话和资料加载后只显示乙数据', `(() => {
+    const chat = document.querySelector('[data-testid=agent-log]')?.textContent ?? '';
+    const library = document.querySelector('[data-testid=references-drawer]')?.textContent ?? '';
+    return chat.includes('乙会话独有消息') && !chat.includes('断剑') &&
+      library.includes('乙资料.md') && !library.includes('北境战史.md');
+  })()`);
+  await run('window.__wenmoSmoke.openFirstChapter()');
+  await expect('乙正文和写入目标属于乙章', `${snapshot}.text.includes('乙作品独有正文') &&
+    ${snapshot}.targetChapterId === ${snapshot}.chapterId && ${snapshot}.chapterId !== ${chapterA}`);
+  await run('window.__wenmoSmoke.type("switch-discard-marker")');
+  await expect('乙正文有未保存内容', `${snapshot}.dirty`);
+  await selectOption('project-select', 0);
+  await expect('返回甲时弹出未保存提示', 'document.querySelector("[data-testid=unsaved-guard]")');
+  await click('guard-discard');
+  await expect('返回甲恢复原章节、已保存正文和资料', `${snapshot}.chapters === 3 &&
+    ${snapshot}.chapterId === ${chapterA} && ${snapshot}.text.includes('switch-save-marker') &&
+    document.querySelector('[data-testid=references-drawer]')?.textContent.includes('北境战史.md')`);
+  await expect('章节重新载入后撤销按钮禁用', "document.querySelector('[data-testid=editor-undo]')?.disabled");
+  await expect('切回后字号颜色等格式从保存修订恢复', "(() => { const style = document.querySelector('.tiptap span[style*=\"700\"]')?.style; return style?.color === 'rgb(161, 36, 53)' && style.fontSize === '24px'; })()");
+  await expect('返回甲恢复原会话和目标' , `${snapshot}.sessionId === ${sessionA} && ${snapshot}.targetChapterId === ${chapterA}`);
+  await selectOption('project-select', 1);
+  await expect('丢弃后再次进入乙，恢复章节与已保存正文', `${snapshot}.text === '乙作品独有正文'`);
+  await selectOption('project-select', 0);
+  await expect('快速切回甲后，甲的会话与章节就绪', `${snapshot}.sessionId === ${sessionA} && ${snapshot}.chapterId === ${chapterA}`);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await expect('乙会话的迟到响应没有覆盖甲', `${snapshot}.sessionId === ${sessionA} && ${snapshot}.chapterId === ${chapterA}`);
+
+  await run('window.__wenmoSmoke.fill("agent-input", "请改写正文")');
+  await click('send-message');
+  await expect('甲发起改稿运行', `${snapshot}.runStatus === 'running'`);
+  await selectOption('project-select', 1);
+  await expect('乙恢复会话后仍看不到甲的运行和候选', `${snapshot}.sessionId &&
+    ${snapshot}.sessionId !== ${sessionA} && ${snapshot}.runStatus === 'idle' && !${snapshot}.candidates.length`);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await expect('甲的后台事件没有混入乙', `${snapshot}.runStatus === 'idle' && !${snapshot}.candidates.length`);
+  await selectOption('project-select', 0);
+  await expect('回到甲可查看原会话的运行结果和候选', `${snapshot}.sessionId === ${sessionA} &&
+    ${snapshot}.runStatus === 'finished' && ${snapshot}.toolCalls.some((call) => call.candidateId)`);
+
+  if (await run('window.__wenmoSmoke.dockFloat("references")') !== 'OK') throw new Error('无法浮出资料窗');
+  const libraryWindow = BrowserWindow.getAllWindows().find((item) => item !== window);
+  if (!libraryWindow || !await waitFor(libraryWindow, 'document.body.textContent.includes("北境战史.md")')) {
+    throw new Error('浮出的资料窗没有加载甲资料');
+  }
+  await selectOption('project-select', 1);
+  if (!await waitFor(libraryWindow, 'document.body.textContent.includes("乙资料.md") && !document.body.textContent.includes("北境战史.md")')) {
+    throw new Error('浮出的资料窗没有切换到乙资料');
+  }
+  console.log('ok 浮出资料窗随作品切换，保留原窗口');
+
+  const createPlanning = async (kind: 'outline' | 'design', title: string) => {
+    await click(`new-planning-${kind}`);
+    await run(`window.__wenmoSmoke.fill('prompt-input', ${JSON.stringify(title)})`);
+    await click('prompt-confirm');
+  };
+  await createPlanning('outline', '全书大纲');
+  await expect('大纲在同一个主窗口打开', "document.querySelector('[data-testid=planning-title]')?.value === '全书大纲'");
+  await run('window.__wenmoSmoke.typePlanning("第一幕🙂、第二幕")');
+  await run('window.__wenmoSmoke.selectPlanning(0, 3)');
+  await click('planning-format-bold');
+  await expect('大纲可以用正文编辑器排版', "document.querySelector('[data-testid=planning-content] span')?.textContent === '第一幕'");
+  await click('planning-editor-layout');
+  await run(`(() => {
+    const select = document.querySelector('[data-testid=planning-editor-align]');
+    select.value = 'center';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await expect('段落居中立即回显', "Boolean(document.querySelector('[data-testid=planning-content] p[data-align=center]'))");
+  await click('planning-editor-find');
+  await run('window.__wenmoSmoke.fill("planning-editor-find-query", "幕")');
+  await expect('查找高亮混合格式文字中的命中', "Boolean(document.querySelector('[data-testid=planning-content] .search-hit-current'))");
+  await run("document.querySelector('.planning-editor .editor-tool-panel input[type=checkbox]').click()");
+  await run('window.__wenmoSmoke.fill("planning-editor-replacement", "场")');
+  await click('planning-editor-replace-all');
+  await expect('全部替换完成', "document.querySelector('[data-testid=planning-content]').textContent === '第一场🙂、第二场'");
+  await click('planning-editor-undo');
+  await expect('一次撤销恢复替换前正文并保留排版', "document.querySelector('[data-testid=planning-content] p[data-align=center]')?.textContent === '第一幕🙂、第二幕'");
+  await click('planning-editor-redo');
+  await expect('重做恢复替换结果', "document.querySelector('[data-testid=planning-content]').textContent === '第一场🙂、第二场'");
+  await click('planning-editor-undo');
+  await createPlanning('design', '人物设定');
+  await expect('创建另一类文档前保护大纲草稿', "document.querySelector('[data-testid=unsaved-guard]')?.textContent.includes('当前创作文档')");
+  await click('guard-save');
+  await expect('保存大纲后新建设计集', "document.querySelector('[data-testid=planning-title]')?.value === '人物设定'");
+  await expect('新文档不继承上一份撤销记录', "document.querySelector('[data-testid=planning-editor-undo]')?.disabled");
+  await run('window.__wenmoSmoke.typePlanning("作者亲写的人物设定，，")');
+  await click('planning-editor-proof');
+  await expect('本地校对找出重复标点', "document.querySelector('.planning-editor .editor-proof-list')?.textContent.includes('重复标点')");
+  await run("document.querySelector('.planning-editor .editor-proof-list li > div button').click()");
+  await expect('接受校对后更新正文', "document.querySelector('[data-testid=planning-content]').textContent === '作者亲写的人物设定，'");
+  await click('planning-save');
+  await expect('设计集保存完成', "document.querySelector('[data-testid=planning-dirty]')?.textContent === '已保存'");
+  await run("document.querySelector('[aria-label=大纲] li button').click()");
+  await expect('重开大纲恢复其正文和格式', `(() => {
+    const editor = document.querySelector('[data-testid=planning-content]');
+    return editor?.textContent === '第一幕🙂、第二幕' && editor.querySelector('span[style*="700"]')?.textContent === '第一幕' && Boolean(editor.querySelector('p[data-align=center]'));
+  })()`);
+  await run('window.__wenmoSmoke.typePlanning("继续写")');
+  await selectOption('project-select', 0);
+  await expect('切换作品前保护大纲草稿', "document.querySelector('[data-testid=unsaved-guard]')?.textContent.includes('切换作品')");
+  await click('guard-discard');
+  await expect('甲作品看不到乙的大纲和设计集', `${snapshot}.chapters === 3 &&
+    !document.querySelector('[data-testid=planning-editor]') && !document.querySelector('[data-testid^=planning-item-]')`);
+
+
+  await click('nav-book-analysis');
+  await expect('全书分析从工作区左栏打开', "document.querySelector('[data-testid=book-workbench] h1')?.textContent === '全书分析'");
+  await expect('章节下拉仅列出有已保存正文的章节', "![...document.querySelector('[aria-label=结束章]').options].some((option) => option.value === '3')");
+  await run(`for (const [label, value] of [['起始章', '1'], ['结束章', '2']]) {
+    const input = document.querySelector('select[aria-label="' + label + '"]');
+    input.value = value;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }`);
+  await click('book-analyze');
+  await expect('分析结果直接显示，无需审核', "document.querySelector('[data-testid=book-findings]')?.textContent.includes('顾青')");
+  await expect('选章预览提供生成同范围主线入口', "[...document.querySelectorAll('button')].some((button) => button.textContent === '生成第 1–2 章主线')");
+  await run("[...document.querySelectorAll('button')].find((button) => button.textContent === '生成第 1–2 章主线').click()");
+  await expect('选章预览可转为连续概览并发布', "[...document.querySelectorAll('button')].some((button) => button.textContent === '查看已发布的故事线')");
+  await expect('显示复用的故事线批次数', "document.querySelector('.book-analysis-status')?.textContent.includes('复用 1 批故事线进度')");
+  await expect('连续概览仅分析选择的章节范围', "document.querySelector('.book-finding .hint').textContent.includes('第 1–2 章')");
+  await run("document.querySelector('.book-finding details').open = true; document.querySelector('.book-evidence').click()");
+  await expect('可以打开带修订号的原文证据', "Boolean(document.querySelector('[aria-label=分析原文] mark')?.textContent)");
+  await run("document.querySelector('[aria-label=关闭原文]').click()");
+  await run("document.querySelector('.book-finding header button').click()");
+  await run(`(() => {
+    const field = document.querySelector('[aria-label=订正分析条目] textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '作者订正过的角色描述');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('[aria-label=订正分析条目] button.primary').click();
+  })()`);
+  await expect('角色订正可保存并标记作者版本', "document.querySelector('[data-testid=book-findings]')?.textContent.includes('作者订正过的角色描述')");
+  await run("document.querySelector('.book-trace-span').open = true;document.querySelector('.book-trace-span button').click()");
+  await expect('故事线阶段可带入细粒度分析范围', `document.querySelector('[aria-label=分析策略]').value === 'detailed' &&
+    document.querySelector('[aria-label=起始章]').value === '1' &&
+    document.querySelector('[aria-label=结束章]').value === '2'`);
+  await run(`document.querySelector('[title="删除分析条目"]').click()`);
+  await expect('删除分析条目前需要确认', "Boolean(document.querySelector('[aria-label=删除分析条目]')) && document.querySelector('[data-testid=book-findings]').textContent.includes('顾青')");
+  await run(`[...document.querySelectorAll('[aria-label=删除分析条目] button')].find((button) => button.textContent === '确认删除').click()`);
+  await expect('删除条目后其他分析结果仍可见', "!document.querySelector('[data-testid=book-findings]').textContent.includes('顾青') && document.querySelector('[data-testid=book-findings]').textContent.includes('断剑归还')");
+  await run(`for (const [label, value] of [['分析策略', 'continuous'], ['起始章', ''], ['结束章', '']]) {
+    const input = document.querySelector('select[aria-label="' + label + '"]');
+    input.value = value;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }`);
+  await click('book-analyze');
+  await expect('全书分析完成后保留选章结果', `[...document.querySelectorAll('.book-finding .hint')].some((hint) => hint.textContent.includes('· 全书')) &&
+    [...document.querySelectorAll('.book-finding .hint')].some((hint) => hint.textContent.includes('第 1–2 章'))`);
+  await run("[...document.querySelectorAll('button')].find((button) => button.textContent === '查看已发布的故事线').click()");
+  await expect('故事线列表同时显示全文和选章主线', `(() => {
+    const list = document.querySelector('.storyline-list');
+    return list?.textContent.includes('全书主线') && list.textContent.includes('第 1–2 章主线');
+  })()`);
+  await run("[...document.querySelectorAll('.storyline-list button')].find((button) => button.textContent.includes('全书主线')).click()");
+  await expect('全书主线打开', "document.querySelector('[data-testid=snapshot-summary]')?.textContent.includes('全书梗概')");
+  await run(`(() => {
+    const picker = document.querySelector('[aria-label=对照故事线]');
+    picker.value = [...picker.options].find((option) => option.textContent === '第 1–2 章主线').value;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await expect('同一页可并排查看两份主线快照', `(() => {
+    const full = document.querySelector('[data-testid=snapshot-summary]');
+    const range = document.querySelector('[data-testid=compare-summary]');
+    return full?.textContent.includes('全书梗概') && range?.textContent.includes('选章梗概') &&
+      range.getBoundingClientRect().left > full.getBoundingClientRect().right;
+  })()`);
+
+
+}
+
 /** 数据模式自检：真实读写 + 选区映射（需要后端在跑，见 scripts/smoke.mjs --api）。 */
 async function runDataSmoke(window: BrowserWindow): Promise<void> {
   const log = (line: string): void => console.log(line);
@@ -476,6 +726,16 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   // ---- E4：批量确认（逐条串行、失败逐条回报）+ 导出清单
   // 先把"单条确认"的结果等进队列，否则批量断言会被上一次 reload 污染成假绿
   await expect('单条确认已反映到队列', 'window.__wenmoSmoke.assetState().participating === 1', 15000);
+  await run('window.__wenmoSmoke.click("edit-asset")');
+  await expect('已发布资产可直接修改', 'Boolean(document.querySelector("[aria-label=修改资产] textarea"))');
+  await run(`(() => {
+    const dialog = document.querySelector('[aria-label=修改资产]');
+    const field = dialog.querySelector('textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '作者已订正资产摘要');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    dialog.querySelector('button.primary').click();
+  })()`);
+  await expect('订正后立即显示当前资产内容', '(document.querySelector("[data-testid=asset-detail]")?.textContent ?? "").includes("作者已订正资产摘要")');
   await run('window.__wenmoSmoke.click("pick-all")');
   await expect('全选后显示可确认条数', '(window.__wenmoSmoke.assetState().picked ?? "").includes("可确认 1 条")');
   await expect('冲突与缺证据的条目被挡在批量确认外（列出原因）', 'window.__wenmoSmoke.assetState().blocked >= 2');
@@ -515,9 +775,17 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await expect('证据可点（能回跳章节）', 'window.__wenmoSmoke.assetState().evidence >= 1');
   await run('(() => { const ev = document.querySelector("[data-testid^=evidence-]"); ev?.click(); })()');
   await expect('证据回跳会选中正文区间', 'Boolean(window.__wenmoSmoke.selection())', 10000);
+  await run('window.__wenmoSmoke.click("reject-asset")');
+  await expect('拒绝资产前显示删除确认', 'Boolean(document.querySelector("[aria-label=删除资产] .danger"))');
+  await run('document.querySelector("[aria-label=删除资产] .danger").click()');
+  await expect('确认后从队列移除并清空详情', 'window.__wenmoSmoke.assetState().items === 2 && !document.querySelector("[data-testid=reject-asset]")');
   // ---- E4：任务面板（状态说人话 / 失败原因 / 可重试性以后端为准）
   await run('window.__wenmoSmoke.click("tab-panel-jobs")');
   await expect('任务面板打开', 'window.__wenmoSmoke.jobsState().tabVisible');
+  await expect('任务面板显示作品用量和缓存命中率', `(() => {
+    const usage = document.querySelector('[data-testid=jobs-tab] [data-testid=model-usage]');
+    return usage?.textContent.includes('输入 400') && usage.textContent.includes('缓存 25%');
+  })()`);
   await expect('任务列表有预置任务', 'window.__wenmoSmoke.jobsState().rows >= 3');
   await expect(
     '要人处理的排最前（失败在最上面）',
@@ -540,7 +808,7 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     15000,
   );
 
-  await run('window.__wenmoSmoke.click("close-references")');
+  await run('window.__wenmoSmoke.closeReferences()');
   await expect('抽屉关闭', '!window.__wenmoSmoke.referenceState().open');
 
   // ---- E4：故事线归档审核（列表 / 详情 / 批次差异 / 确认 / 结案）
@@ -591,7 +859,7 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
     '(window.__wenmoSmoke.storylineState().state ?? "").includes("已结案")',
     10000,
   );
-  await run('window.__wenmoSmoke.click("close-references")');
+  await run('window.__wenmoSmoke.closeReferences()');
 
   // ---- E4：Agent 显式选线（会话 ↔ 故事线；只影响之后的新运行）
   await expect('选线下拉有候选', 'window.__wenmoSmoke.agentStoryline().options >= 2');
@@ -650,6 +918,12 @@ async function runDataSmoke(window: BrowserWindow): Promise<void> {
   await expect('「仅本地模型」开关生效', '(window.__wenmoSmoke.dialogState().settingsStatus ?? "").includes("仅本地模型")');
   await run('window.__wenmoSmoke.click("close-settings")');
   await expect('设置对话框关闭', '!window.__wenmoSmoke.dialogState().settings');
+  await run('window.__wenmoSmoke.openDialog("settings")');
+  await expect(
+    '重新打开设置后回显已保存的默认模型',
+    '[...document.querySelectorAll("[data-testid=credential-list] select")].some((select) => select.selectedOptions[0]?.textContent.includes("fake-model（默认）"))',
+  );
+  await run('window.__wenmoSmoke.click("close-settings")');
 
   // ---- E3 收尾：交接「从此处继续」
   const sessionBefore = (await run('window.__wenmoSmoke.snapshot()')) as { sessionId: string | null };
@@ -1049,6 +1323,10 @@ async function runSmoke(window: BrowserWindow): Promise<void> {
     ['workspace shell', 'Boolean(document.querySelector("[data-testid=workspace]"))'],
     ['tiptap editor', 'Boolean(document.querySelector(".tiptap"))'],
     ['action table wired', 'Boolean(window.wenmo && typeof window.wenmo.call === "function")'],
+    ['new project beside project picker', `(() => {
+      const button = document.querySelector('[data-testid=new-project]');
+      return button?.getClientRects().length > 0 && Boolean(button.parentElement.querySelector('[data-testid=project-select]'));
+    })()`],
   ];
   const results: string[] = [];
   for (const [name, expression] of checks) {
@@ -1060,6 +1338,74 @@ async function runSmoke(window: BrowserWindow): Promise<void> {
     }
   }
   console.log(results.join('\n'));
+  await window.webContents.executeJavaScript('document.querySelector("[data-testid=new-project]").click()');
+  if (!await waitFor(window, 'document.querySelector("[data-testid=prompt-dialog] h2")?.textContent === "新建作品"')) {
+    throw new Error('新建作品入口未打开作品命名对话框');
+  }
+  await window.webContents.executeJavaScript(`document.querySelector('[data-testid=prompt-input]')
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  if (!await waitFor(window, '!document.querySelector("[data-testid=prompt-dialog]")')) {
+    throw new Error('新建作品对话框未关闭');
+  }
+}
+
+async function runTileSmoke(window: BrowserWindow): Promise<void> {
+  const web = window.webContents;
+  await web.executeJavaScript('document.querySelector("[data-testid=open-panel-menu]").click()');
+  await web.executeJavaScript(`(() => {
+    const select = document.querySelector('[data-testid=tile-preset]');
+    if (!select) return;
+    select.value = 'grid';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await web.executeJavaScript('document.querySelector("[data-testid=open-panel-menu]").click()');
+  const points = await web.executeJavaScript(`(() => {
+    const tab = document.querySelector('[data-testid=free-panel-agent] [role=tab]');
+    const canvas = document.querySelector('.free-canvas');
+    if (!tab || !canvas) return null;
+    const origin = tab.getBoundingClientRect();
+    const bounds = canvas.getBoundingClientRect();
+    return { from: { x: origin.x + origin.width / 2, y: origin.y + origin.height / 2 },
+      to: { x: bounds.x + bounds.width * .83, y: bounds.y + bounds.height * .78 } };
+  })()`) as { from: { x: number; y: number }; to: { x: number; y: number } } | null;
+  if (!points) throw new Error('窗口网格自检失败：默认自由工作区未挂载');
+  web.debugger.attach('1.3');
+  try {
+    await web.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mousePressed', ...points.from, button: 'left', buttons: 1, clickCount: 1,
+    });
+    await web.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', ...points.to, button: 'none', buttons: 1,
+    });
+    if (!await waitFor(window, 'Boolean(document.querySelector("[data-testid=tile-zone-3].tile-hover"))')) {
+      throw new Error('窗口网格自检失败：右下目标区未高亮');
+    }
+    await web.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseReleased', ...points.to, button: 'left', buttons: 0, clickCount: 1,
+    });
+    const positioned = await waitFor(window, `(() => {
+      const pane = document.querySelector('[data-testid=free-panel-agent]')?.getBoundingClientRect();
+      const canvas = document.querySelector('.free-canvas')?.getBoundingClientRect();
+      return !!pane && !!canvas && pane.left > canvas.left && pane.top > canvas.top &&
+        Math.abs(pane.right - canvas.right) <= 1 && Math.abs(pane.bottom - canvas.bottom) <= 1 &&
+        !document.querySelector('.tile-overlay');
+    })()`);
+    if (!positioned) throw new Error('窗口网格自检失败：对话未落在右下格');
+    const composerVisible = await waitFor(window, `(() => {
+      const pane = document.querySelector('[data-testid=free-panel-agent]')?.getBoundingClientRect();
+      const input = document.querySelector('[data-testid=agent-input]')?.getBoundingClientRect();
+      const send = document.querySelector('[data-testid=send-message]')?.getBoundingClientRect();
+      const model = document.querySelector('.agent-composer [data-testid=model-select]')?.getBoundingClientRect();
+      return !!pane && !!input && !!send && !!model && input.height >= 28 && send.height > 0 && model.width > 0 &&
+        model.top >= input.bottom && model.bottom <= pane.bottom &&
+        input.bottom <= pane.bottom && send.bottom <= pane.bottom && send.right <= pane.right;
+    })()`);
+    if (!composerVisible) throw new Error('对话自检失败：平铺后输入框或发送按钮被裁切');
+    console.log('ok conversation composer visible inside tile');
+    console.log('ok pointer drag → bottom-right tile');
+  } finally {
+    web.debugger.detach();
+  }
 }
 
 const hasLock = app.requestSingleInstanceLock();
@@ -1146,13 +1492,20 @@ if (!hasLock) {
       mainWindow.webContents.once('did-finish-load', () => {
         const target = mainWindow as BrowserWindow;
         const dataMode = process.env['WENMO_SMOKE_EXPECT_DATA'] === '1';
-        const run = dataMode
-          ? runSmoke(target).then(() => runDataSmoke(target))
-          : runSmoke(target);
+        const run = process.env['WENMO_SMOKE_PROJECT_SWITCH'] === '1'
+          ? runSmoke(target).then(() => runProjectSwitchSmoke(target))
+          : dataMode
+          ? runSmoke(target).then(async () => {
+            await runTileSmoke(target);
+            await target.webContents.executeJavaScript('document.querySelector("[data-testid=open-panel-menu]").click()');
+            await target.webContents.executeJavaScript('document.querySelector("[data-testid=toggle-free-layout]")?.click()');
+            await runDataSmoke(target);
+          })
+          : runSmoke(target).then(() => runTileSmoke(target));
         void run
           .then(() => {
             console.log('smoke ok');
-            app.exit(0);
+            app.quit();
           })
           .catch((error: unknown) => {
             console.error(error);

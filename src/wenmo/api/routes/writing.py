@@ -35,13 +35,14 @@ from wenmo.api.schemas import (
     VolumePatch,
     VolumeTreeNode,
 )
+from wenmo.api.schemas.writing import PlanningCreate, PlanningDetail, PlanningSave, PlanningSummary
 from wenmo.core.errors import ApiError
 from wenmo.storage.models.writing import ChapterRevision, Project, Volume
 from wenmo.writing import candidates as candidate_service
 from wenmo.writing import chapters as chapter_service
 from wenmo.writing import diff as diff_service
 from wenmo.writing import finalize as finalize_service
-from wenmo.writing import structure
+from wenmo.writing import planning, structure
 
 router = APIRouter(tags=["writing"])
 
@@ -89,6 +90,7 @@ def chapter_out(node: structure.ChapterNode, *, include_content: bool = False) -
         word_count=node.word_count,
         content=node.content if include_content else None,
         content_hash=node.content_hash if include_content else None,
+        formats=node.current.formats if include_content and node.current is not None else None,
     )
 
 
@@ -100,6 +102,7 @@ def revision_out(revision: ChapterRevision, *, previous: str | None = None) -> R
         content_hash=revision.content_hash,
         created_at=revision.created_at.isoformat(),
         content=revision.content,
+        formats=revision.formats,
         diff=diff_service.diff_payload(previous or "", revision.content) if previous is not None else None,
     )
 
@@ -228,6 +231,7 @@ def write_content(chapter_id: str, payload: ContentWrite, session: SessionDep) -
         session,
         chapter_id=_uuid(chapter_id, kind="章节"),
         content=payload.content,
+        formats=[item.model_dump(exclude_none=True) for item in payload.formats] if payload.formats is not None else None,
         expected_revision=payload.expected_revision,
         created_by="user",
     )
@@ -361,3 +365,31 @@ def merge_candidate(candidate_id: str, payload: CandidateMerge, session: Session
 
 
 __all__ = ["chapter_out", "project_out", "revision_out", "router", "volume_out"]
+
+
+# ---------------------------------------------------------------- 大纲与设计集
+
+@router.get("/projects/{project_id}/planning-documents", response_model=list[PlanningSummary])
+def list_planning_documents(project_id: uuid.UUID, session: SessionDep) -> list[PlanningSummary]:
+    return [PlanningSummary.model_validate(item) for item in planning.list_documents(session, project_id)]
+
+
+@router.post("/projects/{project_id}/planning-documents", response_model=PlanningDetail, status_code=201)
+def create_planning_document(project_id: uuid.UUID, payload: PlanningCreate, session: SessionDep) -> PlanningDetail:
+    return PlanningDetail.model_validate(planning.create_document(session, project_id, payload.kind, payload.title))
+
+
+@router.get("/projects/{project_id}/planning-documents/{document_id}", response_model=PlanningDetail)
+def get_planning_document(project_id: uuid.UUID, document_id: uuid.UUID, session: SessionDep) -> PlanningDetail:
+    return PlanningDetail.model_validate(planning.get_document(session, project_id, document_id))
+
+
+@router.put("/projects/{project_id}/planning-documents/{document_id}", response_model=PlanningDetail)
+def save_planning_document(
+    project_id: uuid.UUID, document_id: uuid.UUID, payload: PlanningSave, session: SessionDep,
+) -> PlanningDetail:
+    formats = [item.model_dump(exclude_none=True) for item in payload.formats] if payload.formats else None
+    return PlanningDetail.model_validate(planning.save_document(
+        session, project_id, document_id, title=payload.title, content=payload.content,
+        formats=formats, expected_version=payload.expected_version,
+    ))

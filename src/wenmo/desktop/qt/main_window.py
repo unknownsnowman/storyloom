@@ -1057,12 +1057,26 @@ class MainWindow(QMainWindow):
     def _reject_asset(self, asset_id: str) -> None:
         if not asset_id:
             return
+        answer = QMessageBox.question(
+            self, "删除资产", "资产及其历史版本和证据记录将永久删除。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
 
-        def _ok(_: dict[str, Any]) -> None:
+        def _ok(body: dict[str, Any]) -> None:
+            if body.get("status") != "deleted":
+                self.review_panel.show_error("请重启后端以启用永久删除。")
+                return
+            self.review_panel.clear_asset(asset_id)
             self._reload_review_queue()
-            self.statusBar().showMessage("已拒绝（不会参与写作，也不会再自动回候选）", 4000)
+            self.statusBar().showMessage("资产已删除", 4000)
 
-        self._call(lambda: self._client.reject_asset(asset_id), on_ok=_ok)
+        self._call(
+            lambda: self._client.reject_asset(asset_id), on_ok=_ok,
+            on_error=lambda error: self.review_panel.show_error(presentation.failure_text(error.code)),
+        )
 
     def _resolve_asset(self, asset_id: str, keep_version: int) -> None:
         if not asset_id:
@@ -1492,13 +1506,6 @@ class MainWindow(QMainWindow):
             ]
             counts = preview.get("counts") or {}
             lines.extend(f"  · {presentation.section_label(key)} {value}" for key, value in counts.items() if value)
-            promotable = preview.get("promotable") or []
-            if promotable:
-                lines.append("")
-                lines.append("可提成全书资产候选：")
-                for item in promotable:
-                    mark = "有证据" if item.get("has_evidence") else "缺证据（进待补证据队列）"
-                    lines.append(f"  · {item.get('title')}（{mark}）")
             drifted = preview.get("drifted") or []
             if drifted:
                 lines.append("")
@@ -1518,25 +1525,19 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "结案",
-            "结案会冻结当前快照并停止自动更新与默认召回（作者仍可查阅或显式引用）。\n"
-            "是否同时把可长期留着的条目提成全书资产候选？（仍需在资产审核里独立确认）",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel,
+            "结案会冻结当前快照并停止自动更新与默认召回（作者仍可查阅或显式引用）。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         )
-        if answer == QMessageBox.StandardButton.Cancel:
+        if answer != QMessageBox.StandardButton.Yes:
             return
-        promote = answer == QMessageBox.StandardButton.Yes
 
         def _ok(body: dict[str, Any]) -> None:
-            promoted = body.get("promoted") or {}
-            extra = f"，提了 {promoted.get('created', 0)} 条资产候选" if promote else ""
-            self.statusBar().showMessage(f"已结案：冻结在 v{body.get('frozen_version')}{extra}", 6000)
+            self.statusBar().showMessage(f"已结案：冻结在 v{body.get('frozen_version')}", 6000)
             self._load_storyline(storyline_id)
             self._reload_storylines()
-            if promote:
-                self._reload_review_queue()
 
         self._call(
-            lambda: self._client.close_storyline(storyline_id, promote=promote),
+            lambda: self._client.close_storyline(storyline_id),
             on_ok=_ok,
             on_error=lambda error: QMessageBox.warning(self, "结案失败", presentation.failure_text(error.code)),
         )

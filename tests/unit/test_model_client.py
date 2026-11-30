@@ -20,6 +20,7 @@ from wenmo.models.client import (
     tool_payload,
 )
 from wenmo.models.credentials import ResolvedModel
+from wenmo.models.usage import TokenUsage, parse_usage
 from wenmo.testing.fake_model import DEFAULT_API_KEY, FakeModel, unused_port
 
 
@@ -40,8 +41,20 @@ def test_chat_completion_reads_plain_text() -> None:
 
         assert reply.content == "雨夜的开场可以更冷一点。"
         assert reply.tool_calls == []
+        assert reply.usage == TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2)
         assert provider.state["paths"] == ["/v1/chat/completions"]
         assert provider.state["auth"] == [f"Bearer {DEFAULT_API_KEY}"]
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    (None, TokenUsage()),
+    ({"input_tokens": 12, "output_tokens": 3, "input_tokens_details": {"cached_tokens": 0}}, TokenUsage(12, 3, 15, 0)),
+    ({"prompt_cache_hit_tokens": 2, "prompt_cache_miss_tokens": 6, "completion_tokens": 1}, TokenUsage(8, 1, 9, 2)),
+    ({"prompt_tokens": 10, "prompt_cache_miss_tokens": 7}, TokenUsage(10, None, None, 3)),
+    ({"prompt_tokens": 10, "prompt_cache_hit_tokens": 11, "completion_tokens": True}, TokenUsage(10)),
+])
+def test_usage_normalization(raw, expected):
+    assert parse_usage({"usage": raw}) == expected
 
 
 def test_chat_completion_parses_tool_calls_and_sends_tools() -> None:
@@ -66,6 +79,7 @@ def test_chat_completion_parses_tool_calls_and_sends_tools() -> None:
             "novel_get_context",
             "chapter_read",
             "reference_search",
+        "web_search",
             "candidate_list",
             "chapter_propose",
             "candidate_apply",
@@ -108,6 +122,26 @@ def test_network_failure_is_classified() -> None:
             messages=[{"role": "user", "content": "x"}],
         )
     assert excinfo.value.context["error_code"] in {"network_error", "timeout"}
+
+
+@pytest.mark.parametrize(
+    ("status", "provider_message", "error_code"),
+    [
+        (400, "Content Exists Risk", "content_filtered"),
+        (400, "Context length exceeded", "context_length_exceeded"),
+        (400, "Rejected input", "request_rejected"),
+    ],
+)
+def test_request_rejection_is_classified_without_echoing_provider_data(status, provider_message, error_code):
+    private_text = "测试原文"
+    with (
+        FakeModel(script=[{"error": status, "message": f"{provider_message} {private_text}"}]) as provider,
+        pytest.raises(ApiError) as excinfo,
+    ):
+        chat_completion(model=_model(provider.base_url), messages=[{"role": "user", "content": private_text}])
+    assert excinfo.value.context["error_code"] == error_code
+    assert private_text not in str(excinfo.value)
+    assert private_text not in str(excinfo.value.context)
 
 
 @pytest.mark.parametrize(

@@ -354,7 +354,6 @@ class CloseOutcome:
     storyline: Storyline
     frozen_version: int
     already_closed: bool = False
-    promotion: Any | None = None
 
 
 def close_storyline(
@@ -362,25 +361,18 @@ def close_storyline(
     *,
     storyline_id: uuid.UUID,
     note: str = "",
-    promote: bool = False,
-    promote_entry_keys: list[str] | None = None,
 ) -> CloseOutcome:
     """结案：冻结当前快照、停止自动更新与常规召回。
 
     - 冻结的是"当前快照版"（记进 `closed_snapshot_version`），快照本身早就不可变
-    - 已结案再点一次是幂等的（返回同一个冻结版，不再重复提资产）
-    - `promote=True` 时把可长期留着的条目提成**全书资产候选**，仍需独立审核
+    - 已结案再点一次返回同一个冻结版
     """
-    from wenmo.storyline import promotion as promotion_service
-
     storyline = get_storyline(session, storyline_id)
     if storyline.status == StorylineStatus.closed:
-        snapshot = current_snapshot(session, storyline=storyline)
         return CloseOutcome(
             storyline=storyline,
             frozen_version=storyline.closed_snapshot_version or 0,
             already_closed=True,
-            promotion=None if snapshot is None else {"skipped": "已结案，未重复提资产"},
         )
 
     snapshot = current_snapshot(session, storyline=storyline)
@@ -393,12 +385,7 @@ def close_storyline(
     session.commit()
     session.refresh(storyline)
 
-    outcome = CloseOutcome(storyline=storyline, frozen_version=frozen_version)
-    if promote and snapshot is not None:
-        outcome.promotion = promotion_service.promote_entries(
-            session, storyline=storyline, snapshot=snapshot, entry_keys=promote_entry_keys
-        )
-    return outcome
+    return CloseOutcome(storyline=storyline, frozen_version=frozen_version)
 
 
 def reopen_storyline(session: Session, *, storyline_id: uuid.UUID, note: str = "") -> StorylineSnapshot | None:

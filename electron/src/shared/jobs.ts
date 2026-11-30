@@ -34,6 +34,7 @@ export const KIND_LABELS: Record<string, string> = {
   ingest_document: '资料入库',
   cleanup_documents: '清理过期资料',
   archive_storyline: '故事线归档',
+  analyze_book: '全书分析',
 };
 
 const STATUS_LABELS: Record<string, string> = {

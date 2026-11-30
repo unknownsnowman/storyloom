@@ -134,7 +134,7 @@ function chapterOut(chapter, { withContent = true } = {}) {
     current_revision: chapter.current_revision,
     finalized_revision: chapter.finalized_revision,
     word_count: current ? wordCount(current.content) : 0,
-    ...(withContent ? { content: current?.content ?? '' } : {}),
+    ...(withContent ? { content: current?.content ?? '', formats: current?.formats ?? null } : {}),
     content_hash: current ? `hash-${chapter.current_revision}` : null,
   };
 }
@@ -666,7 +666,7 @@ function pushEvent(run, event) {
 }
 
 /** 异步把脚本事件"跑"出来（模拟模型逐段产出，便于验证流式与去重）。 */
-function driveRun(run) {
+function driveRun(run, startDelay = 25) {
   const steps = [...run.script];
   const tick = () => {
     if (run.status !== 'running') return;
@@ -696,7 +696,7 @@ function driveRun(run) {
     }
     setTimeout(tick, 25);
   };
-  setTimeout(tick, 25);
+  setTimeout(tick, startDelay);
 }
 
 function waitersFor(run) {
@@ -705,7 +705,138 @@ function waitersFor(run) {
 
 // ---------------------------------------------------------------- 路由
 
+const switchProject = args.includes('--project-switch') ? { ...projectOut(), id: uuid(), title: '乙作品' } : null;
+const switchVolume = uuid();
+const switchChapter = switchProject ? {
+  ...chapterOut(chapterOne()),
+  id: uuid(), project_id: switchProject.id, volume_id: switchVolume,
+  title: '乙章', content: '乙作品独有正文',
+} : null;
+const switchDocument = uuid();
+
+const planningDocuments = new Map();
+
+const bookReports = new Map();
+
 function route(method, pathname, query, body) {
+  if (method === 'GET' && /^\/api\/projects\/[^/]+\/model-usage$/.test(pathname)) {
+    const total = {
+      calls: 2, reported_calls: 2, input_tokens: 400, output_tokens: 50, total_tokens: 450,
+      cached_input_tokens: 100, cache_measured_input_tokens: 400, cache_reported_calls: 2,
+    };
+    return json(200, { total, by_category: [{ category: 'conversation', ...total }] });
+  }
+  const analysisMatch = pathname.match(/^\/api\/projects\/([^/]+)\/book-analysis$/);
+  if (analysisMatch && (method === 'GET' || method === 'POST')) {
+    const projectId = analysisMatch[1];
+    let report = bookReports.get(projectId);
+    if (method === 'POST') {
+      const chapter = chapterOne();
+      const scope = [body.start_chapter ?? 0, body.end_chapter ?? 0];
+      const previous = (report?.items ?? []).filter((row) => row.scope_start !== scope[0] || row.scope_end !== scope[1]);
+      const storylineTitle = scope[0] ? `第 ${scope[0]}–${scope[1]} 章主线` : '全书主线';
+      let mainStorylineId;
+      if (body.mode === 'continuous') {
+        const existing = [...db.storylines.values()].find((line) => line.project_id === projectId && line.title === storylineTitle);
+        mainStorylineId = existing?.id ?? uuid();
+        const summary = scope[0] ? '选章梗概：顾青认出断剑。' : '全书梗概：断剑最终归还。';
+        db.storylines.set(mainStorylineId, {
+          id: mainStorylineId, project_id: projectId, title: storylineTitle, description: '',
+          status: 'active', current_snapshot_version: 1, closed_snapshot_version: null,
+          chapter_ids: [chapter.id],
+        });
+        db.snapshots.set(`${mainStorylineId}:1`, { version: 1, entries: [{
+          key: 'stage', section: 'happened', section_label: '已发生', title: '断剑', detail: summary,
+          plot: { chapter_index: scope[1] || 1 }, plot_complete: true,
+        }], summary, counts: { happened: 1 } });
+      }
+      report = {
+        job: { id: uuid(), kind: 'analyze_book', status: 'ok', stage: 'published', retryable: false,
+          attempts: 1, max_attempts: 3, created_at: now(), result: { done: 3, total: 3, mode: body.mode, scope,
+            main_storyline_id: mainStorylineId, trace_reused: body.mode === 'continuous' ? 1 : 0 } },
+        items: [...previous, {
+          id: uuid(), kind: 'character', title: '顾青', summary: '持断剑来访。', aliases: [], corrected: false,
+          hidden: false, version: 1, scope_start: scope[0], scope_end: scope[1], evidence: [{
+            chapter_id: chapter.id, chapter_title: chapter.title, revision: chapter.current_revision,
+            start: 0, end: 12, excerpt: currentContent(chapter).slice(0, 12),
+          }],
+        }, ...(body.mode !== 'overview' ? [{
+          id: uuid(), kind: 'storyline', title: '断剑归还', summary: '交出断剑。', aliases: [], corrected: false,
+          hidden: false, version: 1, scope_start: scope[0], scope_end: scope[1], analysis_mode: 'continuous', evidence: [],
+          spans: [{ title: '交剑', summary: '交给守门人。', before: '寻找断剑', after: '归还断剑',
+            start_chapter: scope[0] || 1, end_chapter: scope[1] || 2, evidence: [] }],
+        }] : [])],
+      };
+      bookReports.set(projectId, report);
+    }
+    if (method === 'POST') return json(202, report.job);
+    return json(200, report ?? { job: null, items: [] });
+  }
+  const correctionMatch = pathname.match(/^\/api\/projects\/([^/]+)\/book-findings\/([^/]+)$/);
+  if (method === 'DELETE' && correctionMatch) {
+    const report = bookReports.get(correctionMatch[1]);
+    const item = report?.items.find((row) => row.id === correctionMatch[2]);
+    if (!item) return error(404, 'NOT_FOUND', '分析条目不存在', {});
+    if (item.version !== Number(query.get('expected_version'))) return error(409, 'STALE_REVISION', '条目已更新', {});
+    report.items = report.items.filter((row) => row.id !== item.id);
+    return json(204, null);
+  }
+  if (method === 'PUT' && correctionMatch) {
+    const item = bookReports.get(correctionMatch[1])?.items.find((row) => row.id === correctionMatch[2]);
+    if (!item) return error(404, 'NOT_FOUND', '分析条目不存在', {});
+    const { title, summary, aliases, hidden } = body;
+    Object.assign(item, { title, summary, aliases, hidden, corrected: true, version: item.version + 1 });
+    return json(200, item);
+  }
+  const planningMatch = pathname.match(/^\/api\/projects\/([^/]+)\/planning-documents(?:\/([^/]+))?$/);
+  if (planningMatch) {
+    const [, projectId, documentId] = planningMatch;
+    if (projectId !== db.projectId && projectId !== switchProject?.id) {
+      return error(404, 'NOT_FOUND', '作品不存在', {});
+    }
+    if (method === 'GET' && !documentId) {
+      return json(200, [...planningDocuments.values()].filter((item) => item.project_id === projectId)
+        .map(({ content, formats, ...summary }) => summary));
+    }
+    if (method === 'POST' && !documentId) {
+      const document = { id: uuid(), project_id: projectId, kind: body.kind, title: body.title, content: '', formats: null, version: 0 };
+      planningDocuments.set(document.id, document);
+      return json(201, document);
+    }
+    const document = planningDocuments.get(documentId);
+    if (document?.project_id !== projectId) return error(404, 'NOT_FOUND', '文档不存在', {});
+    if (method === 'GET') return json(200, document);
+    if (method === 'PUT') {
+      if (body.expected_version !== document.version) {
+        return error(409, 'STALE_REVISION', '文档已更新', { current_revision: document.version });
+      }
+      Object.assign(document, { title: body.title, content: body.content, formats: body.formats, version: document.version + 1 });
+      return json(200, document);
+    }
+  }
+  if (switchProject && method === 'GET') {
+    if (pathname === '/api/projects') return json(200, [projectOut(), switchProject]);
+    if (pathname === '/api/chapters/' + switchChapter.id) return json(200, switchChapter);
+    const projectPath = '/api/projects/' + switchProject.id;
+    if (pathname === projectPath + '/tree') return json(200, {
+      project: switchProject,
+      volumes: [{ id: switchVolume, title: '乙卷', order_index: 1, chapters: [switchChapter] }],
+      chapter_count: 1, total_word_count: 7,
+    });
+    if (pathname === projectPath + '/documents') return json(200, [{
+      id: switchDocument, filename: '乙资料.md', status: 'ready', mime: 'text/markdown',
+      char_count: 8, chunk_count: 1, size_bytes: 24, created_at: now(),
+    }]);
+    if (pathname === projectPath + '/library') return json(200, {
+      library_id: switchProject.id, documents: 1, bytes: 24, chunks: 1,
+      quota: { max_documents: 300, max_chunks: 200000, max_bytes: 5 * 1024 ** 3, soft_delete_days: 30 },
+      chunks_ratio: 1 / 200000, bytes_ratio: 24 / (5 * 1024 ** 3),
+    });
+    if (['citations', 'storylines', 'handoffs'].some((name) => pathname === projectPath + '/' + name)) {
+      return json(200, []);
+    }
+  }
+
   if (method === 'GET' && pathname === '/healthz') {
     return json(200, { status: 'ok', version: '0.3.0-fake', env: 'fake' });
   }
@@ -974,7 +1105,7 @@ function route(method, pathname, query, body) {
       references: body?.references,
       targetChapterId: chapterId,
     });
-    driveRun(run);
+    driveRun(run, switchProject ? 1800 : 25);
     return json(200, { run_id: run.id, session_id: run.session_id, status: run.status, created: true });
   }
 
@@ -1079,7 +1210,7 @@ function route(method, pathname, query, body) {
     ).length,
   });
   if (method === 'GET' && pathname === `/api/projects/${db.projectId}/storylines`) {
-    return json(200, [...db.storylines.values()].map(storylineSummary));
+    return json(200, [...db.storylines.values()].filter((line) => line.project_id === db.projectId).map(storylineSummary));
   }
   const storylineMatch = pathname.match(/^\/api\/storylines\/([0-9a-f-]{36})(\/close|\/reopen|\/snapshots|\/archives)?$/);
   if (storylineMatch) {
@@ -1307,6 +1438,16 @@ function route(method, pathname, query, body) {
     if (!asset) return error(404, 'NOT_FOUND', '资产不存在', {});
     const suffix = assetMatch[2] ?? '';
     if (method === 'GET' && suffix === '') return json(200, assetDetail(asset));
+    if (method === 'PATCH' && suffix === '') {
+      if (body.expected_version !== asset.current_version) return error(409, 'STALE_REVISION', '资产已更新', {});
+      asset.name = body.name;
+      asset.current_version = Math.max(...asset.versions.map((row) => row.version)) + 1;
+      asset.versions.push({
+        version: asset.current_version, summary: body.summary, fields: body.fields,
+        created_by: 'author_edit', created_at: now(),
+      });
+      return json(200, assetDetail(asset));
+    }
     if (method === 'POST' && suffix === '/confirm') {
       if (validEvidence(asset) === 0) {
         return error(409, 'ASSET_NEEDS_EVIDENCE', '这条资产没有任何有效证据，不能确认', { asset_id: asset.id });
@@ -1317,9 +1458,8 @@ function route(method, pathname, query, body) {
       return json(200, assetDetail(asset));
     }
     if (method === 'POST' && suffix === '/reject') {
-      asset.status = 'rejected';
-      asset.note = String(body?.reason ?? '作者已拒绝');
-      return json(200, assetDetail(asset));
+      db.assets.delete(asset.id);
+      return json(200, { id: asset.id, status: 'deleted' });
     }
     if (method === 'POST' && suffix === '/resolve-conflict') {
       const keep = Number(body?.keep_version);
@@ -1615,6 +1755,7 @@ function route(method, pathname, query, body) {
       chapter.revisions.push({
         revision: chapter.current_revision,
         content: String(body?.content ?? ''),
+        formats: body?.formats ?? null,
         created_by: 'user',
         created_at: now(),
       });
@@ -1634,6 +1775,7 @@ function route(method, pathname, query, body) {
       chapter.revisions.push({
         revision: chapter.current_revision,
         content: target.content,
+        formats: target.formats ?? null,
         created_by: 'user',
         created_at: now(),
       });
@@ -1686,6 +1828,14 @@ function streamRun(request, response, runId, after) {
   request.on('close', () => clearInterval(timer));
 }
 
+if (switchProject) {
+  const id = seedConversation('乙会话', [{ role: 'assistant', text: '乙会话独有消息' }]);
+  Object.assign(db.sessions.get(id), {
+    project_id: switchProject.id,
+    write_target_chapter_id: switchChapter.id,
+  });
+}
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${PORT}`);
   const streamMatch = url.pathname.match(/^\/api\/agent\/runs\/([0-9a-f-]{36})\/stream$/);
@@ -1696,7 +1846,7 @@ const server = createServer((request, response) => {
 
   const chunks = [];
   request.on('data', (chunk) => chunks.push(chunk));
-  request.on('end', () => {
+  request.on('end', async () => {
     let body = null;
     if (chunks.length) {
       try {
@@ -1706,6 +1856,9 @@ const server = createServer((request, response) => {
         response.end(JSON.stringify({ code: 'INVALID_REQUEST', message: '请求体不是 JSON', context: {} }));
         return;
       }
+    }
+    if (switchProject && url.pathname === '/api/agent/sessions' && url.searchParams.get('project_id') === switchProject.id) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     const result = route(request.method ?? 'GET', url.pathname, url.searchParams, body);
     response.writeHead(result.status, { 'Content-Type': 'application/json; charset=utf-8' });

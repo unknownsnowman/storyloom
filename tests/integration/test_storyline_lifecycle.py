@@ -18,7 +18,6 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from tests.integration.support import make_chapter, make_project, make_session
-from wenmo.memory import recall as recall_service
 from wenmo.storage.session import SessionLocal
 from wenmo.storyline import storylines as storyline_service
 from wenmo.testing.fake_model import FakeModel
@@ -107,11 +106,8 @@ def test_closed_storyline_stops_archiving_and_default_recall(
     preview = client.get(f"/api/storylines/{line['id']}/close-preview")
     assert preview.status_code == 200, preview.text
     assert preview.json()["version"] == 2
-    assert {item["title"] for item in preview.json()["promotable"]} >= {"断剑来自北境", "第 9 章让沈砚开口"}
-    # "断剑来自北境" 能在正文里定位到 → 有证据；"第 9 章让沈砚开口" 定位不到
-    by_title = {item["title"]: item for item in preview.json()["promotable"]}
-    assert by_title["断剑来自北境"]["has_evidence"] is True
-    assert by_title["第 9 章让沈砚开口"]["has_evidence"] is False
+    assert preview.json()["promotable"] == []
+    assert len(preview.json()["entries"]) == 2
 
     closed = client.post(f"/api/storylines/{line['id']}/close", json={"note": "这一卷收尾"})
     assert closed.status_code == 200, closed.text
@@ -197,79 +193,21 @@ def test_closed_storyline_stops_archiving_and_default_recall(
     assert client.get(f"/api/archive-batches/{batch['batch_id']}").json()["status"] == "needs_review"
 
 
-def test_promoted_asset_is_confirmable_and_recallable(
-    client: TestClient,
-    created_projects: list[str],
-    configured_model: dict[str, Any],
-    fake_model: FakeModel,
-) -> None:
-    """结案时提成全书资产候选 → 作者独立确认 → 别的故事线/章节能召回它。"""
+def test_closing_storyline_keeps_plot_entries_out_of_assets(client, created_projects):
     project = make_project(client, created_projects)
-    chapter = make_chapter(
-        client, project["id"], title="第一章 雨夜", content="雨夜里，顾青认出剑身上的砚字。断剑来自北境。"
-    )
-    other_chapter = make_chapter(client, project["id"], title="第五章 北境", content="北境的风很硬。")
-    line = make_storyline(client, project["id"], "断剑线")
-    other_line = make_storyline(client, project["id"], "北境线")
-    client.post(f"/api/storylines/{other_line['id']}/chapters", json={"chapter_id": other_chapter["id"]})
-    seed_snapshot(
-        line["id"],
-        [
-            entry(
-                "断剑来自北境",
-                section="happened",
-                chapter=chapter,
-                detail="断剑来自北境，是沈砚带回来的",
-            )
-        ],
-    )
+    chapter = make_chapter(client, project["id"], content="A sword left an unknown mark.")
+    line = make_storyline(client, project["id"], "Sword")
+    seed_snapshot(line["id"], [
+        entry("A sword left an unknown mark", section="happened", chapter=chapter),
+        entry("Origin of the mark", section="open", chapter=chapter),
+    ])
 
     closed = client.post(f"/api/storylines/{line['id']}/close", json={"promote": True})
     assert closed.status_code == 200, closed.text
-    promoted = closed.json()["promoted"]
-    assert promoted["created"] == 1
-    assert promoted["missing_evidence"] == []
-    asset_id = promoted["asset_ids"][0]
-
-    # 提成的是**候选**，还没参与写作
-    asset = client.get(f"/api/assets/{asset_id}").json()
-    assert asset["status"] == "candidate"
-    assert asset["participates"] is False
-    with SessionLocal() as db:
-        recalled = recall_service.recall(
-            db,
-            project_id=uuid.UUID(project["id"]),
-            text="断剑来自北境这事还要不要写",
-            chapter_id=uuid.UUID(other_chapter["id"]),
-        )
-    assert recalled == []
-
-    # 作者独立确认后 → 参与写作，并能在别的故事线/章节被召回
-    confirmed = client.post(f"/api/assets/{asset_id}/confirm", json={})
-    assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["status"] == "confirmed"
-    assert confirmed.json()["participates"] is True
-
-    with SessionLocal() as db:
-        recalled = recall_service.recall(
-            db,
-            project_id=uuid.UUID(project["id"]),
-            text="断剑来自北境这事还要不要写",
-            chapter_id=uuid.UUID(other_chapter["id"]),
-        )
-    assert [item.asset.name for item in recalled] == ["断剑来自北境"]
-
-    # 另一条故事线的运行里也能看到它（全书资产不跟故事线绑定）
-    agent_session = make_session(client, project["id"], chapter_id=other_chapter["id"])
-    client.post(f"/api/agent/sessions/{agent_session['id']}/storyline", json={"storyline_id": other_line["id"]})
-    fake_model.push({"text": "那就按全书设定写。"})
-    run = run_chat(
-        client, agent_session["id"], target_chapter_id=other_chapter["id"], text="断剑来自北境，第五章怎么用？"
-    )
-    assert run["storyline_ids"] == [other_line["id"]]
-    sent = messages_text(fake_model, 0)
-    assert "断剑来自北境" in sent
-    assert "【已确认的作品设定" in sent
+    assert closed.json()["promoted"] is None
+    assert client.get(f"/api/projects/{project['id']}/assets").json() == []
+    detail = client.get(f"/api/storylines/{line['id']}").json()
+    assert len(detail["current_snapshot"]["entries"]) == 2
 
 
 def test_plot_check_flags_entries_after_chapter_reorder(client: TestClient, created_projects: list[str]) -> None:

@@ -129,7 +129,7 @@ def _build_handler(
                         "finish_reason": "tool_calls" if tool_calls else "stop",
                     }
                 ],
-                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "usage": item.get("usage", {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}),
             }
 
         def _send_json(self, status: int, payload: dict[str, Any]) -> None:

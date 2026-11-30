@@ -35,6 +35,8 @@ export type RunEventPayload =
 
 /** 渲染层只看得到动作名、动作调用，以及"订阅运行事件"（订阅返回 id，用完记得退订）。 */
 export interface WenmoBridge {
+  previewBook: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  openWebSource: (url: string) => Promise<boolean>;
   call: (request: ActionRequest) => Promise<{ ok: boolean; status: number; data: unknown }>;
   actions: readonly ActionName[];
   streamStart: (runId: string, after: number) => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -71,6 +73,8 @@ let nextSubscription = 1;
 const subscriptions = new Map<number, (event: Electron.IpcRendererEvent, payload: RunEventPayload) => void>();
 
 const bridge: WenmoBridge = {
+  previewBook: () => ipcRenderer.invoke('wenmo:preview-book'),
+  openWebSource: (url) => ipcRenderer.invoke('wenmo:open-web-source', url),
   call: (request) => ipcRenderer.invoke(CHANNEL, request) as Promise<{ ok: boolean; status: number; data: unknown }>,
   // 与主进程共用同一份清单：两边不可能漂移
   actions: ACTION_NAMES,

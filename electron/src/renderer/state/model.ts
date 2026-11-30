@@ -10,13 +10,17 @@
  * - 脏标记只在"保存成功"或"重新载入"时清掉；错误不会清脏
  */
 
-import type { Chapter, Project, ProjectTree } from '../../shared/types.ts';
+import { sameFormatting } from '../../shared/editor-text-tools.ts';
+import type { Chapter, InlineFormat, Project, ProjectTree } from '../../shared/types.ts';
 
 export interface Draft {
   chapterId: string;
   /** 这次编辑基于哪一版正文（保存时的 expected_revision） */
   baseRevision: number;
   text: string;
+  formats?: InlineFormat[];
+  savedText: string;
+  savedFormats: InlineFormat[];
   dirty: boolean;
 }
 
@@ -60,9 +64,9 @@ export type WorkspaceEvent =
   | { type: 'openRequested'; chapterId: string }
   | { type: 'openConfirmed' }
   | { type: 'openCancelled' }
-  | { type: 'draftChanged'; text: string }
+  | { type: 'draftChanged'; text: string; formats?: InlineFormat[] }
   | { type: 'saveStarted' }
-  | { type: 'saveSucceeded'; chapter: Chapter; text: string }
+  | { type: 'saveSucceeded'; chapter: Chapter; text: string; formats?: InlineFormat[] }
   | { type: 'saveFailed'; code: string; text: string; serverRevision?: number }
   | { type: 'busy'; busy: boolean }
   | { type: 'status'; status: string }
@@ -88,7 +92,7 @@ export function workspaceReducer(state: WorkspaceState, event: WorkspaceEvent): 
     case 'projectSelected':
       if (event.projectId === state.projectId) return state;
       // 切作品等于放弃当前章节：有脏稿要先确认（由界面发起 open 流程）
-      return { ...state, projectId: event.projectId, tree: null, chapter: null, draft: null, error: null };
+      return { ...state, projectId: event.projectId, tree: null, chapter: null, draft: null, saving: false, error: null };
     case 'treeLoaded':
       return { ...state, tree: event.tree };
     case 'openRequested':
@@ -108,6 +112,9 @@ export function workspaceReducer(state: WorkspaceState, event: WorkspaceEvent): 
           chapterId: event.chapter.id,
           baseRevision: event.chapter.current_revision,
           text: event.text,
+          formats: event.chapter.formats ?? [],
+          savedText: event.text,
+          savedFormats: event.chapter.formats ?? [],
           dirty: false,
         },
         pending: null,
@@ -116,8 +123,12 @@ export function workspaceReducer(state: WorkspaceState, event: WorkspaceEvent): 
       };
     case 'draftChanged': {
       if (!state.draft) return state;
-      if (state.draft.text === event.text) return state;
-      return { ...state, draft: { ...state.draft, text: event.text, dirty: true }, status: '正文有未保存的改动' };
+      const formats = event.formats ?? state.draft.formats ?? [];
+      if (state.draft.text === event.text && sameFormatting(state.draft.formats, formats)) return state;
+      const dirty = state.draft.savedText !== event.text || !sameFormatting(state.draft.savedFormats, formats) ||
+        state.draft.baseRevision !== state.chapter?.current_revision;
+      return { ...state, draft: { ...state.draft, text: event.text, formats, dirty },
+        status: dirty ? '正文有未保存的改动' : '已恢复到保存状态' };
     }
     case 'saveStarted':
       return { ...state, saving: true, error: null, status: '正在保存…' };
@@ -129,8 +140,11 @@ export function workspaceReducer(state: WorkspaceState, event: WorkspaceEvent): 
         draft: {
           chapterId: event.chapter.id,
           baseRevision: event.chapter.current_revision,
-          text: event.text,
-          dirty: false,
+          text: state.draft?.text ?? event.text,
+          formats: state.draft?.formats ?? event.formats ?? [],
+          savedText: event.text,
+          savedFormats: event.formats ?? [],
+          dirty: state.draft?.text !== event.text || !sameFormatting(state.draft?.formats, event.formats),
         },
         error: null,
         status: `已保存 r${event.chapter.current_revision}`,

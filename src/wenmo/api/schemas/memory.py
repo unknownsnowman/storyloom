@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -78,8 +78,20 @@ class AssetConfirmIn(StrictModel):
     version: int | None = Field(default=None, ge=0)
 
 
+class AssetEditIn(StrictModel):
+    expected_version: int = Field(ge=1)
+    name: str = Field(min_length=1, max_length=120)
+    summary: str = Field(max_length=24000)
+    fields: dict[str, Any] = Field(max_length=100)
+
+
 class AssetRejectIn(StrictModel):
     reason: str = ""
+
+
+class AssetDeletedOut(BaseModel):
+    id: str
+    status: Literal["deleted"] = "deleted"
 
 
 class AssetResolveIn(StrictModel):

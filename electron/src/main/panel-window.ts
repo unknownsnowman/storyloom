@@ -28,6 +28,7 @@ const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
 
 export class PanelWindows {
   private windows = new Map<PanelId, BrowserWindow>();
+  private projects = new WeakMap<BrowserWindow, string>();
   private readonly boundsPath: string;
 
   constructor(
@@ -108,7 +109,15 @@ export class PanelWindows {
     if (!canFloatPanel(panel)) return null;
     const existing = this.windows.get(panel);
     if (existing && !existing.isDestroyed()) {
-      existing.focus();
+      if (this.projects.get(existing) !== projectId) {
+        this.projects.set(existing, projectId);
+        // 快速切换作品时，后一次导航可能取消前一次加载。
+        void existing.loadFile(path.join(this.options.distDir, 'panel.html'), { query: { panel, projectId } }).catch((error: unknown) => {
+          if (!String(error).includes('ERR_ABORTED')) console.error(error);
+        });
+      } else {
+        existing.focus();
+      }
       return existing;
     }
 
@@ -150,6 +159,7 @@ export class PanelWindows {
     });
 
     this.windows.set(panel, window);
+    this.projects.set(window, projectId);
     void window.loadFile(path.join(this.options.distDir, 'panel.html'), { query: { panel, projectId } });
     return window;
   }

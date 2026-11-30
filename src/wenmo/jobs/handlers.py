@@ -9,9 +9,7 @@ W0 只带一个 `echo`（测试与联调用）；真正的实现按阶段补：
 | `cleanup_documents` | W4 | 软删除到期 → 物理清理 → 删除回执 |
 | `archive_storyline` | M2 | 选中消息 + 章修订 → 故事线进度候选（等作者审核） |
 
-**没实现的 kind 不注册**：任务保持 `pending` 并记一句 `not implemented yet`。
-这是有意的——不能假装抽取成功，否则"资产待审"会凭空为空。
-W3 接上 handler 之后，之前登记的任务会自然被跑到。
+任务保持待处理状态，直到支持该任务类型的 worker 领取。
 """
 
 from __future__ import annotations
@@ -25,6 +23,7 @@ from wenmo.memory.extract import handle_extract_job
 from wenmo.references.documents import handle_cleanup_job, handle_ingest_job
 from wenmo.storage.models.jobs import Job, JobKind
 from wenmo.storyline.archive import handle_archive_job
+from wenmo.writing.book_analysis import handle_analysis_job
 
 
 def echo_handler(session: Session, job: Job) -> Mapping[str, Any]:
@@ -41,6 +40,7 @@ HANDLERS: dict[str, Any] = {
     JobKind.cleanup_documents: handle_cleanup_job,
     # M2：故事线归档（生成候选快照，审核通过才写入）
     JobKind.archive_storyline: handle_archive_job,
+    JobKind.analyze_book: handle_analysis_job,
 }
 
 

@@ -231,8 +231,25 @@ def apply(
         session.commit()
         raise candidate_stale(base_revision=candidate.base_revision, current_revision=chapter.current_revision)
 
+    formats = None
+    start, end = candidate.selection_start, candidate.selection_end
+    if start is not None and end is not None and chapter.current_revision:
+        old = chapter_service.get_revision(session, chapter_id=chapter.id, revision=chapter.current_revision)
+        if old.content != candidate.content:
+            shift = utf16_len(candidate.content) - utf16_len(old.content)
+            formats = []
+            for span in old.formats or ():
+                if chapter_service.is_paragraph_format(span):
+                    continue
+                if span["start"] < start:
+                    formats.append({**span, "end": min(span["end"], start)})
+                if span["end"] > end:
+                    formats.append({**span, "start": max(span["start"], end) + shift, "end": span["end"] + shift})
+
+            formats.extend(chapter_service.remap_paragraph_formats(old, candidate.content))
+
     revision = chapter_service.append_revision(
-        session, chapter=chapter, content=candidate.content, created_by=created_by
+        session, chapter=chapter, content=candidate.content, created_by=created_by, formats=formats
     )
     candidate.status = CandidateStatus.applied
     candidate.applied_revision = revision.revision

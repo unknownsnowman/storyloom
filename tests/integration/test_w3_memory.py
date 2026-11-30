@@ -2,8 +2,8 @@
 
 覆盖清单 W3 的验收路径：
 
-1. 定稿 → 抽取候选（锚点由服务端定位，带 UTF-16 区间与摘录哈希）
-2. 只有确认过的资产才参与写作（新对话能召回确认设定）
+1. 定稿 → 提取并合并资产（锚点由服务端定位，带 UTF-16 区间与摘录哈希）
+2. 有证据的正文资产直接参与写作，其他来源的候选仍需确认
 3. 交接只传递上下文，**不传递写入授权**
 4. 重新定稿后旧证据重验：语境变了 → 资产进待复核
 5. 同资产新说法与已确认内容冲突 → 冲突队列 → 裁决
@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -22,7 +23,9 @@ from sqlalchemy import select
 from tests.integration.support import make_chapter, make_project, make_session
 from wenmo.memory import assets as asset_service
 from wenmo.memory import extract as extract_service
+from wenmo.memory import recall as recall_service
 from wenmo.storage.models.jobs import Job
+from wenmo.storage.models.memory import Asset, AssetEvidence, AssetVersion
 from wenmo.storage.session import SessionLocal
 from wenmo.testing.fake_model import FakeModel
 
@@ -58,6 +61,11 @@ EXTRACT_PAYLOAD = {
             "summary": "沈砚在雨夜带着断剑来找顾青",
             "fields": {},
             "anchor": "雨夜里，沈砚推门进来",
+        },
+        {
+            "kind": "foreshadow",
+            "name": "断剑的来历",
+            "anchor": "他把断剑放在桌上",
         },
         {
             "kind": "entity",
@@ -99,7 +107,7 @@ def run_extraction(client: TestClient, chapter_id: str, *, payload: dict[str, An
         return dict(handle(session, job))
 
 
-def test_extract_confirm_and_recall(
+def test_extract_and_recall_without_review(
     client: TestClient,
     created_projects: list[str],
     configured_model: dict[str, Any],
@@ -114,26 +122,21 @@ def test_extract_confirm_and_recall(
 
     fake_model.push({"text": json.dumps(EXTRACT_PAYLOAD, ensure_ascii=False)})
     result = run_extraction(client, chapter["id"])
-    assert result["created"] == 4, result
+    assert result["created"] == 3, result
     assert any("不存在的剑" in item for item in result["skipped"])
 
     queue = client.get(f"/api/projects/{project['id']}/assets/queue").json()
-    names = {item["name"] for item in queue["candidate"]}
-    assert names == {"沈砚", "断剑", "沈砚-顾青", "雨夜来访"}
+    names = {item["name"] for item in queue["confirmed"]}
+    assert names == {"沈砚", "断剑", "沈砚-顾青"}
 
     # 证据：区间 + 摘录 + 哈希（原文按修订切片回来）
-    shen = next(item for item in queue["candidate"] if item["name"] == "沈砚")
+    shen = next(item for item in queue["confirmed"] if item["name"] == "沈砚")
     detail = client.get(f"/api/assets/{shen['id']}").json()
     assert detail["evidence"][0]["excerpt"] == "沈砚推门进来"
     assert detail["evidence"][0]["valid"] is True
     assert detail["valid_evidence_count"] == 1
-    assert detail["participates"] is False  # 还是候选
-
-    # 确认之后才参与写作
-    confirmed = client.post(f"/api/assets/{shen['id']}/confirm", json={})
-    assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["status"] == "confirmed"
-    assert confirmed.json()["participates"] is True
+    assert detail["participates"] is True
+    assert queue["candidate"] == []
 
     # 新会话提到"沈砚"→ 上下文里要有这条已确认设定
     session = make_session(client, project["id"], chapter_id=chapter["id"])
@@ -146,7 +149,7 @@ def test_extract_confirm_and_recall(
     assert run["status"] == "finished"
     sources = (run.get("context_sources") or {}).get("sources") or []
     asset_sources = [source for source in sources if source["kind"] == "asset"]
-    assert [source["label"] for source in asset_sources] == ["entity/沈砚"]
+    assert asset_sources[0]["label"] == "entity/沈砚"
     assert asset_sources[0]["included"] is True
 
 
@@ -158,9 +161,10 @@ def test_unconfirmed_asset_is_not_recalled(
 ) -> None:
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content=CONTENT)
-    client.post(f"/api/chapters/{chapter['id']}/finalize")
-    fake_model.push({"text": json.dumps(EXTRACT_PAYLOAD, ensure_ascii=False)})
-    run_extraction(client, chapter["id"])
+    with SessionLocal() as db:
+        asset_service.upsert_candidate(
+            db, project_id=uuid.UUID(project["id"]), kind="entity", name="沈砚", fields={"身份": "剑客"},
+        )
 
     session = make_session(client, project["id"], chapter_id=chapter["id"])
     fake_model.push({"text": "我不了解这个人。"})
@@ -171,6 +175,73 @@ def test_unconfirmed_asset_is_not_recalled(
     run = wait_terminal(client, created.json()["run_id"])
     sources = (run.get("context_sources") or {}).get("sources") or []
     assert [source for source in sources if source["kind"] == "asset"] == []
+
+
+def test_chapter_updates_merge_into_one_editable_asset(client, created_projects, monkeypatch):
+    project = make_project(client, created_projects)
+    monkeypatch.setattr(extract_service, "resolve_model", lambda _: object())
+
+    def extract(anchor, summary, fields, name="沈砚"):
+        chapter = make_chapter(client, project["id"], content=anchor)
+        item = {"kind": "entity", "name": name, "summary": summary, "fields": fields, "anchor": anchor}
+        monkeypatch.setattr(
+            extract_service, "chat_completion", lambda **_: SimpleNamespace(content=json.dumps({"items": [item]}))
+        )
+        return run_extraction(client, chapter["id"]), chapter
+
+    extract("沈砚靠替人押镖糊口", "以押镖为生", {"职业": "镖师"})
+    _, second = extract("沈砚面对责问一言不发", "话少谨慎", {"性格": "谨慎"})
+    queue_path = f"/api/projects/{project['id']}/assets/queue"
+    queue = client.get(queue_path).json()
+    assert not queue["candidate"] and not queue["conflict"]
+    [asset] = queue["confirmed"]
+    path = f"/api/assets/{asset['id']}"
+    detail = client.get(path).json()
+    assert detail["versions"][0]["fields"] == {"职业": "镖师", "性格": "谨慎"}
+    assert detail["versions"][0]["summary"] == "以押镖为生\n话少谨慎"
+    assert run_extraction(client, second["id"])["versioned"] == 0
+    changes = {"expected_version": detail["current_version"], "name": "沈三", "summary": "作者订正",
+               "fields": {"职业": "游侠"}}
+    edited = client.patch(path, json=changes)
+    assert edited.status_code == 200, edited.text
+    assert client.patch(path, json=changes).status_code == 409
+    extract("沈砚说起早年在北城的日子", "早年住在北城", {"职业": "镖师", "性格": "谨慎", "旧居": "北城"})
+    updated = client.get(path).json()
+    assert updated["name"] == "沈三"
+    assert updated["versions"][0]["fields"] == {"职业": "游侠", "旧居": "北城"}
+    assert updated["versions"][0]["summary"] == "作者订正"
+    assert updated["valid_evidence_count"] == 3
+    assert len(client.get(queue_path).json()["confirmed"]) == 1
+    rejected = client.post(f"{path}/reject", json={"reason": "不再需要"})
+    assert rejected.status_code == 200
+    assert rejected.json() == {"id": asset["id"], "status": "deleted"}
+    assert client.get(path).status_code == 404
+    with SessionLocal() as db:
+        asset_id = uuid.UUID(asset["id"])
+        assert db.get(Asset, asset_id) is None
+        assert db.scalar(select(AssetVersion.id).where(AssetVersion.asset_id == asset_id)) is None
+        assert db.scalar(select(AssetEvidence.id).where(AssetEvidence.asset_id == asset_id)) is None
+    assert client.get(f"/api/chapters/{second['id']}").status_code == 200
+    assert all(not items for items in client.get(queue_path).json().values())
+
+
+def test_legacy_plot_asset_is_retained_but_excluded_from_asset_library(client, created_projects):
+    project_id = uuid.UUID(make_project(client, created_projects)["id"])
+    chapter = make_chapter(client, str(project_id), content="断剑来自北境")
+    chapter_id = uuid.UUID(chapter["id"])
+    with SessionLocal() as db:
+        asset = Asset(project_id=project_id, kind="event", name="断剑来自北境", status="confirmed", current_version=1)
+        db.add(asset)
+        db.flush()
+        db.add(AssetEvidence(asset_id=asset.id, version=1, chapter_id=chapter_id, revision=1, start=0, end=6,
+                             excerpt_hash="0" * 64))
+        db.commit()
+        asset_id = asset.id
+        assert recall_service.recall(db, project_id=project_id, text=asset.name, chapter_id=chapter_id) == []
+    assert client.get(f"/api/projects/{project_id}/assets").json() == []
+    response = client.get(f"/api/assets/{asset_id}")
+    assert response.status_code == 200
+    assert response.json()["participates"] is False
 
 
 def test_revalidate_after_rewrite_marks_needs_review(
@@ -187,8 +258,7 @@ def test_revalidate_after_rewrite_marks_needs_review(
     run_extraction(client, chapter["id"])
 
     queue = client.get(f"/api/projects/{project['id']}/assets/queue").json()
-    shen = next(item for item in queue["candidate"] if item["name"] == "沈砚")
-    client.post(f"/api/assets/{shen['id']}/confirm", json={})
+    shen = next(item for item in queue["confirmed"] if item["name"] == "沈砚")
 
     # 作者把这段彻底改写：锚点找不到了
     rewritten = "晴天的午后，一个陌生男人推门进来。\n他手里什么都没拿。"
@@ -228,8 +298,7 @@ def test_conflict_detection_and_resolution(
     run_extraction(client, chapter["id"])
 
     queue = client.get(f"/api/projects/{project['id']}/assets/queue").json()
-    shen = next(item for item in queue["candidate"] if item["name"] == "沈砚")
-    client.post(f"/api/assets/{shen['id']}/confirm", json={})
+    shen = next(item for item in queue["confirmed"] if item["name"] == "沈砚")
 
     # 第二次"同一资产、不同说法"：直接走服务层登记新版本。
     # 冲突判定是资产层规则，不该依赖"模型这次恰好返回了什么"（脚本顺序一乱就随机失败）。

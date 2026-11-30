@@ -1,3 +1,4 @@
+import { BookOpen, RotateCcw, RefreshCw, Search, Trash2, Upload, X, ChevronLeft, ChevronRight } from 'lucide-react';
 /**
  * 底部抽屉（E4）：`资料` 与 `资产审核` 两个标签叠放在一起（E1 的「标签叠放」在这里落地）。
  *
@@ -97,6 +98,7 @@ export interface ReferencesDrawerProps {
   getChapterSelection?: () => { start: number; end: number } | null;
   /** 停靠到工作区里时的形态：不画遮罩层，去掉"关闭"（由停靠面板自己的菜单负责） */
   embedded?: boolean;
+  section?: 'references' | 'assets' | 'storylines' | 'jobs';
 }
 
 export function ReferencesDrawer({
@@ -110,8 +112,10 @@ export function ReferencesDrawer({
   onCitationsChanged,
   getChapterSelection,
   embedded = false,
+  section,
 }: ReferencesDrawerProps): React.JSX.Element {
-  const [panel, setPanel] = useState<'references' | 'assets' | 'storylines' | 'jobs'>('references');
+  const [selectedPanel, setPanel] = useState<'references' | 'assets' | 'storylines' | 'jobs'>('references');
+  const panel = section ?? selectedPanel;
   const [tab, setTab] = useState<'documents' | 'citations'>('documents');
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [documents, setDocuments] = useState<DocumentView[]>([]);
@@ -291,16 +295,15 @@ export function ReferencesDrawer({
   return (
     <section className={embedded ? 'drawer drawer-embedded' : 'drawer'} data-testid="references-drawer">
       <header className="drawer-head">
-        <strong>资料库</strong>
-        {library ? (
+        <strong>{({references: '资料库', assets: '资产审核', storylines: '故事线', jobs: '任务'})[panel]}</strong>
+        {library && panel === 'references' ? (
           <span className="hint" data-testid="library-usage">
             {library.documents} 篇 · {library.chunks} 块 · {(library.bytes / 1024).toFixed(0)} KB（配额{' '}
             {library.quota['max_documents'] ?? '-'} 篇 / {library.quota['max_chunks'] ?? '-'} 块）
           </span>
-        ) : (
-          <span className="hint">读取中…</span>
-        )}
+        ) : null}
         <span className="grow" />
+        {!section && <>
         <button
           type="button"
           className={panel === 'references' ? 'primary' : ''}
@@ -333,6 +336,7 @@ export function ReferencesDrawer({
         >
           任务
         </button>
+        </>}
         {panel === 'references' ? (
           <>
             <button type="button" onClick={() => setTab('documents')} data-testid="tab-documents">
@@ -341,9 +345,7 @@ export function ReferencesDrawer({
             <button type="button" onClick={() => setTab('citations')} data-testid="tab-citations">
               引用（{citations.length}）
             </button>
-            <button type="button" onClick={() => void reload()} data-testid="reload-references">
-              刷新
-            </button>
+            <button type="button" onClick={() => void reload()} data-testid="reload-references" aria-label="刷新" title="刷新"><RefreshCw size={16} /></button>
           </>
         ) : null}
         {embedded ? null : (
@@ -363,9 +365,7 @@ export function ReferencesDrawer({
         <div className="drawer-body two-col">
           <div className="documents">
             <div className="drawer-row">
-              <button type="button" className="primary" onClick={() => void doUpload()} disabled={busy || !projectId} data-testid="upload-document">
-                上传资料
-              </button>
+              <button type="button" className="primary" onClick={() => void doUpload()} disabled={busy || !projectId} data-testid="upload-document" aria-label="上传资料" title="上传资料"><Upload size={16} /></button>
               <span className="hint">支持 TXT / MD / DOCX（PDF 需可选依赖）</span>
             </div>
             <table className="settings-table">
@@ -390,20 +390,12 @@ export function ReferencesDrawer({
                     </td>
                     <td>{document.chunk_count}</td>
                     <td className="row-actions">
-                      <button type="button" onClick={() => void openRead(document.id)} data-testid={`read-${document.id}`}>
-                        阅读
-                      </button>
-                      <button type="button" onClick={() => void reindex(document)} disabled={busy}>
-                        重建索引
-                      </button>
+                      <button type="button" onClick={() => void openRead(document.id)} data-testid={`read-${document.id}`} aria-label="阅读" title="阅读"><BookOpen size={16} /></button>
+                      <button type="button" onClick={() => void reindex(document)} disabled={busy} aria-label="重建索引" title="重建索引"><RefreshCw size={16} /></button>
                       {document.deleted_at ? (
-                        <button type="button" onClick={() => void restore(document)} disabled={busy}>
-                          恢复
-                        </button>
+                        <button type="button" onClick={() => void restore(document)} disabled={busy} aria-label="恢复" title="恢复"><RotateCcw size={16} /></button>
                       ) : (
-                        <button type="button" className="danger" onClick={() => void remove(document)} disabled={busy}>
-                          删除
-                        </button>
+                        <button type="button" className="danger" onClick={() => void remove(document)} disabled={busy} aria-label="删除" title="删除"><Trash2 size={16} /></button>
                       )}
                     </td>
                   </tr>
@@ -428,9 +420,7 @@ export function ReferencesDrawer({
                 placeholder="检索资料（如：断剑 北境）"
                 data-testid="search-input"
               />
-              <button type="button" onClick={() => void runSearch()} data-testid="run-search">
-                检索
-              </button>
+              <button type="button" onClick={() => void runSearch()} data-testid="run-search" aria-label="检索" title="检索"><Search size={16} /></button>
             </div>
 
             {search ? (
@@ -458,9 +448,13 @@ export function ReferencesDrawer({
             ) : null}
           </div>
 
-          <div className="reader" data-testid="reader-window">
+          {(!section || reading) && <div className="reader" data-testid="reader-window">
             {reading ? (
               <>
+                {section && <header className="library-reader-head">
+                  <strong>{documents.find((item) => item.id === reading.document_id)?.filename ?? '原文'}</strong>
+                  <button type="button" onClick={() => setReading(null)} title="关闭预览" aria-label="关闭预览"><X size={16} /></button>
+                </header>}
                 <p className="hint">
                   窗口 [{reading.window_start}, {reading.window_end}) / 全文 {reading.total_length} 字
                 </p>
@@ -474,17 +468,19 @@ export function ReferencesDrawer({
                     type="button"
                     disabled={reading.prev_start === null}
                     onClick={() => void openRead(reading.document_id, reading.prev_start ?? 0)}
+                    title="上一段" aria-label="上一段"
                   >
-                    上一段
+                    <ChevronLeft size={16} />
                   </button>
                   <button
                     type="button"
                     disabled={reading.next_start === null}
                     onClick={() => void openRead(reading.document_id, reading.next_start ?? 0)}
+                    title="下一段" aria-label="下一段"
                   >
-                    下一段
+                    <ChevronRight size={16} />
                   </button>
-                  <button
+                  {!section && <button
                     type="button"
                     onClick={() =>
                       void openWindowReader(reading.document_id, reading.highlight?.[0] ?? reading.window_start)
@@ -492,13 +488,13 @@ export function ReferencesDrawer({
                     data-testid="open-reader-window"
                   >
                     在浮窗打开
-                  </button>
+                  </button>}
                 </div>
               </>
             ) : (
               <p className="hint">点文档的「阅读」或某条检索结果，在这里看原文与高亮。</p>
             )}
-          </div>
+          </div>}
         </div>
       ) : (
         <div className="drawer-body">

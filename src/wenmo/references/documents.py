@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from wenmo.core.config import settings
@@ -85,13 +86,15 @@ def enforce_local_only_embedding(
 
 
 def ensure_library(session: Session, project_id: uuid.UUID) -> Library:
-    library = session.scalars(select(Library).where(Library.project_id == project_id)).first()
-    if library is None:
-        library = Library(project_id=project_id)
-        session.add(library)
-        session.commit()
-        session.refresh(library)
-    return library
+    query = select(Library).where(Library.project_id == project_id)
+    library = session.scalars(query).one_or_none()
+    if library is not None:
+        return library
+    session.execute(
+        insert(Library).values(project_id=project_id).on_conflict_do_nothing(index_elements=[Library.project_id])
+    )
+    session.commit()
+    return session.scalars(query).one()
 
 
 def library_stats(session: Session, library: Library) -> dict[str, Any]:

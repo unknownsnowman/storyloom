@@ -25,6 +25,7 @@
     "@tiptap/extension-text": "^3.35.0",
     "@tiptap/extensions": "^3.35.0",
     "@tiptap/pm": "^3.35.0",
+    "lucide-react": "^1.83.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

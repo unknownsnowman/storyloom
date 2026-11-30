@@ -14,6 +14,8 @@ export type RunEventPayload =
   | { kind: 'error'; runId: string; code: string; message: string };
 
 export interface WenmoBridgeLike {
+  previewBook: () => Promise<{ ok: boolean; status: number; data: unknown }>;
+  openWebSource: (url: string) => Promise<boolean>;
   call: (request: ActionRequest) => Promise<{ ok: boolean; status: number; data: unknown }>;
   actions: readonly string[];
   layoutGet: () => Promise<{ ok: boolean; status: number; data: unknown }>;
@@ -60,6 +62,18 @@ export interface ApiStatusView {
 }
 
 /** 在独立的资料浮窗里打开这段文档（位置由主进程按真实屏幕夹好）。 */
+export async function previewBook<T>(): Promise<Result<T>> {
+  const response = await bridge().previewBook();
+  if (response.ok) return { ok: true, data: response.data as T };
+  const error = response.data as Partial<ApiErrorBody> | null;
+  return { ok: false, code: error?.code ?? 'INTERNAL_ERROR',
+    message: error?.message ?? '无法预览小说', context: error?.context ?? {} };
+}
+
+export function openWebSource(url: string): Promise<boolean> {
+  return bridge().openWebSource(url);
+}
+
 export async function openReader(
   target: { projectId: string; documentId: string; start: number },
 ): Promise<{ ok: boolean; code?: string }> {

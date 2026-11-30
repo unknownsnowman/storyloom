@@ -56,6 +56,7 @@ export interface ToolCallView {
   displayKind?: string;
   /** 资料检索命中的片段（工具返回 display.hits；界面据此回跳原文） */
   hits: SearchHit[];
+  webResults?: Array<{ url: string; title: string; text: string; publishedDate: string }>;
 }
 
 export interface SearchHit {
@@ -126,6 +127,14 @@ export function hitsFromDisplay(display: unknown): SearchHit[] {
     .filter((hit) => hit.documentId.length > 0 && hit.end > hit.start);
 }
 
+function webResultsFromDisplay(display: unknown): NonNullable<ToolCallView['webResults']> {
+  const rows = (display as { results?: unknown } | null)?.results;
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((row) => row && typeof row.url === 'string' && /^https?:\/\//i.test(row.url)
+    ? [{ url: row.url, title: str(row.title, row.url), text: str(row.text), publishedDate: str(row.published_date) }]
+    : []);
+}
+
 /** 从 `run.context_sources`（后端落库的形状）里抽"这次用了什么"。 */
 export function sourcesFromContext(context: unknown): RunView['sources'] {
   const data = context as { sources?: unknown } | null;
@@ -172,6 +181,7 @@ export function viewFromRun(run: Record<string, unknown>): RunView {
         ...(typeof display['candidate_id'] === 'string' ? { candidateId: display['candidate_id'] as string } : {}),
         ...(typeof display['kind'] === 'string' ? { displayKind: display['kind'] as string } : {}),
         hits: hitsFromDisplay(display),
+        ...(Array.isArray(display?.results) ? { webResults: webResultsFromDisplay(display) } : {}),
       };
     }),
   };
@@ -222,6 +232,7 @@ export function applyRunEvent(state: RunView, event: RunEvent): RunView {
               ...(typeof event['failure_code'] === 'string' ? { failureCode: event['failure_code'] as string } : {}),
               ...(typeof display['candidate_id'] === 'string' ? { candidateId: display['candidate_id'] as string } : {}),
               hits: hitsFromDisplay(display),
+              ...(Array.isArray(display.results) ? { webResults: webResultsFromDisplay(display) } : {}),
             }
           : item,
       );

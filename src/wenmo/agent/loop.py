@@ -63,6 +63,7 @@ from wenmo.memory import recall as recall_service
 from wenmo.models.client import ChatReply, ToolCallRequest, chat_completion
 from wenmo.models.credentials import ResolvedModel, resolve_model
 from wenmo.models.policy import enforce_local_only
+from wenmo.models.usage import usage_scope
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
 from wenmo.storage.models.writing import Chapter
 from wenmo.storage.session import SessionLocal
@@ -201,7 +202,8 @@ def run_loop(
                     stop_reason = "stopped"
                     break
 
-                reply = chat_fn(model=model, messages=messages, tools=tools)
+                with usage_scope(agent_session.project_id, "conversation", run.id, session_id=run.session_id):
+                    reply = chat_fn(model=model, messages=messages, tools=tools)
                 if reply.content:
                     final_text = reply.content
                     yield TextDeltaEvent(run_id=str(run.id), text=reply.content)
@@ -215,17 +217,18 @@ def run_loop(
                         stop_reason = "stopped"
                         break
                     state = _ToolState()
-                    yield from _handle_tool_call(
-                        session,
-                        run=run,
-                        agent_session=agent_session,
-                        authorization=authorization,
-                        registry=tool_registry,
-                        call=call,
-                        config=settings,
-                        confirmer=confirm_fn,
-                        state=state,
-                    )
+                    with usage_scope(agent_session.project_id, "conversation", run.id, session_id=run.session_id):
+                        yield from _handle_tool_call(
+                            session,
+                            run=run,
+                            agent_session=agent_session,
+                            authorization=authorization,
+                            registry=tool_registry,
+                            call=call,
+                            config=settings,
+                            confirmer=confirm_fn,
+                            state=state,
+                        )
                     messages.append(_tool_message(call, state.result_payload))
                     if state.stop_reason is not None:
                         stop_reason = state.stop_reason

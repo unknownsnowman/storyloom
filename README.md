@@ -1,102 +1,105 @@
-# 文墨 WenMo
+<h1 align="center">文墨 WenMo</h1>
+<p align="center"><strong>为小说作者打造的 AI 写作工作区</strong></p>
+<p align="center">在同一个作品里写正文、管设定、查资料，和智能体一起推敲下一段。</p>
+<p align="center">
+  <a href="#功能一览">功能一览</a> ·
+  <a href="#故事线与作品资产">故事线与作品资产</a> ·
+  <a href="#功能预览">功能预览</a> ·
+  <a href="#源码运行">源码运行</a> ·
+  <a href="#文档导航">文档导航</a>
+</p>
 
-人主导、AI 辅助的中文长篇写作工作区。桌面端（Qt）通过 HTTP 提交命令、通过 SSE 接收过程；
-服务端（FastAPI + PostgreSQL）是唯一写入入口。
+---
 
-> 本仓库按 `文墨V1-项目结构与工作清单.md` 重建，阶段顺序 W0 基础 → W1 写作闭环 →
-> W2 对话与可靠运行 → W3 跨对话与作品记忆 → W4 资料库 → W5 发布验收。
-> 当前状态见 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)。
+## 项目简介
 
-## 现在能做什么（W0–W5 已交付）
+文墨 v1 是一个 Windows 桌面工作区，适合从空白开写、整理已有稿件，或分析一部参考小说。智能体可以查资料、讨论剧情和提出改稿，作者在预览后决定哪些建议写入正文。
 
-- 建作品、卷、章；卷内排序与跨卷拖放（含键盘移动）；改名
-- 写作：正文保存产生**不可变修订**，乐观并发（过期写入被拒，一个字都不写）
-- 修订历史 + 行级差异 + **恢复旧稿**（产生新修订，历史不可改写）+ 定稿/撤稿
-- 选区局部改写：选中正文 → 「让 Agent 改写」→ 带 UTF-16 区间引用发出去
-- BYOK 模型配置：密钥 AES-256-GCM 加密、界面只显示末 4 位、端点 SSRF 校验、连接测试分类
-- Agent 运行：意图授权快照、只读 + 提议改稿工具、高风险工具确认、SSE 过程展示
-- **改稿候选**：模型只提议；作者在编辑器里看三方差异（生成时原文 / 当前正文 / 候选），
-  确认才落成新修订；过期候选不覆盖、可手动合入
-- 可靠运行：请求幂等键、同一会话单任务互斥、停止进入「正在停止」、事件落库可按序号重连、
-  服务重启把未结束的 run 标成 `interrupted` 并提示核对
-- 作品记忆（W3）：定稿 → 后台抽取候选（模型只给 ≤40 字锚点，区间由服务端定位）→
-  审核队列（冲突 / 待补证据 / 待审核 / 待复核）→ 确认后才参与写作；正文改写后旧证据自动重验，
-  失去全部证据的资产进「待复核」
-- 交接（W3）：「从此处继续」把会话整理成可编辑、可移除的摘要；交接只带上下文，**不带写入授权**
-- 资料库（W4）：TXT/MD/DOCX 上传（重复内容只解析一次）、分块 + UTF-16 区间 + 512 维向量、
-  pgvector + pg_trgm 双路检索（RRF 融合、同文档限流）、窗口化阅读与可回跳引用、软删除 30 天与清理回执
-- 阅读浮窗：命中卡 → 浮窗定位原文并高亮 → 「引用到当前章节」把引文插入正文并留下引用四元组
+## 功能一览
 
-## 快速开始
+| 你想做什么 | 文墨 v1 提供什么 |
+| --- | --- |
+| 开始一本小说 | 新建空白作品或导入 TXT、Markdown、EPUB，在同一个工作区管理卷章、大纲和设计集。 |
+| 推敲和修改正文 | 选区改写、候选对照、确认写入和旧稿恢复。编辑器支持排版、查找替换和本地校对。 |
+| 梳理剧情与关键转折 | 用连续概览生成全书或选定章节的主线，查看阶段梗概、章节依据，也可以并排对照两条故事线。 |
+| 整理和复用人物设定 | 从正文分析中提取人物、关系和世界设定。把有依据的条目加入作品资产库，后续可以订正、检索并用于创作。 |
+| 查资料和核对模型用量 | 从作品资料库检索并回到原文，可接入 Tavily 搜索。支持 OpenAI 兼容模型端点，可查看 token 消耗和缓存命中率。 |
 
-```cmd
-:: 1) 数据库（PostgreSQL 17 + pgvector + pg_trgm，宿主端口 5433）
-cd /d D:\文墨\novel-agent-infra
-docker compose up -d
+## 故事线与作品资产
 
-:: 2) 项目
-cd /d D:\文墨\wenmo
-copy .env.example .env          :: 填 DATABASE_URL 与 SECRET_ENCRYPTION_KEY
-.venv\Scripts\alembic.exe upgrade head
+**故事线用来理清剧情如何推进。** 导入参考小说或保存自己的章节后，可以用「连续概览」按剧情目标和因果关系整理阶段。跨章发生的相关情节可以合成一个阶段，并保留原文依据。全书主线与选章主线支持并排对照，方便检查转折和前后衔接。智能体写作时可根据目标章节筛选故事线进度。
 
-:: 3) 起服务（桌面端要靠它）
-D:\文墨\wenmo\start-api.cmd
+**作品资产用来保留可复用的设定。** 全书分析可以整理角色的身份、性格和动机，也可以提取人物关系与世界规则。作者可以查看依据、订正条目并加入资产库。章节定稿时，正文支持的新信息会补充到对应资产，供后续写作查阅和召回。
 
-:: 4) 起桌面端（另开一个窗口）
-D:\文墨\wenmo\start-desktop.cmd
+**例如，写一篇配角外传。** 先分析参考小说，梳理配角出场的章节和关键转折，再整理角色在原作中的动机、关系与行为边界。把筛选后的分析结果导出为 Markdown，导入新作品的资料库，写外传时就能查阅角色档案并核对设定。
+
+## 功能预览
+
+### 《疯狂山脉》作品演示
+
+以 H·P·洛夫克拉夫特原著、竹子翻译的《疯狂山脉》为例。截图来自文墨的 Electron 客户端，正文取自 Markdown 样本，分析结果与对话为按原文整理的演示数据。
+
+**作品工作区** · 左侧浏览十二章目录，中间讨论丹弗斯外传的切入点，右侧查阅原作第十二章。
+
+![《疯狂山脉》的作品目录、丹弗斯外传构思对话和第十二章正文](docs/screenshots/v1-mountains-workspace.png)
+
+**故事线对照** · 并排查看全书主线和第 5–8 章主线，看看翻越山脉、探索古城和解读壁画怎样衔接。各阶段可以展开查看已有的章节依据。
+
+![《疯狂山脉》全书主线与第 5–8 章主线并排对照](docs/screenshots/v1-mountains-storylines.png)
+
+**全书分析** · 查看丹弗斯、莱克和远古者等分析结果，核对章节出处，也可以订正或加入资产库。
+
+![《疯狂山脉》全书分析中的角色、世界设定和章节出处](docs/screenshots/v1-mountains-analysis.png)
+
+**角色资产** · 写丹弗斯外传时，可以用角色卡核对他的身份、专长与动机，并从证据回到原文。
+
+![丹弗斯的角色资产，含人物档案、创作参考及原文证据](docs/screenshots/v1-mountains-assets.png)
+
+### 智能体改稿演示
+
+以下截图使用演示作品和模拟模型响应。
+
+**创作工作区** · 选中正文发起改写，工具调用和候选都显示在对话里。浏览章和写入目标可以分别设置。
+
+![文墨工作区，左侧为卷章与会话导航，中间为智能体的改稿候选，右侧为正文](docs/screenshots/v1-agent-workspace.png)
+
+**改稿确认** · 对照建议和当前正文，确认后保存为新修订。
+
+![选区改写候选与当前正文对照](docs/screenshots/v1-rewrite-review.png)
+
+**资料溯源** · 从对话中的检索命中打开资料原文。
+
+![从智能体的检索命中打开资料原文](docs/screenshots/v1-agent-references.png)
+
+## 源码运行
+
+需要 Windows、Python 3.13、uv、Node.js 24，以及安装了 `vector`（pgvector）和 `pg_trgm` 扩展的 PostgreSQL 数据库。
+
+在仓库根目录用 PowerShell 安装依赖并创建本地配置。生成一个新的主密钥，将其填入 `.env` 的 `SECRET_ENCRYPTION_KEY`，再填写自己的 `DATABASE_URL`。
+
+```powershell
+uv sync
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
 ```
 
-两个 `.cmd` 会自动切到项目根、设置 `PYTHONPATH=src` 并检查 `.env` —— 从任何目录调用都行。
-手敲等价命令、常见启动错误（`No module named 'wenmo'`、`database_url Field required`、
-服务卡在 startup）见 [`docs/SETUP.md` §6](docs/SETUP.md)。
+配置完成后，在同一个 PowerShell 窗口运行以下命令。进入文墨后，可以在「设置」里添加模型端点并设为默认。
 
-## 常用命令
-
-```cmd
-.venv\Scripts\python.exe -m pytest -q                        :: 单元 + 集成（155 项）
-set RUN_QT_TESTS=1 && .venv\Scripts\python.exe -m pytest tests\desktop -q   :: Qt 工作区（独立进程）
-.venv\Scripts\python.exe scripts\acceptance.py --phase w0     :: W0 一键验收（17 项）
-.venv\Scripts\python.exe scripts\acceptance.py --phase w1     :: W1 一键验收
-.venv\Scripts\python.exe scripts\acceptance.py --all          :: 全部阶段
-.venv\Scripts\ruff.exe check . --no-cache                     :: 门禁
-.venv\Scripts\ruff.exe format --check .
-.venv\Scripts\mypy.exe src/wenmo                             :: strict
-.venv\Scripts\alembic.exe check                              :: 模型与迁移是否漂移
+```powershell
+$env:PYTHONPATH = (Join-Path (Get-Location).Path 'src')
+.\.venv\Scripts\alembic.exe upgrade head
+Set-Location electron
+npm.cmd ci
+npm.cmd start
 ```
 
-## 目录
+使用本地资料向量检索时，另需运行 `uv sync --extra embeddings`，并在 `.env` 中将 `EMBEDDING_MODEL_DIR` 指向本机模型目录。
 
-```
-src/wenmo/
-  core/       配置、错误契约、加密、枚举、文本与 UTF-16 口径
-  storage/    连接、事务与模型（works 表 / 候选 / 运行事件 / 任务）
-  writing/    作品卷章、不可变修订、差异、改稿候选、定稿
-  models/     BYOK 凭据、厂商预设、统一解析入口、OpenAI 兼容客户端
-  agent/      意图、授权快照、上下文组装、工具、运行循环、事件日志
-  jobs/       后台任务调度 + 运行线程
-  api/        路由、请求/响应模型、错误序列化、SSE
-  desktop/    HTTP 客户端、展示纯函数、Qt 工作区（停靠面板）
-  memory/     资产 / 版本 / 证据锚点 / 召回 / 交接快照
-  references/ 资料库：解析 / 分块 / 向量化 / 检索 / 阅读与引用
-migrations/   Alembic 迁移 0001–0010
-tests/        unit（纯逻辑）/ integration（真库 + 假模型）/ desktop（Qt）
-docs/         安装、架构、接口契约、阶段验收、后续路线
-```
+## 文档导航
 
-## 文档
+文墨桌面端使用 Electron、React 和 Tiptap，服务端使用 FastAPI 和 PostgreSQL。
 
-| 文件 | 内容 |
-|---|---|
-| [`docs/SETUP.md`](docs/SETUP.md) | 安装、配置、启动、测试、Qt 注意事项 |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 分层、数据模型、一次改稿的完整链路 |
-| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | 错误体、事件、幂等、SSE、UTF-16 等接口约定 |
-| [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | W0/W1/W2 验收项与实测证据 |
-| [`docs/ROADMAP-W3-W5.md`](docs/ROADMAP-W3-W5.md) | 各阶段遗留与后续工作包（P1–P7） |
-| [`docs/RELEASE.md`](docs/RELEASE.md) | 安装 / 备份 / 模型配置 / 验收报告 / **真机清单** |
-| [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) | 学习路径：跟着一次改稿读代码（六段） |
-| [`docs/E2E-REPORT.md`](docs/E2E-REPORT.md) | 端到端走查报告（22 步 + 数据状态） |
-| [`docs/screenshots/`](docs/screenshots/) | 界面截图（宽 / 窄 / 面板 / 阅读浮窗） |
-
-## 许可与来源
-
-本仓库为本项目自有实现。参考项目 `Chevoink-main/`（AGPL-3.0）只借设计思想，**不复制代码**。
+| 文档 | 内容 |
+| --- | --- |
+| [环境配置](docs/SETUP.md) | 数据库、模型配置和启动排查 |
+| [Electron 客户端](electron/README.md) | 桌面端开发与验证 |

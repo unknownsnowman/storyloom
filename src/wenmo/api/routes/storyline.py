@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
 from fastapi import APIRouter, Query, status
 from sqlalchemy import func, select
@@ -337,26 +336,14 @@ def close_storyline(storyline_id: str, payload: StorylineCloseIn, session: Sessi
         session,
         storyline_id=_uuid(storyline_id, kind="故事线"),
         note=payload.note,
-        promote=payload.promote,
-        promote_entry_keys=payload.entry_keys,
     )
-    promotion = outcome.promotion
-    promoted: dict[str, Any] | None = None
-    if promotion is not None and hasattr(promotion, "created"):
-        promoted = {
-            "created": promotion.created,
-            "versioned": promotion.versioned,
-            "asset_ids": promotion.asset_ids,
-            "missing_evidence": promotion.missing_evidence,
-            "skipped": promotion.skipped,
-        }
     snapshot = storyline_service.current_snapshot(session, storyline=outcome.storyline)
     return StorylineCloseOut(
         storyline_id=str(outcome.storyline.id),
         status=outcome.storyline.status,
         frozen_version=outcome.frozen_version,
         already_closed=outcome.already_closed,
-        promoted=promoted,
+        promoted=None,
         snapshot_version=snapshot.version if snapshot is not None else None,
     )
 

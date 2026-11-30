@@ -1,17 +1,4 @@
-"""从定稿正文抽取资产候选（W3 抽取 → 人审核）。
-
-流程（一次 job）：
-
-```
-定稿(章, 修订)  → ① 先重验这一章旧证据（正文可能被改过）
-                → ② 让模型按 JSON 输出候选（实体/关系/事件/规则/伏笔 + ≤40 字锚点）
-                → ③ 服务端逐条定位锚点（找不到就丢，并记原因）
-                → ④ 落成候选/新版本，等作者审核
-```
-
-模型只负责"指认"，不负责算区间、也不负责判断"是不是新事实"——
-后者交给 `assets.upsert_candidate` 的版本/冲突判定。
-"""
+"""Extract evidence-backed reference facts from finalized chapters and merge them into assets."""
 
 from __future__ import annotations
 
@@ -29,7 +16,7 @@ from wenmo.memory import assets as asset_service
 from wenmo.models.client import chat_completion
 from wenmo.models.credentials import resolve_model
 from wenmo.storage.models.jobs import Job
-from wenmo.storage.models.memory import ASSET_KINDS, AssetKind
+from wenmo.storage.models.memory import AssetKind
 from wenmo.storage.models.writing import Chapter
 from wenmo.writing import chapters as chapter_service
 
@@ -42,8 +29,8 @@ MAX_SOURCE_CHARS = 12000
 
 EXTRACT_SYSTEM_PROMPT = (
     "你是中文长篇小说的设定抽取器。用户给你一章正文，你要找出可复用的设定："
-    "人物/地点/物品（entity）、人物关系（relation）、关键事件（event）、世界规则或写作约束（rule）、"
-    "需要回收的伏笔（foreshadow）。"
+    "人物/地点/物品（entity）、人物关系（relation）、世界规则或写作约束（rule）。"
+    "只提取可长期复用的设定；剧情事件、伏笔、时间和章序留在故事线。"
     "只输出 JSON，不要解释。每条都必须给出 anchor：从正文里**原样照抄**的一段连续原文，"
     "不超过 40 字，且不要跨段落。找不到原文依据就不要输出这一条。"
 )
@@ -55,7 +42,7 @@ EXTRACT_USER_TEMPLATE = """作品：{title}
 {content}
 
 请输出 JSON：
-{{"items": [{{"kind": "entity|relation|event|rule|foreshadow",
+{{"items": [{{"kind": "entity|relation|rule",
              "name": "名称",
              "aliases": ["别名"],
              "summary": "一句话说明（不超过 60 字）",
@@ -70,13 +57,9 @@ KIND_ALIASES = {
     "角色": AssetKind.entity,
     "关系": AssetKind.relation,
     "relation": AssetKind.relation,
-    "事件": AssetKind.event,
-    "event": AssetKind.event,
     "规则": AssetKind.rule,
     "设定": AssetKind.rule,
     "rule": AssetKind.rule,
-    "伏笔": AssetKind.foreshadow,
-    "foreshadow": AssetKind.foreshadow,
 }
 
 
@@ -123,7 +106,9 @@ def parse_items(raw: str) -> list[dict[str, Any]]:
 def normalize_item(item: dict[str, Any]) -> dict[str, Any] | None:
     """把一条模型输出整理成落库用的形状；不合法返回 None（写进 skipped）。"""
     raw_kind = str(item.get("kind") or "entity").strip().lower()
-    kind = KIND_ALIASES.get(raw_kind, raw_kind if raw_kind in ASSET_KINDS else AssetKind.entity)
+    kind = KIND_ALIASES.get(raw_kind)
+    if kind is None:
+        return None
     name = str(item.get("name") or item.get("title") or "").strip()
     if not name:
         return None
@@ -152,7 +137,7 @@ def extract_from_chapter(
     revision: int,
     use_model: bool = True,
 ) -> ExtractOutcome:
-    """对（章, 修订）做一次抽取：先重验旧证据，再抽新候选。"""
+    """重验旧证据，再把当前章节的新发现合入作品资产。"""
     chapter = session.scalars(select(Chapter).where(Chapter.id == chapter_id)).first()
     if chapter is None:
         raise ValueError(f"章节不存在：{chapter_id}")
@@ -227,7 +212,7 @@ def extract_from_chapter(
                     anchor=item["anchor"],
                 )
             ],
-            created_by="agent",
+            automatic=True,
         )
         outcome.assets.append(str(result.asset.id))
         outcome.evidence_count += result.evidence_count

@@ -26,6 +26,7 @@ from pathlib import Path
 import httpx
 
 from wenmo.core.config import settings
+from wenmo.models.usage import TokenUsage, parse_usage, record_usage
 from wenmo.storage.vector import EMBEDDING_DIM
 
 
@@ -241,11 +242,18 @@ def _openai_vectors(texts: list[str]) -> list[list[float]]:
     try:
         response = httpx.post(url, json=payload, headers=headers, timeout=60.0, trust_env=False)
     except httpx.HTTPError as exc:
+        record_usage(settings.embedding_model, TokenUsage())
         raise EmbeddingUnavailable(f"连不上 embedding 端点（{type(exc).__name__}）") from exc
     if response.status_code >= 400:
+        record_usage(settings.embedding_model, TokenUsage())
         raise EmbeddingUnavailable(f"embedding 端点返回 {response.status_code}")
     try:
         body = response.json()
+    except ValueError as exc:
+        record_usage(settings.embedding_model, TokenUsage())
+        raise EmbeddingUnavailable("embedding 响应格式不符合 OpenAI 兼容约定") from exc
+    record_usage(settings.embedding_model, parse_usage(body))
+    try:
         data = sorted(body["data"], key=lambda item: item.get("index", 0))
         vectors = [[float(value) for value in item["embedding"]] for item in data]
     except (KeyError, TypeError, ValueError) as exc:
