@@ -34,6 +34,7 @@ import {
   normalizeDockLayout,
   canFloatPanel,
   resizeSplit,
+  setTabActive,
   stackInto,
   toggleCatalogCollapsed,
   togglePanelHidden,
@@ -61,6 +62,7 @@ import {
 import { AgentPanel, type AgentSessionView, type ChatMessage, type ModelOption } from './components/AgentPanel.tsx';
 import { AssetsTab } from './components/AssetsTab.tsx';
 import { BookWorkbench } from './components/BookWorkbench.tsx';
+import { ProjectShelf } from './components/ProjectShelf.tsx';
 import { DEFAULT_TILES, isTilePreset, TILE_PRESETS } from '../shared/tile-layout.ts';
 import { DockView } from './components/DockView.tsx';
 import { JobsTab } from './components/JobsTab.tsx';
@@ -87,6 +89,7 @@ function splitSizeOf(layout: DockLayout, panel: PanelId): number {
 
 type Health = 'unknown' | 'ok' | 'down';
 const destinations = [
+  { id: 'shelf', label: '书架', icon: BookOpen },
   { id: 'writing', label: '创作', icon: PenLine },
   { id: 'references', label: '资料库', icon: Library },
   { id: 'assets', label: '资产审核', icon: Boxes },
@@ -94,6 +97,11 @@ const destinations = [
   { id: 'book-analysis', label: '全书分析', icon: ChartNoAxesCombined },
   { id: 'jobs', label: '任务', icon: ClipboardList },
 ] as const;
+
+type Clip = {
+  reference_id: string; document_id: string; document_type: 'chapter' | PlanningKind;
+  revision: number; start: number; end: number; snapshot: string; label: string; rewrite: boolean;
+};
 
 type PlanningTarget = { documentId: string } | { documentKind: PlanningKind; title: string };
 type Pending =
@@ -114,7 +122,8 @@ type CandidateOpen = { chapterId: string; revision: number; candidateId: string 
 
 const newRequestKey = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-const defaultEditorDisplay = { font: 'sans-serif', size: 18, spacing: 1.85 };
+type EditorBackground = 'white' | 'green';
+const defaultEditorDisplay = { font: 'sans-serif', size: 18, spacing: 1.85, background: 'white' as EditorBackground };
 const editorFonts = ['sans-serif', 'serif', 'monospace'];
 
 function loadEditorDisplay() {
@@ -124,6 +133,7 @@ function loadEditorDisplay() {
       font: editorFonts.includes(saved.font) ? saved.font as string : defaultEditorDisplay.font,
       size: Number.isInteger(saved.size) && saved.size >= 14 && saved.size <= 30 ? Number(saved.size) : defaultEditorDisplay.size,
       spacing: [1.5, 1.85, 2.15].includes(saved.spacing) ? Number(saved.spacing) : defaultEditorDisplay.spacing,
+      background: saved.background === 'green' ? 'green' as const : defaultEditorDisplay.background,
     };
   } catch {
     return defaultEditorDisplay;
@@ -160,7 +170,8 @@ export function App(): React.JSX.Element {
   const [prompt, setPrompt] = useState<
     | null
     | {
-        kind: 'project' | 'volume' | 'chapter' | 'rename-chapter' | 'planning';
+        kind: 'project' | 'volume' | 'chapter' | 'rename-chapter' | 'rename-session' | 'planning';
+        sessionId?: string;
         title: string;
         label: string;
         initial: string;
@@ -184,7 +195,15 @@ export function App(): React.JSX.Element {
   // 跨卷拖放（E1）：拖动中的章 + 当前悬停的卷（只用于高亮）
   const [dragChapter, setDragChapter] = useState<string | null>(null);
   const [dropVolume, setDropVolume] = useState<string | null>(null);
-  const [model, setModel] = useState<{ credentialId: string; modelName: string } | null>(null);
+  const choice = session?.model_override;
+  const model = useMemo(() => choice ? { credentialId: choice.credential_id, modelName: choice.model_name } : null, [choice]);
+  const [sessionSaving, setSessionSaving] = useState(false);
+  const [clips, setClips] = useState<Record<string, Clip[]>>({});
+  const [menu, setMenu] = useState<{ x: number; y: number; clip: Clip } | null>(null);
+  const [preview, setPreview] = useState<{ clip: Clip; replacement: string } | null>(null);
+  const [jump, setJump] = useState<Clip | null>(null);
+  const sessionClips = session ? clips[session.id] ?? [] : [];
+  const sentClips = useRef(new Map<string, Clip>());
   const [run, setRun] = useState<RunView>(emptyRunView);
   const runRef = useRef<RunView>(emptyRunView);
   const [busy, setBusy] = useState(false);
@@ -203,6 +222,14 @@ export function App(): React.JSX.Element {
   const [page, setPage] = useState<(typeof destinations)[number]['id']>('writing');
   const reportStatus = useCallback((status: string) => dispatch({ type: 'status', status }), []);
   const [editorDisplay, setEditorDisplay] = useState(loadEditorDisplay);
+  // 只补齐普通空格的显示宽度，保留原文字符和选区偏移。
+  const spaceAdjustment = useMemo(() => {
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return '0em';
+    context.font = `100px ${editorDisplay.font}`;
+    const difference = context.measureText('汉').width - context.measureText(' ').width;
+    return `${difference / 100}em`;
+  }, [editorDisplay.font]);
   useEffect(() => {
     localStorage.setItem('wenmo.editor-display', JSON.stringify(editorDisplay));
   }, [editorDisplay]);
@@ -347,7 +374,7 @@ export function App(): React.JSX.Element {
     applyRun(next ? sessionRuns.current.get(next.id) ?? emptyRunView : emptyRunView);
   }, [applyRun]);
 
-  const switchProject = useCallback((projectId: string) => {
+  const switchProject = useCallback((projectId: string | null) => {
     const current = latest.current.state;
     if (current.projectId === projectId) return;
     if (current.projectId && (current.chapter || sessionRef.current)) {
@@ -371,7 +398,10 @@ export function App(): React.JSX.Element {
     setHandoffPreview(null);
     setSelection(null);
     editorRef.current?.setPlainText('');
-    for (const panel of layoutRef.current.floated) void panelFloat(panel, projectId);
+    for (const panel of layoutRef.current.floated) {
+      if (projectId) void panelFloat(panel, projectId);
+      else void panelDock(panel);
+    }
     dispatch({ type: 'projectSelected', projectId });
   }, [selectSession, updatePlanningDraft]);
 
@@ -436,8 +466,12 @@ export function App(): React.JSX.Element {
       editorRef.current?.setPlainText(text, chapter.formats ?? []);
     }
     updatePlanningDraft({ saved: result.data, current: result.data });
+    const dock = layoutRef.current;
+    const editorTab = findPanel(dock.root, 'editor');
+    if (!editorTab) updateLayout(togglePanelHidden(dock, 'editor'));
+    else if (editorTab.node.active !== 'editor') updateLayout(setTabActive(dock, editorTab.node.id, 'editor'));
     reportStatus('已打开' + result.data.title);
-  }, [rememberPlanningDocument, reportStatus, updatePlanningDraft]);
+  }, [rememberPlanningDocument, reportStatus, updateLayout, updatePlanningDraft]);
 
   const requestPlanning = useCallback((target: PlanningTarget) => {
     const current = planningDraftRef.current;
@@ -724,6 +758,30 @@ export function App(): React.JSX.Element {
     dispatch({ type: 'status', status: `已新建作品《${result.data.title}》` });
   }, [requestProject]);
 
+  function acceptImportedProject(project: Project) {
+    const current = latest.current.state.projects.filter((item) => item.id !== project.id);
+    dispatch({ type: 'projectsLoaded', projects: [project, ...current] });
+    requestProject(project.id);
+    reportStatus(`已导入《${project.title}》`);
+  }
+
+  async function deleteShelfProject(projectId: string): Promise<string | null> {
+    const current = latest.current.state;
+    if (current.projectId === projectId && (current.saving || planningSaving ||
+      isDirty(current) || isPlanningDirty(planningDraftRef.current))) {
+      return '请先回到创作页面，处理这部作品的未保存修改。';
+    }
+    const result = await call({ action: 'projects.delete', projectId });
+    if (!result.ok) return result.message;
+    const actual = latest.current.state;
+    const remaining = actual.projects.filter((project) => project.id !== projectId);
+    if (actual.projectId === projectId) switchProject(remaining[0]?.id ?? null);
+    projectPositions.current.delete(projectId);
+    dispatch({ type: 'projectsLoaded', projects: remaining });
+    reportStatus('已删除作品');
+    return null;
+  }
+
   const createVolume = useCallback(
     async (title: string) => {
       const projectId = latest.current.state.projectId;
@@ -961,7 +1019,7 @@ export function App(): React.JSX.Element {
       action: 'sessions.create',
       projectId: state.projectId,
       ...(state.chapter ? { chapterId: state.chapter.id } : {}),
-      title: '新对话',
+
     });
     if (epoch !== projectEpoch.current) return;
     if (!result.ok) {
@@ -1064,6 +1122,38 @@ export function App(): React.JSX.Element {
     });
   }, []);
 
+  function updateSessionRow(row: AgentSessionView) {
+    setSessions(previous => previous.map(item => item.id === row.id ? row : item));
+    if (sessionRef.current?.id === row.id) {
+      sessionRef.current = row;
+      setSession(row);
+    }
+  }
+
+  async function patchSession(id: string, patch: { title?: string; modelOverride?: typeof model }) {
+    setSessionSaving(true);
+    try {
+      const result = await call<AgentSessionView>({ action: 'sessions.patch', sessionId: id, ...patch });
+      if (result.ok) updateSessionRow(result.data);
+      else reportStatus(errorText(result.code));
+    } finally {
+      setSessionSaving(false);
+    }
+  }
+
+  const renameSession = (item: AgentSessionView) => setPrompt({
+    kind: 'rename-session', sessionId: item.id, title: '重命名会话', label: '会话名称', initial: item.title ?? '',
+  });
+
+  async function makeDefault() {
+    if (!model) return;
+    const saved = await call<ModelOption>({ action: 'settings.setModelPreference', ...model });
+    if (!saved.ok) return reportStatus(errorText(saved.code));
+    const result = await call<ModelOption[]>({ action: 'models.list' });
+    if (result.ok) setModels(result.data);
+    reportStatus('默认模型已保存');
+  }
+
   const sendMessage = useCallback(
     async (
       text: string,
@@ -1072,6 +1162,7 @@ export function App(): React.JSX.Element {
       const current = sessionRef.current;
       const active = latest.current.state;
       if (!current || current.project_id !== active.projectId || !active.tree) return;
+      const attachments = reference ? [] : clips[current.id] ?? [];
       const targetChapterId = current.write_target_chapter_id;
       if (targetChapterId && !active.tree.volumes.some((volume) => volume.chapters.some((chapter) => chapter.id === targetChapterId))) {
         dispatch({ type: 'status', status: '写入目标不属于当前作品，请重新设置' });
@@ -1102,6 +1193,7 @@ export function App(): React.JSX.Element {
         message: text,
         requestKey: newRequestKey(),
         ...(targetChapterId ? { targetChapterId } : {}),
+        ...(attachments.length ? { selections: attachments } : {}),
         ...(references.length ? { references: references as unknown as Array<Record<string, unknown>> } : {}),
         ...(model ? { modelName: model.modelName, credentialId: model.credentialId } : {}),
       });
@@ -1120,12 +1212,19 @@ export function App(): React.JSX.Element {
         }
         return;
       }
+      for (const clip of attachments) sentClips.current.set(clip.reference_id, clip);
+      setClips(previous => ({ ...previous, [current.id]: (previous[current.id] ?? []).filter(item => !attachments.includes(item)) }));
+      if (!current.title) {
+        void call<AgentSessionView>({ action: 'sessions.get', sessionId: current.id }).then(row => {
+          if (row.ok && !sessionRef.current?.title && isSelected()) updateSessionRow(row.data);
+        });
+      }
       if (isSelected()) setReferenceLabel(reference ? reference.label : null);
       rememberRun({ ...emptyRunView, runId: result.data.run_id, status: 'running' });
       await startRunStream(result.data.run_id, 0);
       if (isSelected()) await reloadMessages();
     },
-    [applyRun, model, reloadMessages],
+    [applyRun, model, reloadMessages, clips],
   );
 
   const stopRun = useCallback(async () => {
@@ -1643,7 +1742,7 @@ export function App(): React.JSX.Element {
   const libraryView = (fullPage: boolean) => (
     <ReferencesDrawer
       key={state.projectId}
-      {...(fullPage && page !== 'writing' && page !== 'book-analysis' ? { section: page } : {})}
+      {...(fullPage && page !== 'writing' && page !== 'book-analysis' && page !== 'shelf' ? { section: page } : {})}
       embedded
       projectId={state.projectId}
       projectTitle={state.tree?.project.title ?? ''}
@@ -1651,6 +1750,10 @@ export function App(): React.JSX.Element {
       currentSessionId={session?.id ?? null}
       onClose={() => undefined}
       onStatus={reportStatus}
+      onOpenStorylineChapter={(chapterId) => {
+        setPage('writing');
+        requestChapter(chapterId);
+      }}
       onCitationsChanged={() => setCitationsReload((value) => value + 1)}
       getChapterSelection={() =>
         editorRef.current?.getSelectionUtf16(latest.current.state.draft?.text ?? '') ?? null
@@ -1688,6 +1791,141 @@ export function App(): React.JSX.Element {
       </button>
     </div>
   );
+  const activeDoc = planningDraft?.current ?? state.chapter;
+  const activeEditor = planningDraft ? planningEditor : editorRef;
+  const activeVersion = planningDraft?.saved.version ?? state.chapter?.current_revision;
+  const [pendingChange, setPendingChange] = useState<string | null>(null);
+
+  function revealPanel(panel: 'editor' | 'agent') {
+    const dock = layoutRef.current;
+    const location = findPanel(dock.root, panel);
+    if (!location) updateLayout(togglePanelHidden(dock, panel));
+    else if (location.node.active !== panel) updateLayout(setTabActive(dock, location.node.id, panel));
+  }
+
+  function captureClip(): Clip | null {
+    const editor = activeEditor.current;
+    if (!activeDoc || !editor || activeVersion == null) return null;
+    const text = editor.getPlainText();
+    const range = editor.getSelectionUtf16(text);
+    if (!range || range.end <= range.start) return null;
+    return {
+      reference_id: crypto.randomUUID(), document_id: activeDoc.id, revision: activeVersion,
+      document_type: planningDraft?.current.kind ?? 'chapter', start: range.start, end: range.end,
+      label: activeDoc.title + ' · ' + (range.end - range.start) + ' 字',
+      snapshot: text.slice(range.start, range.end), rewrite: false,
+    };
+  }
+
+  async function attachClip(clip: Clip, rewrite: boolean, analyze = false) {
+    setMenu(null);
+    if (!sessionRef.current) await newSession();
+    const current = sessionRef.current;
+    if (!current || current.project_id !== state.projectId) return;
+    if ((clips[current.id]?.length ?? 0) >= 12) return reportStatus('每次最多引用 12 个选区');
+    activeEditor.current?.trackRange(clip.reference_id, clip.start, clip.end);
+    setClips(previous => ({ ...previous, [current.id]: [...(previous[current.id] ?? []), { ...clip, rewrite }] }));
+    revealPanel('agent');
+    setComposeRequest({ sessionId: current.id, text: analyze ? '请分析所选内容。' : rewrite ? '请改写标记的选区。' : '' });
+  }
+
+  const [composeRequest, setComposeRequest] = useState<{ sessionId: string; text: string } | null>(null);
+
+  const clipEvents = {
+    onContextMenu: (event: React.MouseEvent) => {
+      if (!(event.target as Element).closest('.tiptap')) return;
+      const clip = captureClip();
+      if (!clip) return;
+      event.preventDefault();
+      setMenu({ clip, x: Math.min(event.clientX, window.innerWidth - 202), y: Math.min(event.clientY, window.innerHeight - 230) });
+    },
+    onKeyDownCapture: (event: React.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'l') return;
+      const clip = captureClip();
+      if (clip) { event.preventDefault(); void attachClip(clip, false); }
+    },
+  };
+
+  function locateClip(clip: Clip, replacement?: string) {
+    setPreview(null);
+    setJump(clip);
+    setPendingChange(replacement ?? null);
+    revealPanel('editor');
+    if (clip.document_type === 'chapter') requestChapter(clip.document_id);
+    else requestPlanning({ documentId: clip.document_id });
+  }
+
+  useEffect(() => {
+    if (!jump || jump.document_id !== activeDoc?.id) return;
+    const handle = window.setTimeout(() => {
+      const editor = activeEditor.current;
+      const range = editor?.trackedRange(jump.reference_id) ?? jump;
+      setJump(null);
+      if (!editor || editor.getPlainText().slice(range.start, range.end) !== jump.snapshot) {
+        reportStatus('引用内容已变化或已删除，请重新选择');
+        return;
+      }
+      editor.selectPlainTextRange(range.start, range.end);
+      editor.focus(null);
+      if (pendingChange !== null) {
+        if (activeVersion !== jump.revision) return reportStatus('文档已保存新版本，请重新引用后改写');
+        setPreview({ clip: jump, replacement: pendingChange });
+      }
+    });
+    return () => window.clearTimeout(handle);
+  }, [jump, activeDoc?.id, activeEditor, activeVersion, pendingChange, reportStatus]);
+
+  useEffect(() => {
+    setMenu(null);
+    setPreview(null);
+  }, [session?.id, activeDoc?.id]);
+
+  useEffect(() => {
+    const editor = activeEditor.current;
+    if (!editor || !preview || preview.clip.document_id !== activeDoc?.id) return;
+    editor.previewRange(editor.trackedRange(preview.clip.reference_id) ?? preview.clip, preview.replacement);
+    return () => editor.previewRange(null);
+  }, [preview, activeEditor, activeDoc?.id]);
+
+  const [saveAfterEdit, setSaveAfterEdit] = useState<string | null>(null);
+  useEffect(() => {
+    if (!saveAfterEdit) return;
+    setSaveAfterEdit(null);
+    if (activeDoc?.id === saveAfterEdit) void saveActive();
+  }, [saveAfterEdit, activeDoc?.id, saveActive]);
+
+  function acceptClip() {
+    if (!preview) return;
+    const { clip, replacement } = preview;
+    const editor = activeEditor.current;
+    const range = editor?.trackedRange(clip.reference_id) ?? clip;
+    if (activeDoc?.id !== clip.document_id || activeVersion !== clip.revision ||
+        !editor?.replaceSelectionText(range.start, range.end, clip.snapshot, replacement)) {
+      reportStatus('原文已变更或只读，请重新选择');
+      return;
+    }
+    setPreview(null);
+    setSaveAfterEdit(clip.document_id);
+  }
+
+  const clipList = sessionClips.length > 0 && <div className="clip-list">{sessionClips.map(clip =>
+    <div key={clip.reference_id} className="clip-row">
+      <button type="button" className="selection-link" title={clip.snapshot} onClick={() => locateClip(clip)}>↗ {clip.label}</button>
+      <button type="button" aria-pressed={clip.rewrite} onClick={() => session && setClips(previous => ({
+        ...previous, [session.id]: sessionClips.map(item => item === clip ? { ...item, rewrite: !item.rewrite } : item),
+      }))}>{clip.rewrite ? '改写' : '只读'}</button>
+      <button type="button" aria-label="移除引用" onClick={() => session && setClips(previous => ({
+        ...previous, [session.id]: sessionClips.filter(item => item !== clip),
+      }))}>×</button>
+    </div>)}</div>;
+
+  const diff = preview && <section className="clip-diff" aria-label="选区改稿预览">
+    <strong>{preview.clip.label}</strong>
+    <del>{preview.clip.snapshot}</del><ins>{preview.replacement}</ins>
+    <button onClick={() => setPreview(null)}>拒绝</button>
+    <button className="primary" disabled={planningSaving || state.saving} onClick={acceptClip}>接受并保存</button>
+  </section>;
+
   const agentPane = (
   <AgentPanel
     key={state.projectId}
@@ -1701,20 +1939,33 @@ export function App(): React.JSX.Element {
     currentChapter={currentChapterNode}
     selectionLabel={referenceLabel}
     handoffLabel={handoffLabel}
-    busy={busy || !state.tree}
+    busy={busy || sessionSaving || !state.tree}
     onSelectSession={(sessionId) => selectSession(sessions.find((item) => item.id === sessionId) ?? null)}
     onNewSession={() => void newSession()}
     onResume={() => void requestResume()}
     onSetTargetToCurrent={() => void setTargetToCurrent()}
     onClearTarget={() => void clearTarget()}
     modelOverride={model}
-    onModelChange={(credentialId, modelName) => setModel(credentialId && modelName ? { credentialId, modelName } : null)}
+    onModelChange={(credentialId, modelName) => {
+      if (session && !sessionSaving) void patchSession(session.id, { modelOverride: credentialId && modelName ? { credentialId, modelName } : null });
+    }}
+    onSetDefault={() => void makeDefault()}
+    onRename={() => session && renameSession(session)}
+    attachments={clipList}
+    composeRequest={composeRequest} onComposed={() => setComposeRequest(null)}
+    onLocate={part => locateClip(part as Clip)}
+    onPreview={(id, replacement) => {
+      const clip = sentClips.current.get(id) ?? messages.flatMap(message => message.parts).find(part => part.reference_id === id) as Clip | undefined;
+      if (clip?.rewrite) locateClip(clip, replacement);
+      else reportStatus('找不到原始引用，请重新选择');
+    }}
     storylines={storylines}
     onStorylineChange={(storylineId) => void changeStoryline(storylineId)}
     onSend={(text) => void sendMessage(text)}
     onStop={() => void stopRun()}
     onConfirmCall={(callId) => void confirmCall(callId)}
     onOpenCandidate={(candidateId) => void openCandidateById(candidateId)}
+    onOpenBookAnalysis={() => setPage('book-analysis')}
     onOpenHit={({ documentId, start }) => {
       if (!state.projectId) return;
       void openReader({ projectId: state.projectId, documentId, start }).then((result) => {
@@ -1769,17 +2020,40 @@ export function App(): React.JSX.Element {
                 <option value={1.5}>紧凑</option><option value={1.85}>标准</option><option value={2.15}>宽松</option>
               </select>
             </label>
+            <label>背景
+              <select data-testid={prefix + 'editor-display-background'} value={editorDisplay.background}
+                onChange={(event) => setEditorDisplay({ ...editorDisplay, background: event.target.value === 'green' ? 'green' : 'white' })}>
+                <option value="white">白色</option>
+                <option value="green">护眼绿</option>
+              </select>
+            </label>
           </div>
         </details>
     </>
   );
   const editorDisplayStyle = {
+    '--editor-space-adjustment': spaceAdjustment,
     '--editor-font': editorDisplay.font, '--editor-size': `${editorDisplay.size}px`, '--editor-spacing': editorDisplay.spacing,
   } as React.CSSProperties;
+  const [oldDraft, setOldDraft] = useState<PlanningDocument | null>(null);
+  const historyRequest = useRef(0);
+  async function previewVersion(version: number) {
+    const draft = planningDraftRef.current;
+    if (!draft || version < 0) return;
+    const request = ++historyRequest.current;
+    const result = await call<PlanningDocument>({
+      action: 'planning.get', projectId: draft.saved.project_id, documentId: draft.saved.id, version,
+    });
+    if (request !== historyRequest.current || planningDraftRef.current !== draft) return;
+    if (!result.ok) return reportStatus('此版本没有历史记录');
+    setOldDraft(result.data);
+  }
+
   const planningDirty = isPlanningDirty(planningDraft);
   const planningPane = planningDraft && (
     <section className={paragraphFocus ? 'writing planning-editor paragraph-focus' : 'writing planning-editor'}
-      style={editorDisplayStyle} aria-label="创作文档编辑器" data-testid="planning-editor"
+      style={editorDisplayStyle} data-editor-background={editorDisplay.background}
+      {...clipEvents} aria-label="创作文档编辑器" data-testid="planning-editor"
       onKeyDown={(event) => {
         if (event.key !== 'F8' || event.repeat) return;
         event.preventDefault();
@@ -1790,15 +2064,16 @@ export function App(): React.JSX.Element {
         <span className="badge-draft">{planningTitles[planningDraft.current.kind]}</span>
         <input type="text" aria-label="文档标题" data-testid="planning-title" maxLength={200}
           value={planningDraft.current.title} onChange={(event) => changePlanning({ title: event.target.value })} />
+        <button type="button" disabled={planningDraft.saved.version === 0 || planningSaving}
+          onClick={() => void previewVersion(planningDraft.saved.version - 1)} title="查看历史版本" aria-label="查看历史版本">↶</button>
         <span className={planningDirty ? 'dirty-yes' : 'dirty-no'} data-testid="planning-dirty">
           {planningDirty ? '有未保存的修改' : '已保存'}
         </span>
       </header>
-      <div className="editor-actions">
-        <button type="button" title="保存文档（Ctrl+S）" aria-label="保存文档" className="primary" data-testid="planning-save"
-          disabled={planningSaving || !planningDirty} onClick={() => void savePlanning()}><Save size={17} /></button>
-      </div>
+      {diff}
       <PlainTextEditor key={planningDraft.current.id} ref={planningEditor}
+        saveButton={<button type="button" title="保存文档（Ctrl+S）" aria-label="保存文档" data-testid="planning-save"
+          disabled={planningSaving || !planningDirty} onClick={() => void savePlanning()}><Save size={17} /></button>}
         initialText={planningDraft.current.content} initialFormats={planningDraft.current.formats ?? []}
         tools={editorControls(planningEditor, false, 'planning-')} toolPrefix="planning-"
         editable testId="planning-content" onChange={(content, formats) => changePlanning({ content, formats })} />
@@ -1806,7 +2081,7 @@ export function App(): React.JSX.Element {
   );
   const editorPane = (
   <section className={paragraphFocus ? 'writing paragraph-focus' : 'writing'}
-    style={editorDisplayStyle}
+    {...clipEvents} style={editorDisplayStyle} data-editor-background={editorDisplay.background} hidden={Boolean(planningDraft)}
     onKeyDown={(event) => {
     if (event.key === 'F8' && !event.repeat && state.chapter && !finalStatus) {
       event.preventDefault();
@@ -1830,9 +2105,6 @@ export function App(): React.JSX.Element {
             setParagraphFocus((enabled) => !enabled);
             editorRef.current?.focus(null);
           }}><FocusIcon size={17} /></button>
-        <button type="button" onClick={() => void save()} disabled={!dirty || state.saving} className="primary" title="保存正文（Ctrl+S）" aria-label="保存正文" data-testid="save">
-          <Save size={17} />
-        </button>
         <details className="workspace-menu">
           <summary aria-label="正文操作" title="正文操作"><Ellipsis size={17} /></summary>
           <div className="workspace-menu-items" onClick={(event) => {
@@ -1866,12 +2138,15 @@ export function App(): React.JSX.Element {
           </div>
         </details>
           </div>
+          {!planningDraft && diff}
           <PlainTextEditor
             ref={editorRef}
             initialText={state.draft?.text ?? ''}
             initialFormats={state.draft?.formats ?? []}
             editable={Boolean(state.chapter) && !finalStatus}
             toolsEnabled={Boolean(state.chapter)}
+            saveButton={<button type="button" onClick={() => void save()} disabled={!dirty || state.saving}
+              title="保存正文（Ctrl+S）" aria-label="保存正文" data-testid="save"><Save size={17} /></button>}
             tools={editorControls(editorRef, !state.chapter || finalStatus)}
             onChange={(text, formats) => dispatch({ type: 'draftChanged', text, formats })}
             citationRanges={citationRanges}
@@ -1908,7 +2183,7 @@ export function App(): React.JSX.Element {
       <header className="topbar">
         <strong className="brand">文墨</strong>
         <span className="page-name">{destinations.find((item) => item.id === page)?.label}</span>
-        {!layout.free || page !== 'writing' ? projectPicker : null}
+        {page !== 'shelf' && (!layout.free || page !== 'writing') ? projectPicker : null}
         <span className="grow" />
 
         <span className="panel-open" hidden={page !== 'writing'}>
@@ -2019,8 +2294,8 @@ export function App(): React.JSX.Element {
 
       </header>
 
-      <main hidden={page !== 'writing'} className={layout.free || planningDraft ? "body dock-body free-workspace" : "body dock-body"} data-testid="workspace-body">
-        {layout.free || planningDraft ? (
+      <main hidden={page !== 'writing'} className={layout.free ? "body dock-body free-workspace" : "body dock-body"} data-testid="workspace-body">
+        {layout.free ? (
           <aside className="workspace-navigation" aria-label="作品导航">
             <header className="navigation-heading">
               {page === 'writing' && layout.free ? projectPicker : null}
@@ -2032,25 +2307,25 @@ export function App(): React.JSX.Element {
               </div>
               <ul>
                 {sessions.map((item) => (
-                  <li key={item.id}><button type="button" aria-current={item.id === session?.id}
-                    onClick={() => selectSession(item)} title={item.title || '未命名会话'}>
-                    {item.title || '未命名会话'}
-                  </button></li>
+                  <li key={item.id} onContextMenu={event => { event.preventDefault(); renameSession(item); }}>
+                    <button type="button" aria-current={item.id === session?.id}
+                    onClick={() => selectSession(item)} title={item.title || '新对话'}>
+                    {item.title || '新对话'}
+                  </button>
+                  <button type="button" title="重命名会话" aria-label="重命名会话" onClick={() => renameSession(item)}>✎</button></li>
                 ))}
               </ul>
             </section>
             {catalogPane}
           </aside>
         ) : null}
-        {planningPane}
         <DockView
-          hidden={Boolean(planningDraft)}
           layout={layout}
           onChange={updateLayout}
           renderPanel={(panel) => {
             if (panel === 'catalog') return catalogPane;
             if (panel === 'agent') return agentPane;
-            if (panel === 'editor') return editorPane;
+            if (panel === 'editor') return <>{editorPane}{planningPane}</>;
             if (panel === 'assets') {
               return (
                 <AssetsTab
@@ -2070,6 +2345,7 @@ export function App(): React.JSX.Element {
                   key={state.projectId}
                   projectId={state.projectId}
                   currentSessionId={session?.id ?? null}
+                  onOpenChapter={(chapterId) => requestChapter(chapterId)}
                   onStatus={(text) => dispatch({ type: 'status', status: text })}
                 />
               );
@@ -2100,14 +2376,21 @@ export function App(): React.JSX.Element {
       {page === 'book-analysis' && <main className="library-page" data-testid="book-analysis-page">
         <BookWorkbench project={state.projects.find((project) => project.id === state.projectId) ?? null} chapters={chapters}
           onOpenStorylines={() => setPage('storylines')}
-          onImported={(project) => {
-            const current = latest.current.state.projects.filter((item) => item.id !== project.id);
-            dispatch({ type: 'projectsLoaded', projects: [project, ...current] });
-            requestProject(project.id);
-            reportStatus(`已导入《${project.title}》`);
+          onImported={acceptImportedProject} />
+      </main>}
+      {page === 'shelf' && <main className="library-page">
+        <ProjectShelf projects={state.projects} currentId={state.projectId}
+          onCreate={() => setPrompt({ kind: 'project', title: '新建作品', label: '作品名', initial: '' })}
+          onImport={acceptImportedProject} onDelete={deleteShelfProject}
+          onOpen={(id) => { requestProject(id); setPage('writing'); }}
+          onUpdate={(project) => {
+            dispatch({ type: 'projectsLoaded', projects: latest.current.state.projects.map((item) =>
+              item.id === project.id ? project : item) });
+            if (latest.current.state.projectId === project.id) void reloadTree();
+            reportStatus('已更新作品信息');
           }} />
       </main>}
-      {page !== 'writing' && page !== 'book-analysis' && <main className="library-page" data-testid="library-page">{libraryView(true)}</main>}
+      {page !== 'writing' && page !== 'book-analysis' && page !== 'shelf' && <main className="library-page" data-testid="library-page">{libraryView(true)}</main>}
       <footer className="statusbar">
         <span data-testid="status-text">{state.status}</span>
         <span className="grow" />
@@ -2181,6 +2464,37 @@ export function App(): React.JSX.Element {
         />
       ) : null}
 
+      {oldDraft && planningDraft?.saved.id === oldDraft.id &&
+        <div className="modal-backdrop"><section className="modal narrow" role="dialog" aria-label="创作文档历史">
+          <h2>{oldDraft.title} · 版本 {oldDraft.version}</h2>
+          <div className="modal-body" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{oldDraft.content || '空文档'}</div>
+          <footer className="modal-foot">
+            <button disabled={oldDraft.version <= 0} onClick={() => void previewVersion(oldDraft.version - 1)}>更早</button>
+            <button disabled={oldDraft.version >= planningDraft.saved.version - 1} onClick={() => void previewVersion(oldDraft.version + 1)}>更新</button>
+            <button onClick={() => { historyRequest.current++; setOldDraft(null); }}>关闭</button>
+            <button disabled={planningDirty || planningSaving} onClick={() => {
+              historyRequest.current++;
+              planningEditor.current?.setPlainText(oldDraft.content, oldDraft.formats ?? []);
+              changePlanning({ title: oldDraft.title, content: oldDraft.content, formats: oldDraft.formats });
+              setOldDraft(null);
+              reportStatus('旧稿已载入，保存后将创建新版本');
+            }}>{planningDirty ? '请先保存当前草稿' : '载入旧稿'}</button>
+          </footer>
+        </section></div>}
+      {menu && <div className="clip-mask" onMouseDown={() => setMenu(null)} onKeyDown={event => {
+        if (event.key === 'Escape') setMenu(null);
+      }}>
+        <div className="clip-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={event => event.stopPropagation()}>
+          <button autoFocus onClick={() => void attachClip(menu.clip, false)}>添加到对话　Ctrl+L</button>
+          <button onClick={() => void attachClip(menu.clip, true)}>交给 AI 改写</button>
+          <button onClick={() => void attachClip(menu.clip, false, true)}>分析选中内容</button>
+          {['cut', 'copy', 'paste'].map((command, index) => <button key={command} onClick={() => {
+            activeEditor.current?.focus(null);
+            document.execCommand(command);
+            setMenu(null);
+          }}>{['剪切', '复制', '粘贴'][index]}</button>)}
+        </div>
+      </div>}
       {prompt ? (
         <PromptDialog
           title={prompt.title}
@@ -2194,6 +2508,7 @@ export function App(): React.JSX.Element {
             else if (current.kind === 'volume') void createVolume(value);
             else if (current.kind === 'chapter') void createChapter(value);
             else if (current.kind === 'planning' && current.documentKind) requestPlanning({ documentKind: current.documentKind, title: value });
+            else if (current.kind === 'rename-session' && current.sessionId && value.trim()) void patchSession(current.sessionId, { title: value.trim() });
             else if (current.kind === 'rename-chapter' && current.chapterId) void renameChapter(current.chapterId, value);
           }}
         />
@@ -2206,7 +2521,7 @@ export function App(): React.JSX.Element {
           localOnly={state.projects.find((project) => project.id === state.projectId)?.local_only ?? false}
           onClose={() => setDialog('none')}
           onDefaultChanged={() => {
-            setModel(null);
+
             void call<ModelOption[]>({ action: 'models.list' }).then((result) => {
               if (result.ok) setModels(result.data);
             });

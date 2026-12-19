@@ -119,7 +119,7 @@ def main() -> int:
                     "path_template": path_template,
                     "request_body": request_body,
                     "status": status,
-                    "fields": fields_of(response.json()),
+                    "fields": fields_of(response.json()) if response.content else [],
                     **({"note": note} if note else {}),
                 }
             )
@@ -445,6 +445,11 @@ def main() -> int:
                 path_template="/api/agent/sessions/{sessionId}/messages",
             )
 
+        disposable = client.post("/api/projects", json={"title": "待删除的契约作品"}).json()
+        record(
+            "projects.delete", "DELETE", client.delete(f"/api/projects/{disposable['id']}"),
+            path_template="/api/projects/{projectId}", expected_status=204,
+        )
         patched_project = client.patch(f"/api/projects/{project_id}", json={"local_only": True})
         record(
             "projects.patch",

@@ -64,3 +64,14 @@ class BookTraceBatch(Base):
     batch_index: Mapped[int] = mapped_column(Integer, primary_key=True)
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     rows: Mapped[list[dict]] = mapped_column(JSONB, nullable=False)
+
+
+class BookCharacterBatch(Base):
+    """Reusable role-event proposals for one immutable chapter revision."""
+
+    __tablename__ = "book_character_batches"
+
+    chapter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("chapters.id", ondelete="CASCADE"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    rows: Mapped[list[dict]] = mapped_column(JSONB, nullable=False)

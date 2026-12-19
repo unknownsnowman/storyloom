@@ -276,6 +276,7 @@ class StorylineSnapshot(Base):
     base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # 条目列表：section / title / detail / plot 坐标 / sources / 状态
     entries: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    character_graph: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     summary: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
     note: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
     created_by: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'agent'"))

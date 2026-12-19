@@ -64,6 +64,7 @@ class AgentSession(Base):
     storyline_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("storylines.id", ondelete="SET NULL"), nullable=True
     )
+    model_override: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

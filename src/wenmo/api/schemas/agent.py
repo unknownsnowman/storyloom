@@ -22,13 +22,20 @@ class SessionCreate(StrictModel):
     storyline_id: str | None = None  # 显式选定故事线（M3）
 
 
+class ModelChoice(StrictModel):
+    credential_id: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+
+
 class SessionPatch(StrictModel):
+    model_override: ModelChoice | None = None
     chapter_id: str | None = None
     write_target_chapter_id: str | None = None
     title: str | None = None
 
 
 class SessionOut(BaseModel):
+    model_override: ModelChoice | None = None
     id: str
     project_id: str | None
     chapter_id: str | None
@@ -56,7 +63,20 @@ class ReferenceIn(StrictModel):
     label: str = ""
 
 
+class EditorSelection(StrictModel):
+    reference_id: str = Field(min_length=1, max_length=64)
+    document_id: str
+    document_type: str
+    revision: int = Field(ge=0)
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+    label: str = Field(max_length=300)
+    snapshot: str = Field(min_length=1)
+    rewrite: bool = False
+
+
 class RunCreate(StrictModel):
+    selections: list[EditorSelection] = Field(default_factory=list, max_length=12)
     session_id: str
     message: str = Field(min_length=1)
     request_key: str = Field(min_length=1, max_length=64, description="会话内唯一的请求标识（幂等键）")

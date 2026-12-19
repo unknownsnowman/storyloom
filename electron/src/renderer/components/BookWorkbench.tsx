@@ -53,6 +53,18 @@ export function BookWorkbench({ project, chapters, onImported, onOpenStorylines 
   onImported: (project: Project) => void;
   onOpenStorylines: () => void;
 }) {
+  return <section className="book-workbench" data-testid="book-workbench">
+    <header className="book-workbench-header">
+      <div><h1>全书分析</h1><p>{project?.title ?? '导入完稿，或选择已有作品'}</p></div>
+      <BookImporter onImported={onImported} />
+    </header>
+    {project ? <AnalysisPane key={project.id} project={project} chapters={chapters} onOpenStorylines={onOpenStorylines} /> : (
+      <div className="book-empty"><BookOpen size={25} /><p>支持 TXT、Markdown 和 EPUB。可以先查看卷章和原文摘录，再确认导入。</p></div>
+    )}
+  </section>;
+}
+
+export function BookImporter({ onImported }: { onImported: (project: Project) => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
@@ -96,16 +108,10 @@ export function BookWorkbench({ project, chapters, onImported, onOpenStorylines 
   }
 
   return (
-    <section className="book-workbench" data-testid="book-workbench">
-      <header className="book-workbench-header">
-        <div><h1>全书分析</h1><p>{project?.title ?? '导入完稿，或选择已有作品'}</p></div>
+    <div>
         <button type="button" className="primary book-action" onClick={() => void chooseFile()} disabled={importing}
           data-testid="book-import"><FileUp size={17} />{importing ? '处理文件…' : '导入小说'}</button>
-      </header>
       {error && !preview ? <p className="warn-text" role="alert">{error}</p> : null}
-      {project ? <AnalysisPane key={project.id} project={project} chapters={chapters} onOpenStorylines={onOpenStorylines} /> : (
-        <div className="book-empty"><BookOpen size={25} /><p>支持 TXT、Markdown 和 EPUB。可以先查看卷章和原文摘录，再确认导入。</p></div>
-      )}
       {preview && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="导入目录预览">
           <section className="modal book-import-modal">
@@ -159,7 +165,7 @@ export function BookWorkbench({ project, chapters, onImported, onOpenStorylines 
           </section>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -182,6 +188,7 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'overview' | 'continuous' | 'detailed'>('overview');
   const [angles, setAngles] = useState<string[]>(['storyline', 'character', 'event', 'foreshadow']);
+  const [characterArcs, setCharacterArcs] = useState(false);
   const [startChapter, setStartChapter] = useState('');
   const [endChapter, setEndChapter] = useState('');
   const invalidRange = Boolean(startChapter && endChapter && Number(startChapter) > Number(endChapter));
@@ -191,7 +198,8 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
   const [query, setQuery] = useState('');
   const [includeHidden, setIncludeHidden] = useState(false);
   const [correcting, setCorrecting] = useState<Finding | null>(null);
-  const [deleting, setDeleting] = useState<Finding | null>(null);
+  const [deleting, setDeleting] = useState<Finding[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [scopeFilter, setScopeFilter] = useState('');
@@ -219,6 +227,36 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
       (!search || [item.title, ...item.aliases, item.summary].some((value) => value.toLowerCase().includes(search)))
     ));
   }, [analysis, kind, includeHidden, query, selectedScope]);
+  const characterVersions = useMemo(() => {
+    const groups = new Map<string, Finding[]>();
+    if (selectedScope) return groups;
+    for (const item of visible) {
+      if (item.kind !== 'character') continue;
+      const name = item.title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+      if (!name) continue;
+      const key = `${Boolean(item.hidden)}:${name}`;
+      const group = groups.get(key) ?? [];
+      group.push(item);
+      groups.set(key, group);
+    }
+    return new Map<string, Finding[]>([...groups.values()].filter((group) => group.length > 1).map((group) => {
+      const preferred = group.find((item) => item.corrected) ?? group.find((item) => !item.scope_start) ?? group[0]!;
+      return [preferred.id, group];
+    }));
+  }, [visible, selectedScope]);
+  const visibleFindings = useMemo(() => {
+    const duplicates = new Set([...characterVersions.entries()].flatMap(([id, group]) =>
+      group.filter((item) => item.id !== id).map((item) => item.id)));
+    return visible.filter((item) => !duplicates.has(item.id));
+  }, [visible, characterVersions]);
+  const selectedFindings = visibleFindings.filter((item) => selectedIds.has(item.id));
+  const allSelected = visibleFindings.length > 0 && selectedFindings.length === visibleFindings.length;
+  useEffect(() => {
+    setSelectedIds((current) => {
+      const remaining = visibleFindings.filter((item) => current.has(item.id));
+      return remaining.length === current.size ? current : new Set(remaining.map((item) => item.id));
+    });
+  }, [visibleFindings]);
 
   const load = useCallback(async () => {
     const result = await call<Analysis>({ action: 'books.analysis', projectId: project.id });
@@ -248,6 +286,7 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
       ? await call<JobRow>({ action: 'jobs.retry', jobId: job.id })
       : await call<JobRow>({ action: 'books.startAnalysis', projectId: project.id, mode: strategy,
         ...(strategy === 'detailed' ? { angles } : {}),
+        ...(strategy === 'continuous' && characterArcs ? { characterArcs: true } : {}),
         ...(from ? { startChapter: from } : {}),
         ...(to ? { endChapter: to } : {}),
       });
@@ -260,20 +299,25 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
     setBusy(false);
   }
 
-  async function removeFinding(item: Finding) {
+  async function removeFindings(items: Finding[]) {
+    const ids = new Set(items.map((item) => item.id));
     setDeleteBusy(true);
     setDeleteError('');
-    const result = await call<null>({
-      action: 'books.deleteFinding', projectId: project.id, findingId: item.id, expectedVersion: item.version,
+    const single = items.length === 1 ? items[0] : undefined;
+    const result = await call<null>(single ? {
+      action: 'books.deleteFinding', projectId: project.id, findingId: single.id, expectedVersion: single.version,
+    } : {
+      action: 'books.deleteFindings', projectId: project.id,
+      items: items.map(({ id, version }) => ({ id, expectedVersion: version })),
     });
     if (result.ok) {
-      setAnalysis((current) => current ? { ...current, items: current.items.filter((row) => row.id !== item.id) } : current);
+      setAnalysis((current) => current ? { ...current, items: current.items.filter((row) => !ids.has(row.id)) } : current);
       setDeleting(null);
-      setNotice(`已删除「${item.title}」。`);
+      setNotice(single ? `已删除「${single.title}」。` : `已删除 ${items.length} 条分析结果。`);
       await load();
-    } else if (result.code === 'STALE_REVISION') {
+    } else if (result.code === 'STALE_REVISION' || result.code === 'NOT_FOUND') {
       setDeleting(null);
-      setError('这条结果已更新，请核对后再删除。');
+      setError('所选结果已发生变化，请核对后再删除。');
       await load();
     } else {
       setDeleteError(analysisError(result.code, result.message));
@@ -294,7 +338,7 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
   async function exportFindings() {
     const content = [
       `# 《${project.title}》全书分析`,
-      ...visible.filter((item) => !item.hidden).map((item) => [
+      ...visibleFindings.filter((item) => !item.hidden).map((item) => [
         `## ${kinds[item.kind] ?? item.kind} · ${item.title}`,
         scopeLabel(item.scope_start, item.scope_end),
         ...(item.aliases.length ? [`别名：${item.aliases.join('、')}`] : []),
@@ -325,6 +369,10 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
         </select>
         {mode === 'continuous' &&
           <span className="hint">逐章阅读，按剧情阶段串联故事线，归纳主要角色和世界设定。</span>}
+        {mode === 'continuous' && <label>
+          <input type="checkbox" checked={characterArcs} onChange={(event) => setCharacterArcs(event.target.checked)} />
+          提取角色故事线
+        </label>}
         {mode === 'detailed' &&
           <div className="book-filters" aria-label="分析角度">
             {Object.entries(kinds).map(([id, label]) => (
@@ -353,7 +401,13 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
               job?.result?.mode === 'continuous' ? `（复用 ${job.result.cached ?? 0} 章笔记）` : ''}
             {job?.result?.reused_report === true ? ' · 复用完整分析' :
               Number(job?.result?.trace_reused ?? 0) > 0 ? ` · 复用 ${job?.result?.trace_reused} 批故事线进度` : ''}
-            {job?.stage === 'building_traces' ? ' · 串联故事线' : job?.stage === 'building_profiles' ? ' · 汇总角色' : ''}</span>}
+            {job?.stage === 'building_traces' ? ' · 串联故事线' : job?.stage === 'building_profiles' ? ' · 汇总角色'
+              : job?.stage === 'building_character_arcs' ? ' · 提取角色线与交汇' : ''}</span>}
+          {typeof job?.result?.character_reading_events === 'number' && <p className="hint">
+            复用逐章阅读所得的 {job.result.character_reading_events} 条角色事件
+            {' · '}原文补读 {Number(job.result.character_reread_calls ?? 0)} 次
+            {job.stage === 'building_character_arcs' && ` · 已处理 ${String(job.result.character_batches_done ?? 0)} 批补读`}
+          </p>}
           {running && total > 0 && <progress max={total} value={done} aria-label="全书分析进度" />}
           {job?.last_error && job.status !== 'ok' && <p className="warn-text">
             {workerMismatch ? '检测到旧版任务进程，请重启后端。任务仍保留在队列中。' : job.last_error}</p>}
@@ -386,22 +440,44 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
         </select>
         <input aria-label="搜索分析结果" placeholder="搜索名称、别名或内容" value={query} onChange={(event) => setQuery(event.target.value)} />
         <label><input type="checkbox" checked={includeHidden} onChange={(event) => setIncludeHidden(event.target.checked)} /> 显示隐藏项</label>
-        <button type="button" disabled={!visible.some((item) => !item.hidden)} onClick={() => void exportFindings()}>导出当前结果</button>
+        <button type="button" disabled={!visibleFindings.some((item) => !item.hidden)} onClick={() => void exportFindings()}>导出当前结果</button>
       </div>
+      {visibleFindings.length > 0 && <div className="book-filters" aria-label="批量管理分析结果">
+        <label><input type="checkbox" checked={allSelected} disabled={running || deleteBusy}
+          ref={(input) => { if (input) input.indeterminate = !allSelected && selectedFindings.length > 0; }}
+          onChange={() => setSelectedIds(allSelected ? new Set() : new Set(visibleFindings.map((item) => item.id)))} />
+          全选当前结果</label>
+        <span className="hint" aria-live="polite">已选 {selectedFindings.length} 条</span>
+        <button type="button" disabled={running || deleteBusy || selectedFindings.length === 0}
+          onClick={() => { setDeleteError(''); setDeleting(selectedFindings); }}>删除所选</button>
+      </div>}
       <div className="book-findings" data-testid="book-findings">
         {visible.length === 0 && <p className="hint">{running ? '分析完成后会在这里显示结果。' : '暂无匹配的分析条目。'}</p>}
-        {visible.map((item) => (
+        {visibleFindings.map((item) => (
           <article key={item.id} className="book-finding">
             <header className="book-section-heading">
               <div><span className="hint">{kinds[item.kind] ?? item.kind} · {scopeLabel(item.scope_start, item.scope_end)}{item.analysis_mode === 'overview' ? ' · 抽样' : item.analysis_mode === 'continuous' ? ' · 连续概览' : ''}{item.corrected ? ' · 作者已订正' : ''}{item.hidden ? ' · 已隐藏' : ''}</span><h2>{item.title}</h2></div>
               <div>
+                <label title="选择分析条目"><input type="checkbox" aria-label={`选择「${item.title}」`}
+                  checked={selectedIds.has(item.id)} disabled={running || deleteBusy}
+                  onChange={() => setSelectedIds((current) => {
+                    const next = new Set(current);
+                    if (!next.delete(item.id)) next.add(item.id);
+                    return next;
+                  })} /></label>
                 <button type="button" onClick={() => setCorrecting(item)}>订正</button>
                 {!item.hidden && ['character', 'scene', 'relation', 'setting'].includes(item.kind) &&
                   <button type="button" disabled={reusing !== null} onClick={() => void reuse(item)}>加入资产库</button>}
                 <button type="button" title="删除分析条目" aria-label={`删除「${item.title}」`} disabled={running || deleteBusy}
-                  onClick={() => { setDeleteError(''); setDeleting(item); }}><Trash2 size={15} /></button>
+                  onClick={() => { setDeleteError(''); setDeleting([item]); }}><Trash2 size={15} /></button>
               </div>
             </header>
+            {characterVersions.has(item.id) && <div className="book-filters" aria-label="该角色的分析范围">
+              {characterVersions.get(item.id)?.map((version) => <button key={version.id} type="button"
+                onClick={() => setScopeFilter(scopeLabel(version.scope_start, version.scope_end))}>
+                {scopeLabel(version.scope_start, version.scope_end)}
+              </button>)}
+            </div>}
             {!!item.aliases.length && <p className="hint">别名　{item.aliases.join('、')}</p>}
             <p className="book-finding-summary">{item.summary}</p>
             {(item.spans ?? []).map((span, index) => (
@@ -443,12 +519,12 @@ function AnalysisPane({ project, chapters, onOpenStorylines }: {
       {source && <SourceDialog source={source} onClose={() => setSource(null)} />}
       {deleting && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="删除分析条目">
         <section className="modal book-correction">
-          <h2>删除「{deleting.title}」</h2>
-          <p>此操作会移除该分析条目及其订正。已加入资产库的内容仍可在资产库中管理。</p>
+          <h2>{deleting.length === 1 ? `删除「${deleting[0]?.title}」` : `删除 ${deleting.length} 条分析结果`}</h2>
+          <p>确认后将移除所选分析条目及其订正。</p>
           {deleteError && <p className="warn-text" role="alert">{deleteError}</p>}
           <footer className="modal-foot">
             <button type="button" disabled={deleteBusy} onClick={() => setDeleting(null)}>取消</button>
-            <button type="button" disabled={deleteBusy || running} onClick={() => void removeFinding(deleting)}>确认删除</button>
+            <button type="button" disabled={deleteBusy || running} onClick={() => void removeFindings(deleting)}>确认删除</button>
           </footer>
         </section>
       </div>}

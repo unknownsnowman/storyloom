@@ -88,7 +88,7 @@ def configured_model(
     client: TestClient,
     fake_model: FakeModel,
     created_credentials: list[str],
-) -> dict[str, Any]:
+) -> Iterator[dict[str, Any]]:
     """建一个指向假模型的凭据并设为默认模型。"""
     response = client.post(
         "/api/settings/credentials",
@@ -103,9 +103,16 @@ def configured_model(
     assert response.status_code == 201, response.text
     credential = response.json()
     created_credentials.append(credential["id"])
+    previous = next((m for m in client.get("/api/settings/models").json() if m["is_default"]), None)
     preference = client.put(
         "/api/settings/model-preference",
         json={"credential_id": credential["id"], "model_name": fake_model.models[0]},
     )
     assert preference.status_code == 200, preference.text
-    return {"credential": credential, "model": fake_model.models[0]}
+    yield {"credential": credential, "model": fake_model.models[0]}
+    if previous:
+        current = client.get("/api/settings/models").json()
+        if any(m["is_default"] and m["credential_id"] == credential["id"] for m in current):
+            client.put("/api/settings/model-preference", json={
+                "credential_id": previous["credential_id"], "model_name": previous["model_name"],
+            }).raise_for_status()

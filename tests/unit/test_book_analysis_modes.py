@@ -17,7 +17,7 @@ def test_overview_queues_at_most_24_evenly_distributed_chapters(monkeypatch):
     chapters = [SimpleNamespace(id=uuid4(), current_revision=1, title=str(number), global_index=number) for number in range(1, 1002)]
     session = Mock()
     session.scalars.side_effect = [SimpleNamespace(first=lambda: SimpleNamespace(id=project_id)), chapters]
-    monkeypatch.setattr(book_analysis, "latest_job", lambda *_: None)
+    monkeypatch.setattr(book_analysis, "latest_job", lambda *_, **__: None)
     monkeypatch.setattr(book_analysis, "resolve_model", lambda _: None)
     monkeypatch.setattr(book_analysis, "enforce_local_only", lambda *_, **__: None)
     enqueue = Mock()
@@ -40,7 +40,7 @@ def test_analysis_queues_only_selected_saved_chapters(monkeypatch, mode):
     chapters = [SimpleNamespace(id=uuid4(), current_revision=1, title=str(i), global_index=i) for i in range(1, 10)]
     session = Mock()
     session.scalars.side_effect = [SimpleNamespace(first=lambda: SimpleNamespace(id=project_id)), chapters]
-    monkeypatch.setattr(book_analysis, "latest_job", lambda *_: None)
+    monkeypatch.setattr(book_analysis, "latest_job", lambda *_, **__: None)
     monkeypatch.setattr(book_analysis, "resolve_model", lambda _: None)
     monkeypatch.setattr(book_analysis, "enforce_local_only", lambda *_, **__: None)
     enqueue = Mock()

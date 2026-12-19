@@ -28,6 +28,7 @@ from wenmo.storage.models.jobs import Job
 from wenmo.storage.models.memory import Asset, AssetEvidence, AssetVersion
 from wenmo.storage.session import SessionLocal
 from wenmo.testing.fake_model import FakeModel
+from wenmo.writing import chapters as chapter_service
 
 CONTENT = "雨夜里，沈砚推门进来。\n他把断剑放在桌上，没说话。\n\n顾青抬头看了他一眼。"
 
@@ -107,7 +108,7 @@ def run_extraction(client: TestClient, chapter_id: str, *, payload: dict[str, An
         return dict(handle(session, job))
 
 
-def test_extract_and_recall_without_review(
+def test_extract_and_search_assets_without_review(
     client: TestClient,
     created_projects: list[str],
     configured_model: dict[str, Any],
@@ -116,9 +117,9 @@ def test_extract_and_recall_without_review(
     project = make_project(client, created_projects)
     chapter = make_chapter(client, project["id"], content=CONTENT)
 
-    finalized = client.post(f"/api/chapters/{chapter['id']}/finalize")
-    assert finalized.status_code == 200, finalized.text
-    assert finalized.json()["job_created"] is True
+    # 直接定稿，由测试调用抽取 handler，避免后台任务消费同一份假模型脚本。
+    with SessionLocal() as db:
+        chapter_service.finalize_chapter(db, chapter_id=uuid.UUID(chapter["id"]))
 
     fake_model.push({"text": json.dumps(EXTRACT_PAYLOAD, ensure_ascii=False)})
     result = run_extraction(client, chapter["id"])
@@ -138,8 +139,9 @@ def test_extract_and_recall_without_review(
     assert detail["participates"] is True
     assert queue["candidate"] == []
 
-    # 新会话提到"沈砚"→ 上下文里要有这条已确认设定
+    # 首次模型请求只暴露工具，模型主动查找后才收到资产内容。
     session = make_session(client, project["id"], chapter_id=chapter["id"])
+    fake_model.push({"tool_calls": [{"name": "asset_search", "arguments": {"query": "沈三", "kind": "entity"}}]})
     fake_model.push({"text": "沈砚是个剑客。"})
     created = client.post(
         "/api/agent/runs",
@@ -147,13 +149,18 @@ def test_extract_and_recall_without_review(
     )
     run = wait_terminal(client, created.json()["run_id"])
     assert run["status"] == "finished"
-    sources = (run.get("context_sources") or {}).get("sources") or []
-    asset_sources = [source for source in sources if source["kind"] == "asset"]
-    assert asset_sources[0]["label"] == "entity/沈砚"
-    assert asset_sources[0]["included"] is True
+    assert run["tool_calls"][0]["status"] == "ok"
+    first_request = fake_model.chat_requests[-2]
+    assert "asset_search" in str(first_request["tools"])
+    assert not any("雨夜来访的剑客" in str(message) for message in first_request["messages"])
+    tool_message = next(item for item in fake_model.chat_requests[-1]["messages"] if item["role"] == "tool")
+    assets = json.loads(tool_message["content"])["data"]["assets"]
+    assert [item["asset_id"] for item in assets] == [shen["id"]]
+    assert assets[0]["summary"] == "雨夜来访的剑客"
+    assert assets[0]["sources"][0]["chapter_id"] == chapter["id"]
 
 
-def test_unconfirmed_asset_is_not_recalled(
+def test_unconfirmed_asset_is_not_searchable(
     client: TestClient,
     created_projects: list[str],
     configured_model: dict[str, Any],
@@ -167,14 +174,16 @@ def test_unconfirmed_asset_is_not_recalled(
         )
 
     session = make_session(client, project["id"], chapter_id=chapter["id"])
+    fake_model.push({"tool_calls": [{"name": "asset_search", "arguments": {"query": "沈砚"}}]})
     fake_model.push({"text": "我不了解这个人。"})
     created = client.post(
         "/api/agent/runs",
         json={"session_id": session["id"], "message": "说说沈砚", "request_key": uuid.uuid4().hex},
     )
     run = wait_terminal(client, created.json()["run_id"])
-    sources = (run.get("context_sources") or {}).get("sources") or []
-    assert [source for source in sources if source["kind"] == "asset"] == []
+    assert run["status"] == "finished"
+    tool_message = next(item for item in fake_model.chat_requests[-1]["messages"] if item["role"] == "tool")
+    assert json.loads(tool_message["content"])["data"]["assets"] == []
 
 
 def test_chapter_updates_merge_into_one_editable_asset(client, created_projects, monkeypatch):
@@ -476,6 +485,3 @@ def test_recall_prefers_exact_name(
         recalled = recall_service.recall(session, project_id=project_id, text="沈砚的来历", chapter_id=chapter_id)
         assert recalled[0].asset.name == "沈砚"
         assert recalled[0].matched == recall_service.MATCH_EXACT_NAME
-        block = recall_service.render_context_block(recalled)
-        assert "已确认的作品设定" in block
-        assert "沈砚" in block

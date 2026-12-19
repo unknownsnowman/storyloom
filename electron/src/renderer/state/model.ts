@@ -58,7 +58,7 @@ export const initialWorkspaceState: WorkspaceState = {
 
 export type WorkspaceEvent =
   | { type: 'projectsLoaded'; projects: Project[] }
-  | { type: 'projectSelected'; projectId: string }
+  | { type: 'projectSelected'; projectId: string | null }
   | { type: 'treeLoaded'; tree: ProjectTree }
   | { type: 'chapterOpened'; chapter: Chapter; text: string }
   | { type: 'openRequested'; chapterId: string }
@@ -79,7 +79,7 @@ export function isDirty(state: WorkspaceState): boolean {
 export function workspaceReducer(state: WorkspaceState, event: WorkspaceEvent): WorkspaceState {
   switch (event.type) {
     case 'projectsLoaded': {
-      const exists = state.projects.find((project) => project.id === state.projectId);
+      const exists = event.projects.some((project) => project.id === state.projectId);
       const projectId = exists ? state.projectId : (event.projects[0]?.id ?? null);
       return {
         ...state,

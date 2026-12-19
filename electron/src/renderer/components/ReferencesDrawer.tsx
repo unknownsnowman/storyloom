@@ -91,6 +91,7 @@ export interface ReferencesDrawerProps {
   projectTitle?: string;
   onClose: () => void;
   onJumpToChapter: (chapterId: string, start: number, end: number) => void;
+  onOpenStorylineChapter?: ((chapterId: string) => void) | undefined;
   onStatus: (text: string) => void;
   /** 引用集合变了（新建/核对）→ 让主界面重画正文里的引用标记 */
   onCitationsChanged?: () => void;
@@ -108,6 +109,7 @@ export function ReferencesDrawer({
   projectTitle,
   onClose,
   onJumpToChapter,
+  onOpenStorylineChapter,
   onStatus,
   onCitationsChanged,
   getChapterSelection,
@@ -358,7 +360,8 @@ export function ReferencesDrawer({
       {panel === 'assets' ? (
         <AssetsTab projectId={projectId} projectTitle={projectTitle} onStatus={onStatus} onJumpToEvidence={onJumpToChapter} />
       ) : panel === 'storylines' ? (
-        <StorylinesTab projectId={projectId} currentSessionId={currentSessionId} onStatus={onStatus} />
+        <StorylinesTab projectId={projectId} currentSessionId={currentSessionId} onStatus={onStatus}
+          onOpenChapter={onOpenStorylineChapter} />
       ) : panel === 'jobs' ? (
         <JobsTab projectId={projectId} onStatus={onStatus} />
       ) : tab === 'documents' ? (

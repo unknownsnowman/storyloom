@@ -32,18 +32,20 @@ export type ActionRequest =
   | { action: 'projects.list' }
   | { action: 'books.commit'; importId: string; title: string; chapters: Array<{ title: string; volume: string; mergeWithPrevious?: boolean }>; localOnly: boolean }
   | { action: 'books.analysis'; projectId: string }
-  | { action: 'books.startAnalysis'; projectId: string; mode: 'overview' | 'continuous' | 'detailed'; angles?: string[]; startChapter?: number; endChapter?: number }
+  | { action: 'books.startAnalysis'; projectId: string; mode: 'overview' | 'continuous' | 'detailed'; angles?: string[]; startChapter?: number; endChapter?: number; characterArcs?: boolean }
   | { action: 'books.reuse'; projectId: string; findingId: string }
   | { action: 'books.deleteFinding'; projectId: string; findingId: string; expectedVersion: number }
+  | { action: 'books.deleteFindings'; projectId: string; items: { id: string; expectedVersion: number }[] }
   | { action: 'books.correct'; projectId: string; findingId: string; title: string; summary: string; aliases: string[]; hidden: boolean; expectedVersion: number; spanSummaries?: string[] }
   | { action: 'projects.get'; projectId: string }
   | { action: 'projects.create'; title: string; description?: string }
   | { action: 'projects.tree'; projectId: string }
+  | { action: 'projects.delete'; projectId: string }
   | { action: 'volumes.create'; projectId: string; title: string }
   | { action: 'volumes.patch'; volumeId: string; title: string }
   | { action: 'planning.list'; projectId: string }
   | { action: 'planning.create'; projectId: string; kind: PlanningKind; title: string }
-  | { action: 'planning.get'; projectId: string; documentId: string }
+  | { action: 'planning.get'; projectId: string; documentId: string; version?: number }
   | { action: 'planning.save'; projectId: string; documentId: string; title: string; content: string; formats: InlineFormat[]; expectedVersion: number }
   | { action: 'chapters.create'; projectId: string; title: string; volumeId?: string }
   | { action: 'chapters.get'; chapterId: string }
@@ -76,7 +78,7 @@ export type ActionRequest =
   | { action: 'sessions.list'; projectId: string }
   | { action: 'sessions.create'; projectId: string; chapterId?: string; title?: string; handoffId?: string }
   | { action: 'sessions.get'; sessionId: string }
-  | { action: 'sessions.patch'; sessionId: string; chapterId?: string; writeTargetChapterId?: string; title?: string }
+  | { action: 'sessions.patch'; sessionId: string; modelOverride?: {credentialId: string; modelName: string} | null; chapterId?: string; writeTargetChapterId?: string; title?: string }
   | { action: 'sessions.storyline'; sessionId: string; storylineId: string | null }
   | { action: 'sessions.messages'; sessionId: string }
   | {
@@ -85,6 +87,7 @@ export type ActionRequest =
       message: string;
       requestKey: string;
       targetChapterId?: string;
+      selections?: Array<Record<string, unknown>>;
       references?: Array<Record<string, unknown>>;
       modelName?: string;
       credentialId?: string;
@@ -293,8 +296,13 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       if (request.mode !== 'overview' && request.mode !== 'continuous' && request.mode !== 'detailed') {
         throw new BridgeError('INVALID_REQUEST', '分析策略无效');
       }
+      if ((request.characterArcs !== undefined && typeof request.characterArcs !== 'boolean') ||
+        (request.characterArcs === true && request.mode !== 'continuous')) {
+        throw new BridgeError('INVALID_REQUEST', '角色故事线需要使用连续概览');
+      }
       return { method: 'POST', path: `/api/projects/${requireUuid(args, 'projectId')}/book-analysis`,
         body: { mode: request.mode, angles: request.angles,
+          ...(request.characterArcs ? { character_arcs: true } : {}),
           start_chapter: request.startChapter === undefined ? undefined : requireInt(args, 'startChapter', 1, MAX_REVISION),
           end_chapter: request.endChapter === undefined ? undefined : requireInt(args, 'endChapter', 1, MAX_REVISION) } };
     }
@@ -303,6 +311,17 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
     case 'books.deleteFinding':
       return { method: 'DELETE',
         path: `/api/projects/${requireUuid(args, 'projectId')}/book-findings/${requireUuid(args, 'findingId')}?expected_version=${requireInt(args, 'expectedVersion', 1, MAX_REVISION)}` };
+    case 'books.deleteFindings': {
+      const items = args['items'];
+      if (!Array.isArray(items) || items.length === 0) throw new BridgeError('INVALID_REQUEST', '请选择要删除的分析条目');
+      return { method: 'POST', path: `/api/projects/${requireUuid(args, 'projectId')}/book-findings/batch-delete`,
+        body: { items: items.map((item) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw new BridgeError('INVALID_REQUEST', '分析条目无效');
+          }
+          return { id: requireUuid(item, 'id'), expected_version: requireInt(item, 'expectedVersion', 1, MAX_REVISION) };
+        }) } };
+    }
     case 'books.correct': {
       const aliases = args['aliases'];
       const summary = args['summary'];
@@ -330,6 +349,8 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
         body: { title, description: optionalText(args, 'description', 2000) ?? '' },
       };
     }
+    case 'projects.delete':
+      return { method: 'DELETE', path: `/api/projects/${requireUuid(args, 'projectId')}` };
     case 'projects.tree':
       return { method: 'GET', path: `/api/projects/${requireUuid(args, 'projectId')}/tree` };
     case 'volumes.create': {
@@ -352,7 +373,10 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
         return { method: 'POST', path, body: { kind, title: requireText(args, 'title') } };
       }
       const documentPath = `${path}/${requireUuid(args, 'documentId')}`;
-      if (request.action === 'planning.get') return { method: 'GET', path: documentPath };
+      if (request.action === 'planning.get') {
+        const suffix = args['version'] === undefined ? '' : '?version=' + requireInt(args, 'version', 0, MAX_REVISION);
+        return { method: 'GET', path: documentPath + suffix };
+      }
       if (!Array.isArray(args['formats'])) throw new BridgeError('INVALID_REQUEST', '创作文档格式无效');
       return {
         method: 'PUT', path: documentPath,
@@ -493,6 +517,12 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
         body['write_target_chapter_id'] = requireUuid(args, 'writeTargetChapterId');
       }
       if (args['title'] !== undefined) body['title'] = optionalText(args, 'title') ?? '';
+      if (args['modelOverride'] !== undefined) {
+        const choice = args['modelOverride'] as Record<string, unknown> | null;
+        body['model_override'] = choice === null ? null : {
+          credential_id: requireUuid(choice, 'credentialId'), model_name: requireText(choice, 'modelName'),
+        };
+      }
       if (Object.keys(body).length === 0) {
         throw new BridgeError('INVALID_REQUEST', '会话更新至少要给一个字段', {});
       }
@@ -514,6 +544,16 @@ export function resolveAction(request: ActionRequest): ResolvedAction {
       const requestKey = requireText(args, 'requestKey', 64);
       const body: Record<string, unknown> = { session_id: sessionId, message, request_key: requestKey };
       if (args['targetChapterId'] !== undefined) body['target_chapter_id'] = requireUuid(args, 'targetChapterId');
+      if (args['selections'] !== undefined) {
+        const items = args['selections'];
+        if (!Array.isArray(items) || items.length > 12) throw new BridgeError('INVALID_REQUEST', '最多引用 12 个选区', {});
+        body['selections'] = items.map((item) => ({
+          reference_id: requireUuid(item, 'reference_id'), document_id: requireUuid(item, 'document_id'),
+          document_type: requireText(item, 'document_type'), revision: requireInt(item, 'revision', 0, MAX_REVISION),
+          start: requireInt(item, 'start', 0, 100_000_000), end: requireInt(item, 'end', 1, 100_000_000),
+          snapshot: requireContent(item, 'snapshot'), rewrite: item.rewrite === true, label: requireText(item, 'label', 300),
+        }));
+      }
       if (args['references'] !== undefined) body['references'] = requireReferences(args['references']);
       if (args['modelName'] !== undefined) body['model_name'] = optionalText(args, 'modelName', 120) ?? '';
       if (args['credentialId'] !== undefined) body['credential_id'] = requireUuid(args, 'credentialId');
@@ -795,10 +835,12 @@ export const ACTION_NAMES: readonly ActionName[] = [
   'books.startAnalysis',
   'books.reuse',
   'books.deleteFinding',
+  'books.deleteFindings',
   'books.correct',
   'projects.get',
   'projects.create',
   'projects.tree',
+  'projects.delete',
   'volumes.create',
   'volumes.patch',
   'planning.list',

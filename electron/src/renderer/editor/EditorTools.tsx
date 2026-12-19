@@ -21,11 +21,12 @@ interface EditorToolsProps {
   editable: boolean;
   text: string;
   formatControls?: ReactNode;
+  saveButton?: ReactNode;
   prefix: string;
   children: ReactNode;
 }
 
-export function EditorTools({ session, actions, history, enabled, editable, text, formatControls, prefix, children }: EditorToolsProps) {
+export function EditorTools({ session, actions, history, enabled, editable, text, formatControls, saveButton, prefix, children }: EditorToolsProps) {
   const [pane, setPane] = useState<'find' | 'proof' | 'layout' | null>(null);
   const [showReplace, setShowReplace] = useState(false);
   const [query, setQuery] = useState('');
@@ -87,6 +88,7 @@ export function EditorTools({ session, actions, history, enabled, editable, text
       <div className="editor-tool-content">{children}</div>
       <aside className="editor-tool-side" aria-label="文档工具">
         <nav className="editor-tool-rail">
+          {saveButton}
           <button type="button" title="撤销（Ctrl+Z）" aria-label="撤销" disabled={!editable || !history.undo}
             data-testid={prefix + 'editor-undo'} onClick={actions.undo}><Undo2 size={17} /></button>
           <button type="button" title="重做（Ctrl+Y）" aria-label="重做" disabled={!editable || !history.redo}
@@ -103,6 +105,7 @@ export function EditorTools({ session, actions, history, enabled, editable, text
             onClick={() => setPane(pane === 'layout' ? null : 'layout')}><AlignLeft size={17} /></button>
         </nav>
 
+        <div className="editor-tool-popover" hidden={!pane}>
         {pane && <div className="editor-tool-heading">
           <strong>{pane === 'find' ? '查找与替换' : pane === 'proof' ? '文字校对' : '排版'}</strong>
           <button type="button" title="关闭工具" aria-label="关闭工具" onClick={() => setPane(null)}><X size={15} /></button>
@@ -168,6 +171,7 @@ export function EditorTools({ session, actions, history, enabled, editable, text
             </select>
           </fieldset>
           {formatControls}
+        </div>
         </div>
       </aside>
     </div>

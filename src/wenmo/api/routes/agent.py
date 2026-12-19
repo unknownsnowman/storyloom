@@ -70,6 +70,7 @@ def session_out(agent_session: Any) -> SessionOut:
         handoff_id=str(agent_session.handoff_id) if agent_session.handoff_id else None,
         storyline_id=str(agent_session.storyline_id) if agent_session.storyline_id else None,
         title=agent_session.title,
+        model_override=agent_session.model_override,
         created_at=agent_session.created_at.isoformat(),
         updated_at=agent_session.updated_at.isoformat(),
     )
@@ -112,6 +113,8 @@ def patch_session(session_id: str, payload: SessionPatch, session: SessionDep) -
             _uuid(payload.write_target_chapter_id, kind="章节") if payload.write_target_chapter_id else None
         ),
         title=payload.title,
+        model_override=payload.model_override.model_dump() if payload.model_override else None,
+        change_model="model_override" in payload.model_fields_set,
     )
     return session_out(agent_session)
 
@@ -136,18 +139,29 @@ def list_messages(
     rows = session.scalars(
         select(AgentMessage)
         .where(AgentMessage.session_id == session_uuid)
-        .order_by(AgentMessage.created_at, AgentMessage.id)
+        .order_by(AgentMessage.created_at.desc(), AgentMessage.id.desc())
         .limit(limit)
     ).all()
+    proposals: dict = {}
+    run_ids = [row.run_id for row in rows if row.run_id and row.role == "assistant"]
+    if run_ids:
+        calls = session.scalars(select(ToolCall).where(
+            ToolCall.run_id.in_(run_ids), ToolCall.tool_name == "document_propose", ToolCall.status == "ok",
+        ).order_by(ToolCall.started_at))
+        for call in calls:
+            proposals.setdefault(call.run_id, []).append({
+                "type": "selection_proposal", "reference_id": call.args["reference_id"],
+                "replacement": call.args["replacement"],
+            })
     return [
         MessageOut(
             id=str(row.id),
             run_id=str(row.run_id) if row.run_id else None,
             role=row.role,
-            parts=list(row.parts),
+            parts=list(row.parts) + (proposals.get(row.run_id, []) if row.role == "assistant" else []),
             created_at=row.created_at.isoformat(),
         )
-        for row in rows
+        for row in reversed(rows)
     ]
 
 
@@ -161,7 +175,8 @@ def create_run(payload: RunCreate, session: SessionDep) -> RunCreatedOut:
         session_id=_uuid(payload.session_id, kind="会话"),
         user_text=payload.message,
         request_key=payload.request_key,
-        references=[reference.model_dump() for reference in payload.references],
+        references=[reference.model_dump() for reference in payload.references]
+        + [selection.model_dump() for selection in payload.selections],
         target_chapter_id=_uuid(payload.target_chapter_id, kind="章节") if payload.target_chapter_id else None,
         model_name=payload.model_name,
         credential_id=_uuid(payload.credential_id, kind="凭据") if payload.credential_id else None,
@@ -210,6 +225,17 @@ def get_run(run_id: str, session: SessionDep) -> RunOut:
             {
                 "call_id": row.call_id,
                 "tool": row.tool_name,
+                **(
+                    {
+                        "args": {
+                            name: row.args[name]
+                            for name in ("mode", "start_chapter", "end_chapter", "angles", "character_arcs")
+                            if name in row.args
+                        }
+                    }
+                    if row.tool_name == "book_analysis_submit"
+                    else {"args": row.args} if row.tool_name == "document_propose" else {}
+                ),
                 "status": row.status,
                 "confirmed_by_user": row.confirmed_by_user,
                 "result": row.result,

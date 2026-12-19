@@ -159,10 +159,12 @@ export function registerUploadIpc(getWindow: () => BrowserWindow | null): void {
     if (picked.canceled || !file) return failure('CANCELLED', '没有选择文件');
     let bytes: Buffer;
     try {
-      const limit = 24 * 1024 * 1024;
-      if ((await fs.promises.stat(file)).size > limit) return failure('UPLOAD_TOO_LARGE', '小说文件上限为 24 MB');
+      const limitMb = 100;
+      const limit = limitMb * 1024 * 1024;
+      const limitMessage = `小说文件上限为 ${limitMb} MB`;
+      if ((await fs.promises.stat(file)).size > limit) return failure('UPLOAD_TOO_LARGE', limitMessage);
       bytes = await readFile(file);
-      if (bytes.length > limit) return failure('UPLOAD_TOO_LARGE', '小说文件上限为 24 MB');
+      if (bytes.length > limit) return failure('UPLOAD_TOO_LARGE', limitMessage);
     } catch {
       return failure('READ_FAILED', '无法读取所选文件');
     }

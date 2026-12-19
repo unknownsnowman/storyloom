@@ -627,6 +627,14 @@
    ]
   },
   {
+   "action": "projects.delete",
+   "method": "DELETE",
+   "path_template": "/api/projects/{projectId}",
+   "request_body": null,
+   "status": 204,
+   "fields": []
+  },
+  {
    "action": "projects.patch",
    "method": "PATCH",
    "path_template": "/api/projects/{projectId}",

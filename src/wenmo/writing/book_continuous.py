@@ -17,6 +17,8 @@ from wenmo.storage.models.storyline import Storyline, StorylineChapter, Storylin
 from wenmo.storage.models.writing import Chapter
 from wenmo.storyline.storylines import normalize_entries
 from wenmo.writing import book_analysis as analysis
+from wenmo.writing.book_character_arcs import PROMPT as CHARACTER_ARC_PROMPT
+from wenmo.writing.book_character_arcs import ROLE_SELECTION_VERSION, extract_character_graph, select_character_profiles
 from wenmo.writing.chapters import get_revision
 
 TRACE_BATCH = 8
@@ -27,6 +29,16 @@ READ_PROMPT = """按顺序阅读一段小说正文，只记录剧情、角色和
 storyline 表示剧情目标、冲突或局面的转折，标出起因和结果。
 character 表示身份职业、性格、动机、关系或成长方面的新信息，动作仅作为证据。
 setting 只保留世界背景及影响故事发展的规则。无资料返回 items 空数组。"""
+READ_WITH_CHARACTER_EVENTS_PROMPT = READ_PROMPT + """
+同一次阅读也提取可供角色线直接使用的关键行动。保留上面的章节笔记，并在同一 items 数组追加：
+{"kind":"character_event","title":"事件名","summary":"事件经过","interaction":"实际互动或共同结果，单人时留空",
+"evidence":"唯一出现的连续8至180字原文","roles":[{"name":"姓名或原文别名","change":"这个人作出的选择或受到的影响","narrator":false}]}。
+保留角色的早期选择、目标变化、关系变化和结果。多人同处一段只有实际互动才合为同一事件。
+第一人称仅在能识别其身份时写明姓名并标 narrator=true，其他角色的对白不能作为叙述者的行动。
+对已完整检查所有关键行动的每个角色追加 {"kind":"character_review","name":"姓名","status":"complete"}；
+确认仅被提及或没有关键行动时用 no_event。身份或证据不确定、有遗漏时用 needs_review，或不填写审阅状态。
+每段最多12个事件，达到上限仍有事件时，受影响角色标为 needs_review。"""
+CHARACTER_READING_PACKET = "character_reading"
 TRACE_PROMPT = """把当前连续章节的阅读笔记串入故事线。历史线可能暂停后恢复，多条线可以交叉。
 尽量沿用历史线名称；用目标、冲突或局面的变化划分阶段。同一阶段跨批次时沿用阶段名，并结合历史阶段摘要，给出该阶段的一段完整综合摘要。
 不要逐章罗列事件，不要在摘要中列章节号。
@@ -60,19 +72,31 @@ def model_items(session, job, model, prompt, content):
     return analysis._parse_items(reply.content)
 
 
-def read_chapter(session, job, model, chapter, profile):
+def read_chapter(session, job, model, chapter, profile, *, character_arcs=False):
     chapter_id = UUID(chapter["id"])
-    key = (chapter_id, chapter["revision"], profile)
+    enriched_profile = _fingerprint([profile, READ_WITH_CHARACTER_EVENTS_PROMPT])
+    reading_profile = enriched_profile if character_arcs else profile
+    key = (chapter_id, chapter["revision"], reading_profile)
     cached = session.get(BookChapterNotes, key)
+    if cached is None:
+        alternate_profile = profile if character_arcs else enriched_profile
+        cached = session.get(BookChapterNotes, (chapter_id, chapter["revision"], alternate_profile))
     if cached is not None:
         return cached.notes, True
     source = get_revision(session, chapter_id=chapter_id, revision=chapter["revision"])
     output = []
     prefix = 0
-    for section, (_, passage) in enumerate(analysis._chunks(source.content), 1):
+    for section, (start, passage) in enumerate(analysis._chunks(source.content), 1):
         if passage.strip():
             with analysis.chapter_request(chapter, section):
-                items = model_items(session, job, model, READ_PROMPT, chapter["title"] + "\n" + passage)
+                prompt = READ_WITH_CHARACTER_EVENTS_PROMPT if character_arcs else READ_PROMPT
+                items = model_items(session, job, model, prompt, chapter["title"] + "\n" + passage)
+            if character_arcs:
+                output.append({
+                    "kind": CHARACTER_READING_PACKET, "start": start, "offset": prefix, "end": start + len(passage),
+                    "events": [item for item in items if item.get("kind") == "character_event"][:12],
+                    "reviews": [item for item in items if item.get("kind") == "character_review"],
+                })
             for item in items:
                 if not isinstance(item.get("kind"), str) or item["kind"] not in analysis.CONTINUOUS_KINDS:
                     continue
@@ -85,7 +109,7 @@ def read_chapter(session, job, model, chapter, profile):
         .values(
             chapter_id=chapter_id,
             revision=chapter["revision"],
-            profile=profile,
+            profile=reading_profile,
             notes=output,
         )
         .on_conflict_do_nothing()
@@ -264,7 +288,7 @@ def combine_profiles(notes):
     identities = {}
     for note in notes:
         kind = note["kind"]
-        if kind not in {"character", "setting"}:
+        if kind != "setting":
             continue
         names = {analysis._identity(name) for name in [note["title"], *note["aliases"]]}
         key = f"{kind}:{analysis._identity(note['title'])}"
@@ -293,12 +317,9 @@ def combine_profiles(notes):
         if note["chapter"] not in record["chapters"]:
             record["chapters"].append(note["chapter"])
             record["evidence"].extend(note["evidence"][:1])
-    for kind, limit in {"character": 6, "setting": 8}.items():
-        ranked = sorted(
-            (key for key in findings if findings[key]["kind"] == kind), key=lambda key: -len(findings[key]["chapters"])
-        )
-        for key in ranked[limit:]:
-            del findings[key]
+    ranked = sorted(findings, key=lambda key: -len(findings[key]["chapters"]))
+    for key in ranked[8:]:
+        del findings[key]
     return findings
 
 
@@ -427,7 +448,7 @@ def summarize_main_arc(session, job, model, phases):
     return " ".join(phase["summary"][:350] for phase in phases)
 
 
-def publish_main_arc(session, project_id, phases, summary, scope):
+def publish_main_arc(session, project_id, phases, summary, scope, character_graph=None):
     if not phases:
         return None
     storyline_id = _main_id(project_id, scope)
@@ -491,6 +512,8 @@ def publish_main_arc(session, project_id, phases, summary, scope):
                 "plot": {
                     "chapter_id": str(chapter.id),
                     "chapter_index": chapter.global_index,
+                    "start_chapter": phase["start_chapter"],
+                    "end_chapter": phase["end_chapter"],
                     "reveal_at_chapter_index": max(chapter.global_index, phase["end_chapter"]),
                 },
                 "sources": [
@@ -505,8 +528,11 @@ def publish_main_arc(session, project_id, phases, summary, scope):
             }
         )
     normalized, _ = normalize_entries(entries)
-    if existing and existing.entries == normalized and existing.summary == summary:
-        return str(line.id)
+    if existing:
+        if character_graph is None and existing.entries == normalized:
+            character_graph = existing.character_graph
+        if existing.entries == normalized and existing.summary == summary and existing.character_graph == character_graph:
+            return str(line.id)
     version = line.current_snapshot_version + 1
     session.add(
         StorylineSnapshot(
@@ -515,6 +541,7 @@ def publish_main_arc(session, project_id, phases, summary, scope):
             version=version,
             base_version=line.current_snapshot_version or None,
             entries=normalized,
+            character_graph=character_graph,
             created_by="book_analysis",
             note=f"连续概览生成的{base_title}",
             summary=summary,
@@ -530,7 +557,13 @@ def run_continuous(session, job, payload):
     chapters = payload["chapters"]
     scope = analysis.analysis_scope(payload)
     stage_progress = {"mode": "continuous", "scope": list(scope)}
-    digest = _fingerprint(["coarse-spans-v2", profile, MAIN_ARC_PROMPT, scope, chapters])
+    character_arcs = payload.get("character_arcs") is True
+    if character_arcs:
+        stage_progress["character_arcs"] = True
+    digest_input = ["coarse-spans-v2", ROLE_SELECTION_VERSION, profile, MAIN_ARC_PROMPT, scope, chapters]
+    if character_arcs:
+        digest_input.extend((CHARACTER_ARC_PROMPT, READ_WITH_CHARACTER_EVENTS_PROMPT))
+    digest = _fingerprint(digest_input)
     previous = session.scalars(
         select(Job)
         .where(
@@ -570,12 +603,17 @@ def run_continuous(session, job, payload):
         return result
 
     notes_by_chapter = []
+    character_readings = {}
     cached = 0
     job.stage = "reading_book"
     for index, chapter in enumerate(chapters, 1):
-        notes, reused = read_chapter(session, job, model, chapter, profile)
+        notes, reused = read_chapter(session, job, model, chapter, profile, character_arcs=character_arcs)
         cached += int(reused)
-        notes_by_chapter.append([{**note, "chapter": chapter["index"]} for note in notes])
+        notes_by_chapter.append([
+            {**note, "chapter": chapter["index"]} for note in notes if note["kind"] != CHARACTER_READING_PACKET
+        ])
+        if character_arcs:
+            character_readings[chapter["id"]] = [note for note in notes if note["kind"] == CHARACTER_READING_PACKET]
         job.result = {**stage_progress, "done": index, "total": len(chapters), "cached": cached}
         session.commit()
     job.stage = "building_traces"
@@ -586,7 +624,11 @@ def run_continuous(session, job, payload):
     _join_repeated_stages(traces)
 
     profiles = combine_profiles(note for group in notes_by_chapter for note in group)
-    characters = [record for record in profiles.values() if record["kind"] == "character"]
+    characters = select_character_profiles(session, chapters, [
+        {**note, "chapters": [note["chapter"]]}
+        for group in notes_by_chapter for note in group if note["kind"] == "character"
+    ])
+    profiles.update({f"character:{analysis._identity(record['title'])}": record for record in characters})
     inputs = []
     for record in profiles.values():
         details = record["details"]
@@ -620,8 +662,16 @@ def run_continuous(session, job, payload):
     job.stage = "building_main_storyline"
     main_phases = build_main_arc(session, job, model, traces, chapters)
     main_summary = summarize_main_arc(session, job, model, main_phases)
+    character_graph = None
+    if character_arcs:
+        job.stage = "building_character_arcs"
+        session.commit()
+        character_graph = extract_character_graph(
+            session, job, model, chapters=chapters, characters=characters,
+            phases=main_phases, profile=profile, model_items=model_items, readings=character_readings,
+        )
     analysis._publish(session, job.project_id, findings, mode="continuous", angles=analysis.CONTINUOUS_KINDS, scope=scope)
-    main_storyline_id = publish_main_arc(session, job.project_id, main_phases, main_summary, scope)
+    main_storyline_id = publish_main_arc(session, job.project_id, main_phases, main_summary, scope, character_graph)
     result = {
         **stage_progress,
         "stage": "published",
@@ -634,6 +684,9 @@ def run_continuous(session, job, payload):
         "fingerprint": digest,
         "main_storyline_id": main_storyline_id,
     }
+    if character_arcs:
+        for key in ("character_batches_reused", "character_batches_done", "character_reading_events", "character_reread_calls"):
+            result[key] = (job.result or {}).get(key, 0)
     job.payload = {"published": True}
     job.result = result
     session.commit()

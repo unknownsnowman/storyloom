@@ -69,9 +69,12 @@ def recall(
     project_id: uuid.UUID,
     text: str,
     chapter_id: uuid.UUID | None = None,
+    kind: str | None = None,
     limit: int = DEFAULT_LIMIT,
 ) -> list[RecalledAsset]:
     """召回可参与写作的资产（只含已确认 + 有有效证据）。"""
+    if kind is not None and kind not in ASSET_KINDS:
+        return []
     normalized = (text or "").strip()
     valid_exists = exists().where(
         AssetEvidence.asset_id == Asset.id,
@@ -82,7 +85,7 @@ def recall(
             select(Asset)
             .where(
                 Asset.project_id == project_id,
-                Asset.kind.in_(ASSET_KINDS),
+                Asset.kind.in_(ASSET_KINDS if kind is None else (kind,)),
                 Asset.status == AssetStatus.confirmed,
                 valid_exists,
             )
@@ -173,39 +176,6 @@ def _similarity(session: Session, asset: Asset, *, text: str) -> float:
     return float(value or 0.0)
 
 
-def render_context_block(recalled: list[RecalledAsset]) -> str:
-    """把召回结果写成给模型看的一段（只给"已确认的事实"，不给候选）。"""
-    if not recalled:
-        return ""
-    lines = ["【已确认的作品设定（只可参考，不要自行改写）】"]
-    for item in recalled:
-        summary = item.version.summary if item.version is not None else ""
-        fields = item.version.fields if item.version is not None else {}
-        detail = _format_fields(fields)
-        piece = f"- {item.asset.kind}/{item.asset.name}"
-        if item.asset.aliases:
-            piece += f"（别名：{'、'.join(item.asset.aliases)}）"
-        if summary:
-            piece += f"：{summary}"
-        if detail:
-            piece += f" [{detail}]"
-        lines.append(piece)
-    return "\n".join(lines)
-
-
-def _format_fields(fields: dict[str, Any]) -> str:
-    parts: list[str] = []
-    for key, value in fields.items():
-        if value in (None, "", [], {}):
-            continue
-        if isinstance(value, list):
-            value = "、".join(str(item) for item in value)
-        elif isinstance(value, dict):
-            value = "；".join(f"{k}={v}" for k, v in value.items())
-        parts.append(f"{key}={value}")
-    return "；".join(parts[:6])
-
-
 __all__ = [
     "DEFAULT_LIMIT",
     "MATCH_ALIAS",
@@ -215,5 +185,4 @@ __all__ = [
     "SIMILARITY_THRESHOLD",
     "RecalledAsset",
     "recall",
-    "render_context_block",
 ]

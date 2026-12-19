@@ -13,7 +13,9 @@ from wenmo.api.deps import SessionDep
 from wenmo.api.schemas import JobListOut, JobOut
 from wenmo.core.errors import ApiError, not_found
 from wenmo.jobs import scheduler
-from wenmo.storage.models.jobs import Job, JobStatus
+from wenmo.jobs.views import job_out
+from wenmo.storage.models.jobs import JobKind
+from wenmo.writing.analysis_service import analysis_service_for
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -23,26 +25,6 @@ def _uuid(raw: str, *, kind: str) -> uuid.UUID:
         return uuid.UUID(str(raw))
     except ValueError as exc:
         raise ApiError(422, "INVALID_ID", f"{kind} id 不是合法 UUID", context={"id": raw}) from exc
-
-
-def job_out(job: Job) -> JobOut:
-    return JobOut(
-        id=str(job.id),
-        kind=job.kind,
-        status=job.status,
-        stage=job.stage,
-        attempts=job.attempts,
-        max_attempts=job.max_attempts,
-        project_id=str(job.project_id) if job.project_id else None,
-        target_type=job.target_type,
-        target_id=job.target_id,
-        last_error=job.last_error,
-        result=job.result,
-        retryable=job.status in {JobStatus.failed, JobStatus.needs_review, JobStatus.cancelled},
-        created_at=job.created_at.isoformat(),
-        started_at=job.started_at.isoformat() if job.started_at else None,
-        ended_at=job.ended_at.isoformat() if job.ended_at else None,
-    )
 
 
 @router.get("", response_model=JobListOut)
@@ -67,7 +49,13 @@ def get_job(job_id: str, session: SessionDep) -> JobOut:
 
 @router.post("/{job_id}/retry", response_model=JobOut)
 def retry_job(job_id: str, session: SessionDep) -> JobOut:
-    return job_out(scheduler.retry(session, _uuid(job_id, kind="任务")))
+    parsed = _uuid(job_id, kind="任务")
+    job = scheduler.get_job(session, parsed)
+    if job is None:
+        raise not_found("任务", parsed)
+    if job.kind == JobKind.analyze_book and job.project_id is not None:
+        return analysis_service_for(session).retry(job.project_id, parsed)
+    return job_out(scheduler.retry(session, parsed))
 
 
 __all__ = ["job_out", "router"]

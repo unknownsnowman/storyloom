@@ -21,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,6 +32,7 @@ from wenmo.agent.authorization import CONTENT_WRITE_INTENTS, RunAuthorization, b
 from wenmo.agent.context import DEFAULT_BUDGET_TOKENS, estimate_references_tokens
 from wenmo.agent.intent import parse_intent
 from wenmo.agent.tools.registry import ToolRegistry, assemble_registry
+from wenmo.core.text import estimate_tokens
 from wenmo.core.enums import TERMINAL_RUN_STATUSES, RunStatus
 from wenmo.core.errors import (
     ApiError,
@@ -109,6 +110,8 @@ def update_session_target(
     chapter_id: uuid.UUID | None = None,
     write_target_chapter_id: uuid.UUID | None = None,
     title: str | None = None,
+    model_override: dict[str, str] | None = None,
+    change_model: bool = False,
 ) -> AgentSession:
     """更新"正在看的章"与"固定的写入目标"（两者独立）。"""
     agent_session = get_session(session, session_id)
@@ -119,7 +122,15 @@ def update_session_target(
         _require_chapter(session, write_target_chapter_id, project_id=agent_session.project_id)
         agent_session.write_target_chapter_id = write_target_chapter_id
     if title is not None:
-        agent_session.title = title
+        agent_session.title = title.strip()[:200]
+    if change_model:
+        if model_override:
+            from wenmo.models.credentials import public_models
+
+            if not any(str(row["credential_id"]) == model_override["credential_id"]
+                       and row["model_name"] == model_override["model_name"] for row in public_models(session)):
+                raise ApiError(422, "MODEL_NOT_FOUND", "请重新选择可用模型")
+        agent_session.model_override = model_override
     session.commit()
     session.refresh(agent_session)
     return agent_session
@@ -154,12 +165,35 @@ def start_run(
 ) -> RunStart:
     """登记一次运行：幂等、冻结写入目标、算授权、落用户消息。"""
     agent_session = get_session(session, session_id)
+    if not credential_id and not model_name and agent_session.model_override:
+        credential_id = uuid.UUID(agent_session.model_override["credential_id"])
+        model_name = agent_session.model_override["model_name"]
     registry = tools or assemble_registry()
     refs = references or []
+    selections = [ref for ref in refs if "snapshot" in ref]
+    rewrite = any(ref.get("rewrite") for ref in selections)
+    if len({ref["reference_id"] for ref in selections}) != len(selections):
+        raise ApiError(422, "INVALID_REFERENCE", "选区编号重复")
+    for ref in selections:
+        try:
+            document_id = uuid.UUID(ref["document_id"])
+        except ValueError as exc:
+            raise ApiError(422, "INVALID_REFERENCE", "文档标识无效") from exc
+        if ref["document_type"] == "chapter":
+            _require_chapter(session, document_id, project_id=agent_session.project_id)
+        else:
+            from wenmo.writing.planning import get_document
+
+            document = get_document(session, agent_session.project_id, document_id)
+            if document.kind != ref["document_type"]:
+                raise ApiError(422, "INVALID_REFERENCE", "文档类型不一致")
+        if ref["end"] - ref["start"] != len(ref["snapshot"].encode("utf-16-le")) // 2:
+            raise ApiError(422, "INVALID_REFERENCE", "选区长度不一致")
 
     # 显式引用超预算：登记之前就报错，让作者在发送前缩小选区
     # （否则会留下一个必然失败的 run，界面还得解释"为什么一发送就失败"）
     reference_tokens = estimate_references_tokens(session, refs)
+    reference_tokens += sum(estimate_tokens(ref["snapshot"]) for ref in selections)
     if reference_tokens > DEFAULT_BUDGET_TOKENS:
         raise reference_too_long(chars=reference_tokens, budget=DEFAULT_BUDGET_TOKENS)
 
@@ -194,9 +228,19 @@ def start_run(
 
     intent = parse_intent(user_text)
     # 写正文/改正文必须有显式写入目标：没有就明确拒绝，而不是静默写成"正在浏览的那一章"
-    if intent.intent in CONTENT_WRITE_INTENTS and frozen_chapter_id is None:
+    if intent.intent in CONTENT_WRITE_INTENTS and frozen_chapter_id is None and not rewrite:
         raise write_target_required()
     authorization = build_authorization(intent, registry.all())
+    excluded = set()
+    if not selections:
+        excluded.add("selection_read")
+    if not rewrite:
+        excluded.add("document_propose")
+    else:
+        excluded.update(("chapter_propose", "candidate_apply"))
+    authorization = replace(authorization, allowed_tools=tuple(
+        name for name in authorization.allowed_tools if name not in excluded
+    ))
 
     run = AgentRun(
         session_id=agent_session.id,
@@ -214,6 +258,9 @@ def start_run(
     )
     session.add(run)
     session.flush()
+    if not agent_session.title:
+        question = " ".join(user_text.split())
+        agent_session.title = question[:8] + ("…" if len(question) > 8 else "")
     parts: list[dict[str, Any]] = [{"type": "text", "text": user_text}]
     for ref in refs:
         parts.append({"type": "reference", **ref})

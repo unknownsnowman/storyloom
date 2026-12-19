@@ -65,5 +65,10 @@ copyFileSync(path.join(root, 'src/renderer/index.html'), path.join(dist, 'index.
 copyFileSync(path.join(root, 'src/renderer/reader.html'), path.join(dist, 'reader.html'));
 copyFileSync(path.join(root, 'src/renderer/panel.html'), path.join(dist, 'panel.html'));
 copyFileSync(path.join(root, 'src/renderer/styles/workspace.css'), path.join(dist, 'workspace.css'));
+execFileSync(process.execPath, [
+  path.join(root, 'node_modules/@tailwindcss/cli/dist/index.mjs'),
+  '-i', 'src/renderer/styles/glass.css', '-o', 'dist/glass.css',
+  ...(dev ? [] : ['--minify']),
+], { stdio: 'inherit', cwd: root });
 
-console.log('[build] dist/main.cjs · dist/preload.cjs · dist/renderer.js · dist/reader.js · index.html · reader.html · workspace.css');
+console.log('[build] dist/main.cjs · dist/preload.cjs · dist/renderer.js · dist/reader.js · index.html · reader.html · workspace.css · glass.css');

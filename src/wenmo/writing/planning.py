@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from wenmo.core.errors import not_found, stale_revision
-from wenmo.storage.models.writing import PlanningDocument
+from wenmo.storage.models.writing import PlanningDocument, PlanningHistory
 from wenmo.writing.chapters import validate_formats
 from wenmo.writing.structure import get_project
 
@@ -56,6 +56,8 @@ def save_document(
     if document.version != expected_version:
         raise stale_revision(expected=expected_version, current=document.version)
     validate_formats(content, formats)
+    session.add(PlanningHistory(document_id=document.id, version=document.version, title=document.title,
+                                content=document.content, formats=document.formats))
     document.title = title
     document.content = content
     document.formats = formats or None

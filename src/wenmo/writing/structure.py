@@ -28,14 +28,33 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from wenmo.core.errors import ApiError, not_found, volume_not_found
+from wenmo.storage.models.agent import AgentRun, AgentSession
+from wenmo.storage.models.jobs import Job, JobStatus
 from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
 
 # 作品还没有任何卷时，新建章节会落进这个自动创建的卷
 DEFAULT_VOLUME_TITLE = "第一卷"
+
+
+def delete_project(session: Session, project_id: uuid.UUID) -> None:
+    project = session.scalar(select(Project).where(Project.id == project_id).with_for_update())
+    if project is None:
+        raise not_found("作品", str(project_id))
+    active_job = session.scalar(select(Job.id).where(
+        Job.project_id == project_id, Job.status.in_((JobStatus.pending, JobStatus.running, JobStatus.needs_review))
+    ).limit(1))
+    active_run = session.scalar(select(AgentRun.id).join(AgentSession).where(
+        AgentSession.project_id == project_id, AgentRun.ended_at.is_(None)
+    ).limit(1))
+    if active_job or active_run:
+        raise ApiError(409, "PROJECT_BUSY", "作品还有进行中的任务或会话运行，请结束后再删除")
+    session.execute(delete(Job).where(Job.project_id == project_id))
+    session.delete(project)
+    session.commit()
 
 
 @dataclass(frozen=True)

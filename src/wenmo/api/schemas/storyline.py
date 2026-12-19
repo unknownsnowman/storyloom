@@ -75,6 +75,7 @@ class SnapshotOut(BaseModel):
     created_at: str
     counts: dict[str, int] = {}
     entries: list[dict[str, Any]] = []
+    character_graph: dict[str, Any] | None = None
 
 
 class SnapshotSummaryOut(BaseModel):

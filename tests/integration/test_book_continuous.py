@@ -6,7 +6,7 @@ from tests.integration.support import make_chapter, make_project
 from wenmo.storage.models.jobs import Job
 from wenmo.storage.session import SessionLocal
 from wenmo.storyline.context import filter_entries
-from wenmo.writing import book_continuous
+from wenmo.writing import book_character_arcs, book_continuous
 
 FIRST = "沈砚在北门查到了断剑的来历。"
 MIDDLE = "城东的守夜人整夜没有等到客人。"
@@ -95,6 +95,7 @@ def test_continuous_reuses_unchanged_trace_prefix(client, created_projects, monk
 
 
 def test_continuous_reuses_chapters_and_preserves_gaps(client, created_projects, monkeypatch):
+    monkeypatch.setattr(book_character_arcs, "MIN_MENTIONS", 1)
     project_id = make_project(client, created_projects)["id"]
     chapters = [
         make_chapter(client, project_id, title=title, content=content)

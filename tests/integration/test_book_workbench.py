@@ -2,12 +2,41 @@ from uuid import UUID
 
 from tests.integration.support import make_project
 from wenmo.jobs.scheduler import run_one
+from wenmo.storage.models.books import BookFinding
 from wenmo.storage.models.jobs import Job
 from wenmo.storage.session import SessionLocal
 from wenmo.writing.book_analysis import handle_analysis_job
 
 FIRST = "沈砚把断剑交给了北门守卒。"
 SECOND = "旧剑客沈砚最终从北门离开。"
+
+
+def test_bulk_delete_validates_the_entire_batch(client, created_projects):
+    first = make_project(client, created_projects)
+    other = make_project(client, created_projects)
+    with SessionLocal() as session:
+        rows = [
+            BookFinding(project_id=UUID(project["id"]), kind="character", identity=title, title=title,
+                        aliases=[], evidence=[], summary="", version=1)
+            for project, title in ((first, "甲"), (first, "乙"), (other, "丙"))
+        ]
+        session.add_all(rows)
+        session.commit()
+        a, b, c = (str(row.id) for row in rows)
+    root = f"/api/projects/{first['id']}"
+
+    def delete(*entries):
+        return client.post(f"{root}/book-findings/batch-delete", json={
+            "items": [{"id": item_id, "expected_version": version} for item_id, version in entries],
+        })
+
+    assert delete((a, 1), (b, 2)).status_code == 409
+    assert delete((a, 1), (c, 1)).status_code == 404
+    assert delete((a, 1), (a, 1)).status_code == 422
+    assert {item["id"] for item in client.get(f"{root}/book-analysis").json()["items"]} == {a, b}
+    assert delete((a, 1), (b, 1)).status_code == 204
+    assert client.get(f"{root}/book-analysis").json()["items"] == []
+    assert client.get(f"/api/projects/{other['id']}/book-analysis").json()["items"][0]["id"] == c
 
 
 def _response():

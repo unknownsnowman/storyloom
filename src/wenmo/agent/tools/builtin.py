@@ -21,6 +21,8 @@ from typing import Any
 
 from sqlalchemy import select
 
+from wenmo.agent.tools.book_analysis import analysis_tools
+from wenmo.agent.tools.selections import selection_tools
 from wenmo.agent.tools.spec import (
     Access,
     DisplayKind,
@@ -32,10 +34,13 @@ from wenmo.agent.tools.spec import (
     allow_all,
 )
 from wenmo.agent.tools.web_search import web_search
+from wenmo.memory import recall as recall_service
 from wenmo.references import search as search_service
+from wenmo.storage.models.memory import ASSET_KINDS, AssetEvidence
 from wenmo.storage.models.writing import Chapter
 from wenmo.writing import candidates as candidate_service
 from wenmo.writing import structure
+from wenmo.writing.analysis_service import analysis_service_for
 
 # review 档是"只讨论/只评价"，不允许改正文；plan 与 build 允许
 WRITE_PERMISSION: dict[PermissionLevel, Access] = {
@@ -244,6 +249,57 @@ def reference_search(ctx: ToolContext, args: Mapping[str, Any]) -> ToolResult:
     )
 
 
+def asset_search(ctx: ToolContext, args: Mapping[str, Any]) -> ToolResult:
+    query = str(args.get("query") or "").strip()
+    kind = args.get("kind")
+    display = {"kind": DisplayKind.list.value, "label": "查询作品资产", "query": query}
+    if ctx.project_id is None:
+        return ToolResult(False, "这个会话没有绑定作品", display, failure_code="NO_PROJECT")
+    if not query:
+        return ToolResult(False, "请输入人名、关系或设定关键词", display, failure_code="EMPTY_QUERY")
+    if kind is not None and kind not in ASSET_KINDS:
+        return ToolResult(False, "不支持该资产类型", display, failure_code="INVALID_ASSET_KIND")
+
+    matches = recall_service.recall(ctx.session, project_id=ctx.project_id, text=query, kind=kind)
+    assets = []
+    for match in matches:
+        asset, version = match.asset, match.version
+        evidence = ctx.session.execute(
+            select(AssetEvidence, Chapter.title)
+            .join(Chapter, Chapter.id == AssetEvidence.chapter_id)
+            .where(AssetEvidence.asset_id == asset.id, AssetEvidence.valid.is_(True))
+            .order_by((AssetEvidence.version == asset.current_version).desc(), AssetEvidence.created_at, AssetEvidence.id)
+            .limit(3)
+        ).all()
+        assets.append(
+            {
+                "asset_id": str(asset.id),
+                "kind": asset.kind,
+                "name": asset.name,
+                "aliases": asset.aliases,
+                "version": asset.current_version,
+                "summary": version.summary if version else "",
+                "fields": version.fields if version else {},
+                "sources": [
+                    {
+                        "chapter_id": str(row.chapter_id),
+                        "title": title,
+                        "revision": row.revision,
+                        "start": row.start,
+                        "end": row.end,
+                    }
+                    for row, title in evidence
+                ],
+            }
+        )
+    return ToolResult(
+        ok=True,
+        summary=f"匹配到 {len(assets)} 条作品资产",
+        display={**display, "count": len(assets)},
+        data={"query": query, "assets": assets},
+    )
+
+
 def candidate_list(ctx: ToolContext, args: Mapping[str, Any]) -> ToolResult:
     chapter_id = _require_uuid(args, "chapter_id", ctx_value=ctx.target_chapter_id or ctx.chapter_id)
     rows = candidate_service.list_candidates(ctx.session, chapter_id=chapter_id)
@@ -414,11 +470,33 @@ def builtin_tools() -> list[ToolSpec]:
             handler=chapter_read,
         ),
         ToolSpec(
+            name="asset_search",
+            title="查询作品资产",
+            description=(
+                "查询当前作品中已确认且有有效原文依据的资产，包括角色、人物关系和世界观设定。"
+                "回答作品已有设定，或续写、改写前需要核对身份、关系或世界规则时使用。"
+                "优先搜索具体人名、别名、地名或设定术语；未命中可换简称、别名或更具体的关键词。"
+                "返回当前版本的摘要、结构化字段和章节出处。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "minLength": 1, "description": "人名、别名、关系或设定关键词"},
+                    "kind": {"type": "string", "enum": list(ASSET_KINDS), "description": "可选的资产类型"},
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+            permission=allow_all(),
+            display=DisplaySpec(kind=DisplayKind.list, label="查询作品资产", target="asset", show_fields=("count",)),
+            handler=asset_search,
+        ),
+        ToolSpec(
             name="reference_search",
             title="检索资料库",
             description=(
                 "在作者上传的资料库里按关键词或一句话检索，返回命中片段与可回跳的原文坐标。"
-                "需要具体设定、时间线、名词解释时先检索，不要凭空编。"
+                "需要查作者上传的原始资料、笔记或参考文献时使用。"
             ),
             parameters={
                 "type": "object",
@@ -525,6 +603,8 @@ def builtin_tools() -> list[ToolSpec]:
             always_confirm=True,
             handler=candidate_apply,
         ),
+        *analysis_tools(lambda ctx: analysis_service_for(ctx.session)),
+        *selection_tools(),
     ]
 
 

@@ -326,12 +326,25 @@ def create_snapshot(
         )
 
     version = storyline.current_snapshot_version + 1
+    character_graph = None
+    if base_version is not None:
+        base = session.scalars(select(StorylineSnapshot).where(
+            StorylineSnapshot.storyline_id == storyline.id, StorylineSnapshot.version == base_version,
+        )).first()
+        if base is not None and base.character_graph:
+            keep = {row["key"] for row in normalized}
+            graph_events = [
+                event for event in base.character_graph["events"]
+                if event["phase_key"] is None or event["phase_key"] in keep
+            ]
+            character_graph = {**base.character_graph, "events": graph_events}
     snapshot = StorylineSnapshot(
         project_id=storyline.project_id,
         storyline_id=storyline.id,
         version=version,
         base_version=base_version,
         entries=normalized,
+        character_graph=character_graph,
         summary=(summary or "")[:DETAIL_MAX],
         note=(note or "")[:DETAIL_MAX],
         created_by=created_by[:16],
@@ -473,13 +486,17 @@ def normalize_plot(raw: Any) -> dict[str, Any]:
         chapter_id = str(uuid.UUID(str(chapter_id))) if chapter_id else None
     except ValueError:
         chapter_id = None
-    return {
+    plot = {
         "chapter_id": chapter_id,
         "chapter_index": _as_int(data.get("chapter_index")),
         "scene_order": _as_int(data.get("scene_order")) or 0,
         "known_at_chapter_index": _as_int(data.get("known_at_chapter_index")),
         "reveal_at_chapter_index": _as_int(data.get("reveal_at_chapter_index")),
     }
+    start, end = _as_int(data.get("start_chapter")), _as_int(data.get("end_chapter"))
+    if start is not None and end is not None and 0 < start <= end:
+        plot.update(start_chapter=start, end_chapter=end)
+    return plot
 
 
 def _normalize_sources(raw: Any) -> list[dict[str, Any]]:

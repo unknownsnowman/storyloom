@@ -238,7 +238,7 @@ function seedStoryline() {
       detail: '顾青认出了砚字',
       plot: plot(1),
       plot_complete: true,
-      sources: [],
+      sources: [{ kind: 'chapter_revision', id: '1', ...plot(1), excerpt: '认出剑身上的「砚」字' }],
     },
     {
       key: '砚字归属',
@@ -261,7 +261,32 @@ function seedStoryline() {
     closed_snapshot_version: null,
     chapter_ids: chapters.map((chapter) => chapter.id),
   });
-  db.snapshots.set(`${id}:1`, { version: 1, base_version: null, entries: v1, counts: { happened: 1, open: 1 }, summary: '第一版进度' });
+  const characterStorylines = {
+    characters: [{ id: 'gu', name: '顾青' }, { id: 'shen', name: '沈砚' }],
+    events: [
+      {
+        id: 'gu-alone', participants: [{ character_id: 'gu', change: '去查刻字。' }],
+        phase_key: v1[1].key, chapter_start: 1, chapter_end: 1,
+        title: '顾青调查', summary: '顾青独自去查刻字。', interaction: '', evidence: [],
+      },
+      {
+        id: 'shen-alone', participants: [{ character_id: 'shen', change: '回家。' }],
+        phase_key: v1[1].key, chapter_start: 1, chapter_end: 1,
+        title: '沈砚回家', summary: '沈砚独自回家。', interaction: '', evidence: [],
+      },
+      {
+        id: 'meeting', participants: [{ character_id: 'gu', change: '交出断剑。' }, { character_id: 'shen', change: '加入调查。' }],
+        phase_key: v1[0].key, chapter_start: 2, chapter_end: 2, shares_main_evidence: true,
+        title: '两人交接断剑', summary: '顾青把断剑交给沈砚。',
+        interaction: '沈砚接过断剑，两人决定一同追查。',
+        evidence: [{ chapter_id: chapters[1].id, revision: 1, start: 0, end: 10, excerpt: '顾青把断剑交给沈砚。' }],
+      },
+    ],
+  };
+  db.snapshots.set(`${id}:1`, {
+    version: 1, base_version: null, entries: v1, counts: { happened: 1, open: 1 },
+    summary: '顾青从刻字追查断剑的来历。', character_graph: characterStorylines,
+  });
   const v2 = [
     v1[0],
     { ...v1[1], detail: '改成：砚字是沈砚自己刻的' },
@@ -425,6 +450,7 @@ function sessionOut(session) {
     handoff_id: session.handoff_id ?? null,
     storyline_id: session.storyline_id ?? null,
     title: session.title,
+    model_override: session.model_override ?? null,
     created_at: session.created_at,
     updated_at: session.updated_at,
   };
@@ -513,14 +539,15 @@ function applyCandidate(candidate) {
 }
 
 /** 一次运行的脚本化事件（真实后端由模型驱动；这里只保证事件形状与顺序正确）。 */
-function scriptRun(run, { message, references, targetChapterId }) {
+function scriptRun(run, { message, references, targetChapterId, selections }) {
+  const edit = selections?.find(item => item.rewrite);
   const chapter = targetChapterId ? db.chapters.get(targetChapterId) : null;
   const reference = Array.isArray(references) ? references[0] : undefined;
   const hasSelection = reference && typeof reference.selection_start === 'number';
   const candidateId = uuid();
   let candidate = null;
 
-  if (chapter && (hasSelection || message.includes('改写'))) {
+  if (!edit && chapter && (hasSelection || message.includes('改写'))) {
     const base = currentContent(chapter);
     const start = hasSelection ? Number(reference.selection_start) : 0;
     const end = hasSelection ? Number(reference.selection_end) : base.length;
@@ -581,6 +608,11 @@ function scriptRun(run, { message, references, targetChapterId }) {
       ],
     },
   ];
+  if (edit) {
+    const args = { reference_id: edit.reference_id, replacement: '改写后的片段' };
+    events.push({ type: 'tool.call', call_id: 'edit', tool: 'document_propose', title: '提议改写选区', args });
+    events.push({ type: 'tool.result', call_id: 'edit', tool: 'document_propose', ok: true, summary: '待确认' });
+  }
   if (searchHit) {
     events.push({
       type: 'tool.call',
@@ -651,7 +683,19 @@ function scriptRun(run, { message, references, targetChapterId }) {
   }
   events.push({
     type: 'text.final',
-    text: candidate ? '改写好了，候选已生成；到候选面板看差异再决定要不要写入正文。' : '好的，收到。',
+    text: candidate
+      ? [
+        '**改写好了**，候选已生成。',
+        '- 打开候选面板查看差异。',
+        '',
+        '### 参考资料',
+        '1. 北境战史.md',
+        '',
+        '[测试来源](https://example.com/source) [本地路径](file:///C:/test.md)',
+        '',
+        '![外部图](https://example.com/image.png) <span data-untrusted="yes">原始 HTML</span>',
+      ].join('\n')
+      : '好的，收到。',
   });
   events.push({ type: 'run.finished', status: 'finished', steps: candidate ? 1 : 0 });
 
@@ -715,8 +759,10 @@ const switchChapter = switchProject ? {
 const switchDocument = uuid();
 
 const planningDocuments = new Map();
+const planningHistory = new Map();
 
 const bookReports = new Map();
+const createdProjects = new Map();
 
 function route(method, pathname, query, body) {
   if (method === 'GET' && /^\/api\/projects\/[^/]+\/model-usage$/.test(pathname)) {
@@ -773,6 +819,17 @@ function route(method, pathname, query, body) {
     return json(200, report ?? { job: null, items: [] });
   }
   const correctionMatch = pathname.match(/^\/api\/projects\/([^/]+)\/book-findings\/([^/]+)$/);
+  if (method === 'POST' && correctionMatch?.[2] === 'batch-delete') {
+    const report = bookReports.get(correctionMatch[1]);
+    for (const entry of body.items) {
+      const current = report?.items.find((row) => row.id === entry.id);
+      if (!current) return error(404, 'NOT_FOUND', '分析条目不存在', {});
+      if (current.version !== entry.expected_version) return error(409, 'STALE_REVISION', '条目已更新', {});
+    }
+    const deleted = new Set(body.items.map((item) => item.id));
+    report.items = report.items.filter((row) => !deleted.has(row.id));
+    return json(204, null);
+  }
   if (method === 'DELETE' && correctionMatch) {
     const report = bookReports.get(correctionMatch[1]);
     const item = report?.items.find((row) => row.id === correctionMatch[2]);
@@ -805,17 +862,22 @@ function route(method, pathname, query, body) {
     }
     const document = planningDocuments.get(documentId);
     if (document?.project_id !== projectId) return error(404, 'NOT_FOUND', '文档不存在', {});
+    if (method === 'GET' && query.has('version')) {
+      const old = planningHistory.get(document.id + '/' + query.get('version'));
+      return old ? json(200, old) : error(404, 'NOT_FOUND', '无历史版本', {});
+    }
     if (method === 'GET') return json(200, document);
     if (method === 'PUT') {
       if (body.expected_version !== document.version) {
         return error(409, 'STALE_REVISION', '文档已更新', { current_revision: document.version });
       }
+      planningHistory.set(document.id + '/' + document.version, { ...document });
       Object.assign(document, { title: body.title, content: body.content, formats: body.formats, version: document.version + 1 });
       return json(200, document);
     }
   }
   if (switchProject && method === 'GET') {
-    if (pathname === '/api/projects') return json(200, [projectOut(), switchProject]);
+    if (pathname === '/api/projects') return json(200, [projectOut(), switchProject, ...createdProjects.values()]);
     if (pathname === '/api/chapters/' + switchChapter.id) return json(200, switchChapter);
     const projectPath = '/api/projects/' + switchProject.id;
     if (pathname === projectPath + '/tree') return json(200, {
@@ -840,7 +902,22 @@ function route(method, pathname, query, body) {
   if (method === 'GET' && pathname === '/healthz') {
     return json(200, { status: 'ok', version: '0.3.0-fake', env: 'fake' });
   }
-  if (method === 'GET' && pathname === '/api/projects') return json(200, [projectOut()]);
+  const shelfPath = pathname.match(/^\/api\/projects\/([^/]+)(\/tree)?$/);
+  const shelfProject = shelfPath && createdProjects.get(shelfPath[1]);
+  if (shelfProject) {
+    if (method === 'GET') return json(200, shelfPath[2]
+      ? { project: shelfProject, volumes: [], chapter_count: 0, total_word_count: 0 }
+      : shelfProject);
+    if (method === 'PATCH') {
+      Object.assign(shelfProject, body, { updated_at: now() });
+      return json(200, shelfProject);
+    }
+    if (method === 'DELETE') {
+      createdProjects.delete(shelfProject.id);
+      return json(204, null);
+    }
+  }
+  if (method === 'GET' && pathname === '/api/projects') return json(200, [projectOut(), ...createdProjects.values()]);
   if (method === 'GET' && pathname === `/api/projects/${db.projectId}`) return json(200, projectOut());
   if (method === 'GET' && pathname === `/api/projects/${db.projectId}/tree`) return json(200, treeOut());
   if (method === 'GET' && pathname === '/api/settings/models') {
@@ -1003,7 +1080,7 @@ function route(method, pathname, query, body) {
       write_target_chapter_id: body?.write_target_chapter_id ?? body?.chapter_id ?? null,
       handoff_id: body?.handoff_id ?? null,
       storyline_id: body?.storyline_id ?? null,
-      title: body?.title ?? '新对话',
+      title: body?.title ?? null,
       created_at: now(),
       updated_at: now(),
     };
@@ -1055,6 +1132,7 @@ function route(method, pathname, query, body) {
       if (body?.chapter_id !== undefined) session.chapter_id = body.chapter_id;
       if (body?.write_target_chapter_id !== undefined) session.write_target_chapter_id = body.write_target_chapter_id;
       if (body?.title !== undefined) session.title = body.title;
+      if (body?.model_override !== undefined) session.model_override = body.model_override;
       session.updated_at = now();
       return json(200, sessionOut(session));
     }
@@ -1069,6 +1147,8 @@ function route(method, pathname, query, body) {
     const existing = [...db.runs.values()].find((run) => run.request_key === body?.request_key);
     if (existing) return json(200, { run_id: existing.id, session_id: existing.session_id, status: existing.status, created: false });
 
+    const question = Array.from(String(body?.message ?? '').trim());
+    if (!session.title) session.title = question.slice(0, 8).join('') + (question.length > 8 ? '…' : '');
     const chapterId = body?.target_chapter_id ?? session.write_target_chapter_id ?? null;
     const run = {
       id: uuid(),
@@ -1097,12 +1177,12 @@ function route(method, pathname, query, body) {
       session_id: session.id,
       run_id: run.id,
       role: 'user',
-      parts: [{ type: 'text', text: String(body?.message ?? '') }],
+      parts: [{ type: 'text', text: String(body?.message ?? '') }, ...(body?.selections ?? []).map(item => ({type: 'reference', ...item}))],
       created_at: now(),
     });
     scriptRun(run, {
       message: String(body?.message ?? ''),
-      references: body?.references,
+      references: body?.references, selections: body?.selections,
       targetChapterId: chapterId,
     });
     driveRun(run, switchProject ? 1800 : 25);
@@ -1646,14 +1726,16 @@ function route(method, pathname, query, body) {
 
   // ---- 目录维护：新建作品 / 卷 / 章，重命名章，移动章
   if (method === 'POST' && pathname === '/api/projects') {
-    return json(201, {
+    const project = {
       id: uuid(),
       title: String(body?.title ?? '新作品'),
       description: String(body?.description ?? ''),
       local_only: false,
       created_at: now(),
       updated_at: now(),
-    });
+    };
+    createdProjects.set(project.id, project);
+    return json(201, project);
   }
   if (method === 'POST' && pathname === `/api/projects/${db.projectId}/volumes`) {
     const volume = { id: uuid(), title: String(body?.title ?? '新卷'), order_index: 999, chapter_count: 0 };
@@ -1829,7 +1911,9 @@ function streamRun(request, response, runId, after) {
 }
 
 if (switchProject) {
-  const id = seedConversation('乙会话', [{ role: 'assistant', text: '乙会话独有消息' }]);
+  const id = seedConversation('乙会话', Array.from({ length: 30 }, (_, index) => ({
+    role: 'assistant', text: `乙会话独有消息 ${index + 1}`,
+  })));
   Object.assign(db.sessions.get(id), {
     project_id: switchProject.id,
     write_target_chapter_id: switchChapter.id,

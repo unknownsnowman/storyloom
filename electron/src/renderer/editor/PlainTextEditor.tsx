@@ -43,17 +43,18 @@ function paragraphStyle(attrs: Record<string, unknown>): ParagraphStyle {
 }
 
 const textHighlights = new PluginKey<DecorationSet>('textHighlights');
+const proposalHighlights = new PluginKey<DecorationSet>('proposalHighlights');
 const TextHighlights = Extension.create({
   name: 'textHighlights',
   addProseMirrorPlugins() {
-    return [new Plugin<DecorationSet>({
-      key: textHighlights,
+    return [textHighlights, proposalHighlights].map(key => new Plugin<DecorationSet>({
+      key,
       state: {
         init: () => DecorationSet.empty,
-        apply: (tr, previous) => tr.getMeta(textHighlights) ?? previous.map(tr.mapping, tr.doc),
+        apply: (tr, previous) => tr.getMeta(key) ?? previous.map(tr.mapping, tr.doc),
       },
-      props: { decorations: (state) => textHighlights.getState(state) },
-    })];
+      props: { decorations: (state) => key.getState(state) },
+    }));
   },
 });
 
@@ -172,6 +173,10 @@ export interface EditorHandle {
   getSelectionUtf16: (text: string) => Utf16Range | null;
   /** 在末尾追加文本（自检与快速录入用；等同作者把光标放到末尾打字） */
   insertText: (text: string) => void;
+  previewRange: (range: Utf16Range | null, replacement?: string) => void;
+  trackRange: (id: string, start: number, end: number) => void;
+  trackedRange: (id: string) => Utf16Range | null;
+  replaceSelectionText: (start: number, end: number, original: string, replacement: string) => boolean;
   /** 按正文 UTF-16 区间选中（自检与"引用回跳"用；E3 会用它高亮证据） */
   selectPlainTextRange: (start: number, end: number) => void;
   /** 用后端正文替换编辑器内容（不触发"变脏"） */
@@ -184,6 +189,7 @@ export interface EditorHandle {
 export interface EditorProps {
   initialText: string;
   tools?: ReactNode;
+  saveButton?: ReactNode;
   toolsEnabled?: boolean;
   toolPrefix?: string;
   initialFormats?: InlineFormat[];
@@ -198,7 +204,7 @@ export interface EditorProps {
 }
 
 export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function PlainTextEditor(
-  { initialText, initialFormats = [], editable, onChange, tools, toolsEnabled = true, toolPrefix = '', citationRanges = [], testId = 'chapter-editor', onCitationClick },
+  { initialText, initialFormats = [], editable, onChange, tools, saveButton, toolsEnabled = true, toolPrefix = '', citationRanges = [], testId = 'chapter-editor', onCitationClick },
   ref,
 ) {
   const host = useRef<HTMLDivElement | null>(null);
@@ -217,6 +223,7 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
     setHistory((previous) => previous.undo === undo && previous.redo === redo ? previous : { undo, redo });
   };
   const applying = useRef(false);
+  const anchors = useRef(new Map<string, { from: number; to: number }>());
 
   useEffect(() => {
     if (!host.current) return;
@@ -232,7 +239,15 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
         // ProseMirror 的 handleClick 只在能解析出坐标时才触发，合成事件/键盘辅助都会漏
 
       },
-      onTransaction: ({ editor: current }) => syncHistory(current),
+      onTransaction: ({ editor: current, transaction }) => {
+        syncHistory(current);
+        if (!transaction.docChanged) return;
+        if (applying.current) anchors.current.clear();
+        for (const anchor of anchors.current.values()) {
+          anchor.from = transaction.mapping.map(anchor.from, 1);
+          anchor.to = transaction.mapping.map(anchor.to, -1);
+        }
+      },
       onUpdate: ({ editor: current }) => {
         if (applying.current) return;
         const text = docToPlainText(current.state.doc);
@@ -343,12 +358,54 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
         const end = instance.state.doc.content.size - 1;
         instance.view.dispatch(instance.state.tr.insertText(text, end).scrollIntoView());
       },
+      previewRange: (range, replacement) => {
+        const instance = editor.current;
+        if (!instance) return;
+        const decorations: Decoration[] = [];
+        if (range && replacement) {
+          const position = positions(instance);
+          const from = position(range.start);
+          const to = position(range.end);
+          decorations.push(Decoration.inline(from, to, { class: 'clip-original' }));
+          decorations.push(Decoration.widget(to, () => {
+            const element = document.createElement('ins');
+            element.className = 'clip-replacement';
+            element.textContent = replacement;
+            return element;
+          }));
+        }
+        instance.view.dispatch(instance.state.tr.setMeta(proposalHighlights,
+          DecorationSet.create(instance.state.doc, decorations)));
+      },
+      trackRange: (id, start, end) => {
+        const instance = editor.current;
+        if (!instance) return;
+        const doc = instance.state.doc as never;
+        anchors.current.set(id, { from: pmPosForOffset(doc, start), to: pmPosForOffset(doc, end) });
+      },
+      trackedRange: id => {
+        const instance = editor.current;
+        const anchor = anchors.current.get(id);
+        if (!instance || !anchor) return null;
+        if (anchor.to <= anchor.from) return { start: 0, end: 0 };
+        return selectionToUtf16(instance.state.doc as never, anchor.from, anchor.to);
+      },
+      replaceSelectionText: (start, end, original, replacement) => {
+        const instance = editor.current;
+        if (!instance?.isEditable || docToPlainText(instance.state.doc).slice(start, end) !== original) return false;
+        const position = (offset: number) => pmPosForOffset(instance.state.doc as never, offset);
+        const transaction = closeHistory(instance.state.tr);
+        transaction.insertText(replacement, position(start), position(end));
+        instance.view.dispatch(transaction.scrollIntoView());
+        instance.view.dispatch(closeHistory(instance.state.tr));
+        return true;
+      },
       selectPlainTextRange: (start: number, end: number) => {
         const instance = editor.current;
         if (!instance) return;
         const from = pmPosForOffset(instance.state.doc as never, start);
         const to = pmPosForOffset(instance.state.doc as never, end);
-        instance.commands.setTextSelection({ from, to: Math.max(from, to) });
+        instance.chain().setTextSelection({ from, to: Math.max(from, to) }).scrollIntoView().run();
       },
       focus: (position = 'end') => editor.current?.commands.focus(position),
       undo: () => editor.current?.commands.undo(),
@@ -404,7 +461,7 @@ export const PlainTextEditor = forwardRef<EditorHandle, EditorProps>(function Pl
 
   return (
     <EditorTools session={toolSession} actions={actions} history={history} editable={editable}
-      enabled={toolsEnabled} text={toolText} formatControls={tools} prefix={toolPrefix}>
+      enabled={toolsEnabled} text={toolText} formatControls={tools} saveButton={saveButton} prefix={toolPrefix}>
       <div ref={host} data-testid="editor-host" />
     </EditorTools>
   );

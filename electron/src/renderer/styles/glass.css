@@ -1,0 +1,46 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
+@source "../components/Glass.tsx";
+@source "../components/StorylineTimeline.tsx";
+
+.wm-glass {
+  --glass-rgb: 255, 255, 255;
+  --glass-text: #202744;
+  --glass-muted: #505b77;
+  --glass-focus: #4656bb;
+  background: rgba(var(--glass-rgb), 0.1);
+  border: 1px solid rgba(var(--glass-rgb), 0.18);
+  backdrop-filter: blur(16px);
+  color: var(--glass-text);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.wm-glass[data-glass-tone="dark"] {
+  --glass-rgb: 0, 0, 0;
+  --glass-text: #f4f5ff;
+  --glass-muted: #c1c9e3;
+  --glass-focus: #b8c1ff;
+}
+
+.wm-glass:hover { background-color: rgba(var(--glass-rgb), 0.2); }
+.wm-glass:focus-visible { outline: 2px solid var(--glass-focus); outline-offset: 2px; }
+.wm-glass-card { border-radius: 20px; box-shadow: 0 18px 45px #292a6021, inset 0 1px #ffffff55; }
+.wm-glass-button { border-radius: 10px; padding: 7px 11px; font: inherit; }
+.wm-glass-input { border-radius: 10px; padding: 9px 12px; font: inherit; }
+.wm-glass-input::placeholder { color: var(--glass-muted); }
+.wm-glass-navbar { padding: 6px; border-radius: 13px; }
+.wm-glass-modal {
+  width: min(420px, calc(100% - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 22px;
+  border-radius: 20px;
+  box-shadow: 0 24px 70px #13193250;
+}
+.wm-glass-modal::backdrop { background: #a0a9cd91; }
+.wm-glass-modal[data-glass-tone="dark"]::backdrop { background: #121a31ae; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wm-glass { transition: none; }
+}

@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # （同一任务被跑两遍既浪费模型调用，也让断言随机失败）
     jobs_autostart: bool = True
     tavily_api_key: SecretStr = SecretStr("")
+    analysis_service_url: str = ""
+    analysis_service_token: SecretStr = SecretStr("")
 
     # --- 向量化（W4 资料库）---
     # 默认走**本地**：资料原文与查询都不出机器（NEXT-WORK §2）。

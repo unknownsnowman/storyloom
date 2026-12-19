@@ -140,6 +140,11 @@ def patch_project(project_id: str, payload: ProjectPatch, session: SessionDep) -
     return project_out(project)
 
 
+@router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(project_id: str, session: SessionDep) -> None:
+    structure.delete_project(session, _uuid(project_id, kind="作品"))
+
+
 @router.get("/projects/{project_id}/tree", response_model=ProjectTreeOut)
 def get_tree(project_id: str, session: SessionDep) -> ProjectTreeOut:
     tree = structure.project_tree(session, _uuid(project_id, kind="作品"))
@@ -380,8 +385,21 @@ def create_planning_document(project_id: uuid.UUID, payload: PlanningCreate, ses
 
 
 @router.get("/projects/{project_id}/planning-documents/{document_id}", response_model=PlanningDetail)
-def get_planning_document(project_id: uuid.UUID, document_id: uuid.UUID, session: SessionDep) -> PlanningDetail:
-    return PlanningDetail.model_validate(planning.get_document(session, project_id, document_id))
+def get_planning_document(
+    project_id: uuid.UUID, document_id: uuid.UUID, session: SessionDep, version: int | None = None
+) -> PlanningDetail:
+    document = planning.get_document(session, project_id, document_id)
+    detail = PlanningDetail.model_validate(document)
+    if version is None or version == document.version:
+        return detail
+    from wenmo.core.errors import not_found
+    from wenmo.storage.models.writing import PlanningHistory
+
+    historical = session.get(PlanningHistory, (document.id, version))
+    if historical is None:
+        raise not_found("历史版本", document.id)
+    return PlanningDetail(id=document.id, project_id=project_id, kind=document.kind, title=historical.title,
+                          version=version, content=historical.content, formats=historical.formats)
 
 
 @router.put("/projects/{project_id}/planning-documents/{document_id}", response_model=PlanningDetail)

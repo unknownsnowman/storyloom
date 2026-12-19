@@ -25,13 +25,18 @@ from wenmo.core.errors import ApiError
 ALL_TOOLS = (
     "novel_get_context",
     "chapter_read",
+    "asset_search",
     "reference_search", "web_search",
     "candidate_list",
     "chapter_propose",
     "candidate_apply",
+    "book_analysis_submit",
+    "book_analysis_status",
+    "book_analysis_results",
+    "selection_read", "document_read", "document_propose",
 )
 WRITE_TOOLS = ("chapter_propose", "candidate_apply")
-READ_TOOLS = ("novel_get_context", "chapter_read", "reference_search", "web_search", "candidate_list")
+TOOLS_WITHOUT_CHAPTER_WRITE = tuple(name for name in ALL_TOOLS if name not in WRITE_TOOLS)
 
 
 def tools_by_name() -> dict[str, ToolSpec]:
@@ -54,7 +59,7 @@ def test_discuss_intent_denies_write_with_intent_reason() -> None:
     auth = auth_for("第三章写得怎么样？")
     assert auth.intent is Intent.discuss
     assert auth.grants["write_content"] is False
-    assert auth.allowed_tools == READ_TOOLS
+    assert auth.allowed_tools == TOOLS_WITHOUT_CHAPTER_WRITE
     assert [(item.tool, item.reason) for item in auth.denied_tools] == [(name, REASON_INTENT) for name in WRITE_TOOLS]
 
 
@@ -97,7 +102,7 @@ def test_ensure_tool_allowed_raises_403_with_context() -> None:
 def test_allowed_tool_specs_filters_for_model() -> None:
     auth = auth_for("评价一下这段描写")
     names = [tool.name for tool in allowed_tool_specs(auth, builtin_tools())]
-    assert names == list(READ_TOOLS)
+    assert names == list(TOOLS_WITHOUT_CHAPTER_WRITE)
 
 
 def test_permission_level_deny_is_independent_from_write_grant() -> None:
@@ -139,8 +144,9 @@ def test_confirm_flag_is_independent_of_authorization() -> None:
 def test_tools_have_expected_permission_shape() -> None:
     by_name = tools_by_name()
     assert list(by_name) == list(ALL_TOOLS)
-    for name in READ_TOOLS:
+    for name in TOOLS_WITHOUT_CHAPTER_WRITE:
         assert by_name[name].requires_write is False
+    assert by_name["book_analysis_submit"].always_confirm is True
     for name in WRITE_TOOLS:
         assert by_name[name].requires_write is True
         assert by_name[name].permission[PermissionLevel.review] is Access.deny

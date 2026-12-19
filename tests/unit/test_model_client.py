@@ -78,11 +78,16 @@ def test_chat_completion_parses_tool_calls_and_sends_tools() -> None:
         assert [item["function"]["name"] for item in body["tools"]] == [
             "novel_get_context",
             "chapter_read",
+            "asset_search",
             "reference_search",
-        "web_search",
+            "web_search",
             "candidate_list",
             "chapter_propose",
             "candidate_apply",
+            "book_analysis_submit",
+            "book_analysis_status",
+            "book_analysis_results",
+            "selection_read", "document_read", "document_propose",
         ]
         # 本地端点不塞 thinking（只有 D28 指定的厂商才塞）
         assert "thinking" not in body

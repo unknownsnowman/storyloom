@@ -59,13 +59,11 @@ from wenmo.agent.tools.spec import ToolContext, ToolResult, ToolSpec
 from wenmo.core.enums import LOCAL_USER_ID, RunStatus, ToolCallStatus
 from wenmo.core.errors import ApiError
 from wenmo.memory import handoff as handoff_service
-from wenmo.memory import recall as recall_service
 from wenmo.models.client import ChatReply, ToolCallRequest, chat_completion
 from wenmo.models.credentials import ResolvedModel, resolve_model
 from wenmo.models.policy import enforce_local_only
 from wenmo.models.usage import usage_scope
 from wenmo.storage.models.agent import AgentMessage, AgentRun, AgentSession, ToolCall
-from wenmo.storage.models.writing import Chapter
 from wenmo.storage.session import SessionLocal
 from wenmo.storyline import context as storyline_context
 
@@ -75,7 +73,17 @@ SYSTEM_PROMPT = (
     "你是中文长篇小说写作助手，服务一位正在写长篇的作者。"
     "需要看目录或读正文时调用工具；要改正文时先用 chapter_propose 生成候选，"
     "由作者在编辑器里确认，**不要**声称自己已经写入正文。"
+    "收到选区时用 selection_read 阅读快照。标记请改写的选区必须用 document_propose 提交完整替换文本，"
+    "由作者预览并接受；只读引用用于讨论或作为创作参考。需要读取已保存的大纲、设计集时调用 document_read。"
     "如果某个操作没有获得授权，如实说明，不要自行改写用户的意图。"
+    "回答作品已有设定，或续写、改写需要依赖设定时，先调用 asset_search 核对。"
+    "若缺失的设定会影响写作，向作者确认。"
+    "直接回答作者的问题。正文省略检索次数、空结果、工具状态与无关的来源声明。"
+    "只有作者询问检索情况，或资料缺口直接影响结论时，才简短说明。"
+    "正文可使用 Markdown。引用实际使用的来源时，可在相关说法后标 [1]、[2]，"
+    "并在回复末尾以‘### 参考资料’和编号列表列出对应出处。"
+    "作品资产来源用工具返回的资产名与章节标题，资料库来源用文件名和出处，网页来源用标题和链接。"
+    "没有使用来源时省略参考资料小节，不要编造引文或链接。"
 )
 
 DEFAULT_FINAL_TEXT = "（这次没有产生回复文本）"
@@ -136,7 +144,6 @@ def run_loop(
     tools = allowed_tool_specs(authorization, tool_registry.all())
 
     user_text = _user_text(session, run)
-    memory_block, memory_sources = _memory_context(session, agent_session, run=run, user_text=user_text)
     progress = _progress_context(session, agent_session, run=run)
     handoff_summary = handoff_service.summary_of(session, agent_session.handoff_id)
     plan: ContextPlan = build_context(
@@ -148,8 +155,6 @@ def run_loop(
         references=_explicit_references(session, run),
         budget_tokens=settings.context_budget_tokens,
         exclude_run_id=run.id,
-        memory_block=memory_block,
-        memory_sources=memory_sources,
         storyline_block=progress.block,
         storyline_sources=[
             ContextSource(
@@ -538,9 +543,17 @@ def _user_text(session: Session, run: AgentRun) -> str:
     ).first()
     if message is None:
         return ""
+    selections = [part for part in message.parts if part.get("type") == "reference" and "snapshot" in part]
     for part in message.parts:
-        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
-            return str(part["text"])
+        if part.get("type") == "text" and isinstance(part.get("text"), str):
+            question = str(part["text"])
+            if selections:
+                labels = [
+                    f"{item['reference_id']} {item['label']} " + ("请改写" if item["rewrite"] else "只读")
+                    for item in selections
+                ]
+                return question + "\n【本次选区，先调用 selection_read 读取】\n" + "\n".join(labels)
+            return question
     return ""
 
 
@@ -560,48 +573,6 @@ def _progress_context(
         storyline_ids=frozen,
         cutoff=run.plot_cutoff_chapter_index,
     )
-
-
-def _memory_context(
-    session: Session,
-    agent_session: AgentSession,
-    *,
-    run: AgentRun,
-    user_text: str,
-) -> tuple[str, list[ContextSource]]:
-    """召回参与写作的资产（只含已确认 + 有有效证据），拼成背景块与来源清单。"""
-    if agent_session.project_id is None:
-        return "", []
-    match_text = user_text
-    chapter_id = run.target_chapter_id or agent_session.chapter_id
-    if chapter_id is not None:
-        title = session.scalars(select(Chapter.title).where(Chapter.id == chapter_id)).first()
-        if title:
-            match_text = f"{match_text} {title}"
-    recalled = recall_service.recall(
-        session,
-        project_id=agent_session.project_id,
-        text=match_text,
-        chapter_id=chapter_id,
-    )
-    if not recalled:
-        return "", []
-    block = recall_service.render_context_block(recalled)
-    sources = [
-        ContextSource(
-            kind="asset",
-            order=0,
-            ref_id=str(item.asset.id),
-            label=f"{item.asset.kind}/{item.asset.name}",
-            revision=None,
-            chars=len(item.version.summary) if item.version is not None else 0,
-            tokens=0,
-            included=True,
-            omitted_reason=None,
-        )
-        for item in recalled
-    ]
-    return block, sources
 
 
 def _explicit_references(session: Session, run: AgentRun) -> list[ExplicitReference]:

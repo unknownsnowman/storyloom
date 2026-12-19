@@ -36,11 +36,16 @@ def test_builtin_tools_satisfy_contract() -> None:
     assert registry.names() == [
         "novel_get_context",
         "chapter_read",
+        "asset_search",
         "reference_search",
         "web_search",
         "candidate_list",
         "chapter_propose",
         "candidate_apply",
+        "book_analysis_submit",
+        "book_analysis_status",
+        "book_analysis_results",
+        "selection_read", "document_read", "document_propose",
     ]
     for tool in registry.all():
         assert validate_tool(tool) == [], tool.name

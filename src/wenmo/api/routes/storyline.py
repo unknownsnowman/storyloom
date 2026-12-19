@@ -98,6 +98,7 @@ def _snapshot_out(snapshot: StorylineSnapshot) -> SnapshotOut:
         created_at=snapshot.created_at.isoformat(),
         counts=storyline_service.section_counts(entries),
         entries=entries,
+        character_graph=snapshot.character_graph,
     )
 
 

@@ -103,6 +103,7 @@ const SAMPLES: Record<string, ActionRequest> = {
   'runs.events': { action: 'runs.events', runId, after: 0 },
   'runs.stop': { action: 'runs.stop', runId },
   'projects.patch': { action: 'projects.patch', projectId, localOnly: true },
+  'projects.delete': { action: 'projects.delete', projectId },
   'settings.credentials': { action: 'settings.credentials' },
   'settings.createCredential': {
     action: 'settings.createCredential',

@@ -10,21 +10,24 @@ import { ArrowUp, ChevronDown, Crosshair, Forward, MessageSquare, Plus, SlidersH
  * - **候选不进对话流**：工具卡里只放"有个候选可以看"，正文永远在编辑器里
  */
 
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { errorText } from '../../shared/errors.ts';
 import type { RunView } from '../../shared/agent.ts';
 import type { ChapterNode } from '../../shared/types.ts';
 import { UsageSummary } from './UsageSummary.tsx';
+import { AssistantMarkdown } from './AssistantMarkdown.tsx';
 
 export interface ChatMessage {
   id: string;
+  run_id?: string | null;
   role: string;
   parts: Array<Record<string, unknown>>;
   created_at: string;
 }
 
 export interface AgentSessionView {
+  model_override?: { credential_id: string; model_name: string } | null;
   id: string;
   project_id: string | null;
   chapter_id: string | null;
@@ -51,6 +54,13 @@ export interface AgentPanelProps {
   targetChapter: ChapterNode | null;
   currentChapter: ChapterNode | null;
   selectionLabel: string | null;
+  attachments: React.ReactNode;
+  composeRequest: { sessionId: string; text: string } | null;
+  onComposed: () => void;
+  onRename: () => void;
+  onSetDefault: () => void;
+  onLocate: (part: Record<string, unknown>) => void;
+  onPreview: (id: string, replacement: string) => void;
   handoffLabel: string | null;
   storylines: Array<{ id: string; title: string; status: string }>;
   busy: boolean;
@@ -66,6 +76,7 @@ export interface AgentPanelProps {
   onStop: () => void;
   onConfirmCall: (callId: string) => void;
   onOpenCandidate: (candidateId: string) => void;
+  onOpenBookAnalysis?: (() => void) | undefined;
   /** 工具命中的资料片段：在浮窗里打开原文（E4 自动检索的回跳路径） */
   onOpenHit?: ((hit: { documentId: string; start: number }) => void) | undefined;
 }
@@ -77,9 +88,39 @@ function messageText(message: ChatMessage): string {
     .join('\n');
 }
 
+function analysisRequestLabel(args: Record<string, unknown>): string {
+  const chapter = (value: unknown, fallback: string) => value == null ? fallback
+    : typeof value === 'number' && Number.isInteger(value) && value > 0 ? `第 ${value} 章` : '章节待核对';
+  const mode = args.mode === 'overview' ? '快速预览' : args.mode === 'continuous' ? '连续概览'
+    : args.mode === 'detailed' ? '细粒度分析' : '分析策略待核对';
+  const start = chapter(args.start_chapter, '开头');
+  const end = chapter(args.end_chapter, '结尾');
+  const scope = start === '开头' && end === '结尾' ? '全书' : `${start}至${end}`;
+  const angleNames: Record<string, string> = {
+    storyline: '故事线', character: '角色', relation: '关系', setting: '世界设定',
+    event: '关键事件', foreshadow: '伏笔', scene: '场景',
+  };
+  const angles = args.mode === 'detailed' && Array.isArray(args.angles)
+    ? args.angles.filter((angle): angle is string => typeof angle === 'string' && Object.hasOwn(angleNames, angle))
+      .map((angle) => angleNames[angle]).join('、')
+    : '';
+  return `${mode} · ${scope}${angles ? ` · ${angles}` : ''}${args.character_arcs === true ? ' · 含角色故事线' : ''}`;
+}
+
 export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
-  const [draft, setDraft] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftKey = props.session?.id ?? '';
+  const draft = drafts[draftKey] ?? '';
+  const setDraft = (text: string) => setDrafts(previous => ({ ...previous, [draftKey]: text }));
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useLayoutEffect(() => {
+    const request = props.composeRequest;
+    if (!request || request.sessionId !== draftKey) return;
+    if (!draft && request.text) setDraft(request.text);
+    inputRef.current?.focus();
+    props.onComposed();
+  }, [props.composeRequest, draftKey]);
 
   const running = props.run.status === 'running' || props.run.status === 'stopping';
   const canSend = Boolean(props.session) && !running && draft.trim().length > 0 && !props.busy;
@@ -96,6 +137,27 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
     () => props.messages.filter((message) => messageText(message).trim().length > 0 || message.role === 'user'),
     [props.messages],
   );
+  const savedReply = props.run.runId
+    ? history.findLast((message) => message.role === 'assistant' && message.run_id === props.run.runId)
+    : undefined;
+  const replyText = savedReply ? messageText(savedReply) : props.run.text;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const sessionId = props.session?.id;
+  const hasHistory = history.length > 0;
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    if (!viewport || !sessionId || !hasHistory) return;
+    // 历史可能在停靠面板隐藏时加载，等面板可见后只定位一次。
+    const restore = () => {
+      if (!viewport.clientHeight) return;
+      viewport.scrollTop = viewport.scrollHeight;
+      observer.disconnect();
+    };
+    const observer = new ResizeObserver(restore);
+    observer.observe(viewport);
+    restore();
+    return () => observer.disconnect();
+  }, [sessionId, hasHistory]);
 
   const send = (): void => {
     if (!canSend) return;
@@ -106,7 +168,7 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
 
   return (
     <section className="agent-panel" data-testid="agent-panel">
-      <div className="agent-scroll" tabIndex={0} aria-label="对话内容与设置">
+      <div ref={scrollRef} className="agent-scroll" tabIndex={0} aria-label="对话内容与设置">
         <header className="agent-head">
           {props.navigationInSidebar ? (
             <span className="agent-session-title" title={props.session?.title || undefined}>
@@ -127,6 +189,7 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
             ))}
             {props.sessions.length === 0 ? <option value="">（还没有会话）</option> : null}
           </select>
+          {props.session && <button type="button" title="重命名会话" aria-label="重命名会话" onClick={props.onRename}>✎</button>}
           <button type="button" onClick={props.onNewSession} data-testid="new-session" aria-label="新建对话" title="新建对话"><Plus size={16} /></button>
           </>}
           <span className="grow" />
@@ -202,14 +265,23 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
               </button>
             </div>
           )}
-          {history.map((message) => (
+          {history.filter((message) => message.id !== savedReply?.id).map((message) => (
             <div key={message.id} className={`bubble bubble-${message.role}`} data-testid={`message-${message.role}`}>
-              {messageText(message)}
+              {message.parts.filter(part => part.type === 'selection_proposal').map((part, index) =>
+                <button key={index} type="button" onClick={() => props.onPreview(String(part.reference_id), String(part.replacement))}>
+                  查看选区改稿</button>)}
+              {message.parts.filter(part => part.snapshot && part.reference_id).map(part =>
+                <button key={String(part.reference_id)} className="selection-link" title={String(part.snapshot)}
+                  onClick={() => props.onLocate(part)}>↗ {String(part.label)}</button>)}
+              {message.role === 'assistant' ? <AssistantMarkdown text={messageText(message)} /> : messageText(message)}
             </div>
           ))}
 
           {props.run.toolCalls.map((call) => (
             <div key={call.callId} className="tool-card" data-testid={`tool-card-${call.tool}`}>
+              {call.tool === 'document_propose' && call.status === 'done' &&
+                <button type="button" onClick={() => props.onPreview(String(call.args.reference_id), String(call.args.replacement))}>
+                  查看选区改稿</button>}
               <div className="tool-head">
                 <strong>{call.title}</strong>
                 <span className={`tool-status tool-${call.status}`}>
@@ -224,8 +296,13 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
                         : '失败'}
                 </span>
               </div>
+              {call.tool === 'book_analysis_submit' && call.status === 'pending' ? (
+                <p className="hint">{analysisRequestLabel(call.args)}</p>
+              ) : null}
               {call.summary ? <p className="hint">{call.summary}</p> : null}
-              {call.failureCode && (call.tool !== 'web_search' || !call.summary) ? <p className="warn-text">{errorText(call.failureCode)}</p> : null}
+              {call.failureCode && <p className="warn-text" hidden={
+                Boolean(call.summary) && (call.tool === 'web_search' || call.tool.startsWith('book_analysis_'))
+              }>{errorText(call.failureCode)}</p>}
               <div className="tool-actions">
                 {call.needsConfirmation && call.status === 'pending' ? (
                   <button type="button" onClick={() => props.onConfirmCall(call.callId)} data-testid={`confirm-${call.callId}`}>
@@ -273,13 +350,16 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
                     查看候选
                   </button>
                 ) : null}
+                {call.status === 'done' && call.tool.startsWith('book_analysis_') && props.onOpenBookAnalysis ? (
+                  <button type="button" onClick={props.onOpenBookAnalysis}>打开全书分析</button>
+                ) : null}
               </div>
             </div>
           ))}
 
-          {props.run.text ? (
-            <div className="bubble bubble-assistant" data-testid="run-text">
-              {props.run.text}
+          {replyText ? (
+            <div className="bubble bubble-assistant" data-testid={savedReply ? 'message-assistant' : 'run-text'}>
+              <AssistantMarkdown text={replyText} />
             </div>
           ) : null}
         </div>
@@ -338,6 +418,7 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
 
       <div className="agent-input">
         <div className="agent-composer">
+          {props.attachments}
           {props.selectionLabel ? (
             <span className="reference-chip" data-testid="selection-reference">
               引用选区：{props.selectionLabel}
@@ -347,7 +428,8 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
             ref={inputRef}
             rows={3}
             aria-label="输入对话消息"
-            placeholder="聊聊你的作品…"
+            placeholder={props.session ? "聊聊你的作品…" : "请先选择或新建会话"}
+            disabled={!props.session}
             value={draft}
             data-testid="agent-input"
             onChange={(event) => setDraft(event.target.value)}
@@ -362,6 +444,7 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
             <span className="agent-composer-shortcut hint" aria-hidden="true">Ctrl + Enter</span>
             <span className="grow" />
             <select
+              disabled={props.busy || !props.session}
               data-testid="model-select"
               aria-label="对话模型"
               title={props.modelOverride?.modelName ?? defaultModel ?? '默认模型未设置'}
@@ -372,12 +455,20 @@ export function AgentPanel(props: AgentPanelProps): React.JSX.Element {
               }}
             >
               <option value="">{defaultModel ? `默认 · ${defaultModel}` : '默认模型未设置'}</option>
+              {props.modelOverride && !props.models.some(option => option.credential_id === props.modelOverride?.credentialId &&
+                option.model_name === props.modelOverride.modelName) &&
+                <option disabled value={props.modelOverride.credentialId + '|' + props.modelOverride.modelName}>模型不可用，请重新选择</option>}
               {props.models.map((option) => (
                 <option key={`${option.credential_id}|${option.model_name}`} value={`${option.credential_id}|${option.model_name}`}>
                   {option.credential_label} · {option.model_name}
                 </option>
               ))}
             </select>
+            <button type="button" aria-label="设为全局默认模型" title="将当前模型设为全局默认"
+              disabled={!props.modelOverride} onClick={props.onSetDefault}>
+              {!props.modelOverride || props.models.some(m => m.is_default && m.credential_id === props.modelOverride?.credentialId &&
+                m.model_name === props.modelOverride.modelName) ? '★' : '☆'}
+            </button>
             {running && (
               <button type="button" className="danger" onClick={props.onStop} disabled={props.run.status === 'stopping'} data-testid="stop-run">
                 停止

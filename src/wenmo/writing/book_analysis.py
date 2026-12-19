@@ -8,6 +8,7 @@ import unicodedata
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from typing import Any
 
 from sqlalchemy import select
@@ -41,13 +42,11 @@ SYSTEM_PROMPT = """你在梳理一部完整小说，这是按阅读顺序提供�
 只输出最重要的条目，最多 20 条。没有可靠信息时返回 {"items":[]}。"""
 
 
-def latest_job(session: Session, project_id: uuid.UUID) -> Job | None:
-    return session.scalars(
-        select(Job)
-        .where(Job.kind == JobKind.analyze_book, Job.project_id == project_id)
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .limit(1)
-    ).first()
+def latest_job(session: Session, project_id: uuid.UUID, *, active_only: bool = False) -> Job | None:
+    statement = select(Job).where(Job.kind == JobKind.analyze_book, Job.project_id == project_id)
+    if active_only:
+        statement = statement.where(Job.status.in_((JobStatus.pending, JobStatus.running)))
+    return session.scalars(statement.order_by(Job.created_at.desc(), Job.id.desc()).limit(1)).first()
 
 
 def is_interrupted(job: Job) -> bool:
@@ -62,7 +61,11 @@ def queue_analysis(
     angles: set[str] | None = None,
     start_chapter: int | None = None,
     end_chapter: int | None = None,
+    character_arcs: bool = False,
+    request_id: uuid.UUID | None = None,
 ) -> Job:
+    if character_arcs and mode != "continuous":
+        raise ApiError(422, "BOOK_ANALYSIS_MODE", "角色故事线需要使用连续概览")
     selected = (
         OVERVIEW_KINDS
         if mode == "overview"
@@ -80,13 +83,12 @@ def queue_analysis(
     project = session.scalars(select(Project).where(Project.id == project_id).with_for_update()).first()
     if project is None:
         raise not_found("作品", project_id)
-    previous = latest_job(session, project_id)
-    if previous and previous.status in {JobStatus.pending, JobStatus.running}:
-        # A completed model call has a short timeout. A much older heartbeat means the worker exited.
-        if is_interrupted(previous):
-            previous.status = JobStatus.pending
-            previous.stage = "resuming"
-            session.commit()
+    previous = latest_job(session, project_id, active_only=True)
+    if previous and request_id is None and is_interrupted(previous):
+        # The analysis page's existing Continue action resumes the interrupted task.
+        previous.status = JobStatus.pending
+        previous.stage = "resuming"
+        session.commit()
         return previous
     chapters = [
         {
@@ -118,12 +120,42 @@ def queue_analysis(
         if not chapters:
             raise ApiError(422, "BOOK_ANALYSIS_EMPTY", "选定范围没有已保存的正文")
         scope = (chapters[0]["index"], chapters[-1]["index"])
-    model = resolve_model(session)
-    enforce_local_only(session, project_id=project_id, model=model, tool="analyze_book")
     count = len(chapters)
     if mode == "overview" and count > OVERVIEW_CHAPTERS:
         chapters = [chapters[i * (count - 1) // (OVERVIEW_CHAPTERS - 1)] for i in range(OVERVIEW_CHAPTERS)]
+    payload = {
+        "chapters": chapters,
+        "mode": mode,
+        "angles": sorted(selected),
+        "total_chapters": total_chapters,
+        "scope": list(scope),
+    }
+    if character_arcs:
+        payload["character_arcs"] = True
+    if previous:
+        matches = (
+            analysis_scope(previous.payload) == scope
+            and previous.payload.get("mode", "detailed") == mode
+            and set(previous.payload.get("angles", DETAILED_KINDS)) == selected
+            and previous.payload.get("chapters") == chapters
+            and bool(previous.payload.get("character_arcs")) == character_arcs
+        )
+        if not matches:
+            raise ApiError(
+                409, "BOOK_ANALYSIS_BUSY", "这部作品已有不同的分析任务，请等它完成后再提交",
+                context={"job_id": str(previous.id)},
+            )
+        if is_interrupted(previous):
+            previous.status = JobStatus.pending
+            previous.stage = "resuming"
+            session.commit()
+        return previous
+    model = resolve_model(session)
+    enforce_local_only(session, project_id=project_id, model=model, tool="analyze_book")
     key = uuid.uuid4().hex
+    if request_id is not None:
+        fingerprint = sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        key = f"{request_id.hex}:{fingerprint}"
     return scheduler.enqueue(
         session,
         kind=JobKind.analyze_book,
@@ -131,13 +163,7 @@ def queue_analysis(
         project_id=project_id,
         target_type="project",
         target_id=str(project_id),
-        payload={
-            "chapters": chapters,
-            "mode": mode,
-            "angles": sorted(selected),
-            "total_chapters": total_chapters,
-            "scope": list(scope),
-        },
+        payload=payload,
     ).job
 
 
@@ -242,14 +268,19 @@ def _merge(
         result["evidence"].append(evidence)
 
 
-def list_findings(session: Session, project_id: uuid.UUID) -> list[BookFinding]:
-    return list(
-        session.scalars(
-            select(BookFinding)
-            .where(BookFinding.project_id == project_id)
-            .order_by(BookFinding.scope_start, BookFinding.scope_end, BookFinding.kind, BookFinding.title, BookFinding.id)
-        )
+def list_findings(
+    session: Session, project_id: uuid.UUID, *, scope: tuple[int, int] | None = None,
+    visible_only: bool = False, offset: int = 0, limit: int | None = None,
+) -> list[BookFinding]:
+    statement = select(BookFinding).where(BookFinding.project_id == project_id)
+    if scope is not None:
+        statement = statement.where(BookFinding.scope_start == scope[0], BookFinding.scope_end == scope[1])
+    if visible_only:
+        statement = statement.where(BookFinding.hidden.is_(False))
+    statement = statement.order_by(
+        BookFinding.scope_start, BookFinding.scope_end, BookFinding.kind, BookFinding.title, BookFinding.id,
     )
+    return list(session.scalars(statement.offset(offset).limit(limit)))
 
 
 def _publish(
@@ -454,19 +485,26 @@ def correct_finding(
 
 
 def delete_finding(session: Session, project_id: uuid.UUID, finding_id: uuid.UUID, expected_version: int) -> None:
+    delete_findings(session, project_id, {finding_id: expected_version})
+
+
+def delete_findings(session: Session, project_id: uuid.UUID, versions: dict[uuid.UUID, int]) -> None:
     if session.get(Project, project_id, with_for_update=True) is None:
         raise not_found("作品", project_id)
     job = latest_job(session, project_id)
     if job and job.status in {JobStatus.pending, JobStatus.running}:
         raise ApiError(409, "BOOK_ANALYSIS_RUNNING", "分析进行中，完成后可删除条目")
-    row = session.scalars(select(BookFinding).where(
-        BookFinding.id == finding_id, BookFinding.project_id == project_id
-    ).with_for_update()).first()
-    if row is None:
-        raise not_found("分析条目", finding_id)
-    if row.version != expected_version:
-        raise stale_revision(expected=expected_version, current=row.version)
-    session.delete(row)
+    rows = {row.id: row for row in session.scalars(select(BookFinding).where(
+        BookFinding.id.in_(versions), BookFinding.project_id == project_id
+    ).with_for_update())}
+    for finding_id, expected_version in versions.items():
+        row = rows.get(finding_id)
+        if row is None:
+            raise not_found("分析条目", finding_id)
+        if row.version != expected_version:
+            raise stale_revision(expected=expected_version, current=row.version)
+    for row in rows.values():
+        session.delete(row)
     if job and job.result:
         # A deliberate new analysis can regenerate a deleted result from cached reading notes.
         job.result = {key: value for key, value in job.result.items() if key != "fingerprint"}

@@ -10,9 +10,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChartNoAxesCombined, List } from 'lucide-react';
 
 import { errorText } from '../../shared/errors.ts';
+import type { CharacterGraph } from '../../shared/character-storylines.ts';
+import type { TimelineEntry } from '../../shared/storyline-timeline.ts';
 import { ArchiveDialog } from './ArchiveDialog.tsx';
+import { StorylineTimeline } from './StorylineTimeline.tsx';
 import { call } from '../api/client.ts';
 
 export interface StorylineSummary {
@@ -29,13 +33,9 @@ export interface StorylineSummary {
   pending_archive_count: number;
 }
 
-interface SnapshotEntry {
-  key: string;
+interface SnapshotEntry extends TimelineEntry {
   section: string;
-  section_label: string;
-  title: string;
-  detail: string;
-  plot: { chapter_index: number | null; reveal_at_chapter_index?: number | null };
+  plot: TimelineEntry['plot'] & { reveal_at_chapter_index?: number | null };
   plot_complete: boolean;
   sources?: Array<{ chapter_id: string | null; excerpt: string }>;
 }
@@ -45,6 +45,7 @@ interface SnapshotView {
   summary?: string;
   counts: Record<string, number>;
   entries: SnapshotEntry[];
+  character_graph?: CharacterGraph | null;
 }
 
 export interface StorylineDetail extends StorylineSummary {
@@ -96,6 +97,7 @@ export interface StorylinesTabProps {
   projectId: string | null;
   currentSessionId: string | null;
   onStatus: (text: string) => void;
+  onOpenChapter?: ((chapterId: string) => void) | undefined;
 }
 
 function SnapshotContents({ snapshot, comparison = false }: { snapshot: SnapshotView | null; comparison?: boolean }) {
@@ -127,13 +129,14 @@ function SnapshotContents({ snapshot, comparison = false }: { snapshot: Snapshot
   );
 }
 
-export function StorylinesTab({ projectId, currentSessionId, onStatus }: StorylinesTabProps): React.JSX.Element {
+export function StorylinesTab({ projectId, currentSessionId, onStatus, onOpenChapter }: StorylinesTabProps): React.JSX.Element {
   const [storylines, setStorylines] = useState<StorylineSummary[]>([]);
   const [detail, setDetail] = useState<StorylineDetail | null>(null);
   const [batch, setBatch] = useState<BatchView | null>(null);
   const [rejected, setRejected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(false);
   const [compareId, setCompareId] = useState('');
   const [comparison, setComparison] = useState<StorylineDetail | null>(null);
   const detailRequest = useRef(0);
@@ -275,9 +278,9 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
                 <span className="hint">
                   {' '}
                   · {storyline.status_label} · 快照 v{storyline.current_snapshot_version}
-                  {storyline.chapter_indexes.length
+                  {!showTimeline && (storyline.chapter_indexes.length
                     ? ` · 第 ${Math.min(...storyline.chapter_indexes)}–${Math.max(...storyline.chapter_indexes)} 章`
-                    : ' · 未关联章节'}
+                    : ' · 未关联章节')}
                   {storyline.pending_archive_count ? ` · ${storyline.pending_archive_count} 个批次待处理` : ''}
                 </span>
               </button>
@@ -289,7 +292,25 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
       <div className="storyline-detail" data-testid="storyline-detail">
         {detail ? (
           <>
-            <h3 data-testid="storyline-title">{detail.title}</h3>
+            <div className="storyline-view-head">
+              <h3 data-testid="storyline-title">{detail.title}</h3>
+              <button type="button" className="storyline-view-toggle" aria-pressed={showTimeline}
+                data-testid="storyline-view-toggle" onClick={() => setShowTimeline((current) => !current)}>
+                {showTimeline ? <List size={15} aria-hidden="true" /> : <ChartNoAxesCombined size={15} aria-hidden="true" />}
+                {showTimeline ? '返回列表' : '可视化'}
+              </button>
+            </div>
+            {showTimeline ? (
+              <StorylineTimeline key={`${detail.id}:${detail.current_snapshot_version}`}
+                entries={detail.current_snapshot?.entries ?? []}
+                summary={detail.current_snapshot?.summary?.trim() || detail.description}
+                chapters={detail.chapters}
+                chapterIndexes={detail.chapter_indexes}
+                colorIndex={Math.max(0, storylines.findIndex((line) => line.id === detail.id))}
+                onOpenChapter={onOpenChapter}
+                characterGraph={detail.current_snapshot?.character_graph ?? null}
+              />
+            ) : <div>
             <p className="hint" data-testid="storyline-state">
               {detail.status_label} · 当前快照 v{detail.current_snapshot_version}
               {detail.closed_snapshot_version ? ` · 冻结在 v${detail.closed_snapshot_version}` : ''} ·{' '}
@@ -403,6 +424,7 @@ export function StorylinesTab({ projectId, currentSessionId, onStatus }: Storyli
                 </div>
               </section>
             ) : null}
+            </div>}
           </>
         ) : (
           <p className="hint">选左边一条故事线，看章节、快照与待审批次。</p>

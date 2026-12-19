@@ -21,13 +21,16 @@ from wenmo.core.text import content_hash, count_words
 from wenmo.storage.models.books import BookImport
 from wenmo.storage.models.writing import Chapter, ChapterRevision, Project, Volume
 
-MAX_BOOK_BYTES = 24 * 1024 * 1024
+MAX_BOOK_MB = 100
+MAX_BOOK_BYTES = MAX_BOOK_MB * 1024 * 1024
+BOOK_UPLOAD_LIMIT_MESSAGE = f"小说文件上限为 {MAX_BOOK_MB} MB"
 MAX_EPUB_EXPANDED_BYTES = 128 * 1024 * 1024
 MAX_EPUB_ENTRY_BYTES = 16 * 1024 * 1024
 MAX_CHAPTERS = 5000
 DEFAULT_VOLUME = "第一卷"
 NUMBER = r"[0-9０-９一二三四五六七八九十百千万两零〇壹贰叁肆伍陆柒捌玖拾]+"
 VOLUME = re.compile(rf"^第\s*{NUMBER}\s*[卷部篇](?:\s*.*)?$")
+CHAPTER_NUMBER = re.compile(rf"第\s*{NUMBER}\s*[章节回话]|chapter\s+[0-9ivxlcdm]+[.：:]?", re.IGNORECASE)
 CHAPTER = re.compile(
     rf"^(?:第\s*{NUMBER}\s*[章节回话](?:\s*.*)?|(?:序章|序言|楔子|终章|尾声|后记|番外)(?:\s+.*)?"
     r"|chapter\s+[0-9ivxlcdm]+(?:[\s.:：-].*)?)$",
@@ -35,6 +38,8 @@ CHAPTER = re.compile(
 )
 MARKDOWN_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+MARKDOWN_ROMAN_CHAPTER = re.compile(r"(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})"
+                                   r"(?:IX|IV|V?I{0,3})(?:[.、:：](?:\s+.*)?)?")
 
 
 def _book_error(message: str) -> ApiError:
@@ -47,21 +52,49 @@ def _split_text(
     default_title: str = "正文",
     default_volume: str = DEFAULT_VOLUME,
     markdown: bool = False,
+    html_subtitles: set[tuple[str, str]] | None = None,
+    navigation_title: str = "",
 ) -> list[dict[str, str]]:
     chapters: list[dict[str, str]] = []
     body: list[str] = []
     volume = default_volume
     title = default_title
+    numbered = False
     open_fence = ""
 
     def finish() -> None:
-        content = "\n".join(body).strip("\n")
+        chapter_title = title
+        body_start = 0
+        if numbered and CHAPTER_NUMBER.fullmatch(title):
+            index = next((i for i, line in enumerate(body) if line.strip()), len(body))
+            subtitle = body[index].strip() if index < len(body) else ""
+            markdown_heading = MARKDOWN_HEADING.fullmatch(subtitle) if markdown else None
+            if markdown_heading:
+                subtitle = markdown_heading[1].strip()
+            from_html = html_subtitles is not None and (title, subtitle) in html_subtitles
+            separated = (
+                html_subtitles is None and index > 0 and index + 2 < len(body) and not body[index + 1].strip()
+                and 0 < len(subtitle) <= 40 and not re.search(r"[。！？!?；;，,]|`|^[:：“「>_*-]", subtitle)
+            )
+            # Directory entries are explicit evidence even when chapter headings
+            # in the book body contain just the number.
+            directory_title = navigation_title if not chapters and navigation_title.startswith(title + " ") else ""
+            if (
+                subtitle and (from_html or markdown_heading or separated or directory_title == f"{title} {subtitle}")
+                and any(line.strip() for line in body[index + 1:])
+            ):
+                chapter_title = f"{title.rstrip('.:：')} {subtitle}"
+                body_start = index + 1
+            elif directory_title:
+                chapter_title = directory_title
+        content = "\n".join(body[body_start:] if body_start else body).strip("\n")
         if content.strip():
-            chapters.append({"title": title, "volume": volume, "content": content})
+            chapters.append({"title": chapter_title, "volume": volume, "content": content})
         body.clear()
 
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         heading = line.strip()
+        atx_heading = None
         if markdown:
             fence = MARKDOWN_FENCE.match(line)
             if open_fence:
@@ -79,9 +112,13 @@ def _split_text(
         if 0 < len(heading) <= 100 and VOLUME.fullmatch(heading):
             finish()
             volume, title = heading, default_title
-        elif 0 < len(heading) <= 100 and CHAPTER.fullmatch(heading):
+            numbered = False
+        elif 0 < len(heading) <= 100 and (
+            CHAPTER.fullmatch(heading) or (atx_heading and MARKDOWN_ROMAN_CHAPTER.fullmatch(heading))
+        ):
             finish()
             title = heading
+            numbered = True
         else:
             body.append(line)
     finish()
@@ -89,13 +126,15 @@ def _split_text(
 
 
 class _EpubText(HTMLParser):
-    block_tags = frozenset({"p", "div", "section", "article", "blockquote", "li", "h1", "h2", "h3", "h4", "pre", "hr"})
+    heading_tags = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+    block_tags = heading_tags | {"p", "div", "section", "article", "blockquote", "li", "pre", "hr"}
     skipped_tags = frozenset({"head", "script", "style", "nav"})
 
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
         self.heading: str = ""
+        self.chapter_subtitles: set[tuple[str, str]] = set()
         self._heading_parts: list[str] | None = None
         self._skipping: str | None = None
 
@@ -106,8 +145,10 @@ class _EpubText(HTMLParser):
             self._skipping = tag
         if tag in self.block_tags or tag == "br":
             self.parts.append("\n")
-        if tag in {"h1", "h2", "h3"} and not self.heading:
+        if tag in self.heading_tags:
             self._heading_parts = []
+        elif tag == "br" and self._heading_parts is not None:
+            self._heading_parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if self._skipping:
@@ -116,8 +157,12 @@ class _EpubText(HTMLParser):
             return
         if tag in self.block_tags:
             self.parts.append("\n")
-        if tag in {"h1", "h2", "h3"} and self._heading_parts is not None:
-            self.heading = "".join(self._heading_parts).strip()
+        if tag in self.heading_tags and self._heading_parts is not None:
+            lines = [line.strip() for line in "".join(self._heading_parts).splitlines() if line.strip()]
+            if not self.heading and lines:
+                self.heading = lines[0]
+            if len(lines) == 2 and CHAPTER_NUMBER.fullmatch(lines[0]):
+                self.chapter_subtitles.add((lines[0], lines[1]))
             self._heading_parts = None
 
     def handle_data(self, data: str) -> None:
@@ -232,6 +277,8 @@ def _read_epub(data: bytes, fallback: str) -> tuple[str, list[dict[str, str]]]:
                 body,
                 default_title=heading or navigation.get(target) or f"第 {len(chapters) + 1} 章",
                 default_volume=volume,
+                html_subtitles=parser.chapter_subtitles,
+                navigation_title=navigation.get(target, ""),
             )
             chapters.extend(parsed)
             if parsed:
@@ -244,7 +291,7 @@ def parse_book(filename: str, data: bytes) -> tuple[str, list[dict[str, str]]]:
     if not data:
         raise _book_error("文件是空的")
     if len(data) > MAX_BOOK_BYTES:
-        raise ApiError(413, "UPLOAD_TOO_LARGE", "小说文件上限为 24 MB")
+        raise ApiError(413, "UPLOAD_TOO_LARGE", BOOK_UPLOAD_LIMIT_MESSAGE)
     suffix = name.suffix.lower()
     if suffix in {".txt", ".md", ".markdown"}:
         encodings = ("utf-16",) if data.startswith((b"\xff\xfe", b"\xfe\xff")) else ("utf-8-sig", "gb18030")
@@ -271,7 +318,7 @@ def parse_book(filename: str, data: bytes) -> tuple[str, list[dict[str, str]]]:
     if len(chapters) > MAX_CHAPTERS:
         raise _book_error(f"一次最多导入 {MAX_CHAPTERS} 章")
     if sum(len(item["content"].encode("utf-8")) for item in chapters) > MAX_BOOK_BYTES:
-        raise ApiError(413, "UPLOAD_TOO_LARGE", "解析后的正文超过 24 MB")
+        raise ApiError(413, "UPLOAD_TOO_LARGE", f"解析后的正文超过 {MAX_BOOK_MB} MB")
     for item in chapters:
         item["title"] = item["title"][:200]
         item["volume"] = item["volume"][:200]

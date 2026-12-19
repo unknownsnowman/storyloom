@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from wenmo.api.deps import SessionDep
-from wenmo.api.routes.jobs import job_out
 from wenmo.api.routes.writing import project_out
 from wenmo.api.schemas import JobOut, ProjectOut
 from wenmo.core.errors import ApiError
 from wenmo.core.text import count_words
-from wenmo.writing import book_analysis, book_import, structure
+from wenmo.writing import book_analysis, book_import
+from wenmo.writing.analysis_contract import AnalysisRequest, AnalysisTask, BookAnalysisOut, Finding, PublishedAnalysis
+from wenmo.writing.analysis_service import analysis_service_for
 
 router = APIRouter(tags=["books"])
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -45,58 +46,6 @@ class ImportRequest(BaseModel):
     local_only: bool = False
 
 
-class Evidence(BaseModel):
-    chapter_id: uuid.UUID
-    chapter_title: str
-    revision: int
-    start: int
-    end: int
-    excerpt: str
-
-
-class TraceSpan(BaseModel):
-    title: str
-    summary: str
-    before: str
-    after: str
-    start_chapter: int
-    end_chapter: int
-    evidence: list[Evidence]
-
-
-class Finding(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: uuid.UUID
-    kind: str
-    title: str
-    summary: str
-    aliases: list[str]
-    evidence: list[Evidence]
-    spans: list[TraceSpan]
-    analysis_mode: str
-    scope_start: int
-    scope_end: int
-    corrected: bool
-    hidden: bool
-    version: int
-
-
-class BookAnalysisOut(BaseModel):
-    can_resume: bool
-    job: JobOut | None
-    items: list[Finding]
-
-
-AnalysisAngle = Literal["storyline", "character", "relation", "setting", "event", "foreshadow", "scene"]
-
-
-class AnalysisRequest(BaseModel):
-    mode: Literal["overview", "continuous", "detailed"]
-    angles: list[AnalysisAngle] | None = Field(default=None, max_length=7)
-    start_chapter: int | None = Field(default=None, ge=1)
-    end_chapter: int | None = Field(default=None, ge=1)
-
-
 class Correction(BaseModel):
     title: Title
     summary: str = Field(max_length=16000)
@@ -117,7 +66,7 @@ async def preview_book(
     data = bytearray()
     async for piece in request.stream():
         if len(data) + len(piece) > book_import.MAX_BOOK_BYTES:
-            raise ApiError(413, "UPLOAD_TOO_LARGE", "小说文件上限为 24 MB")
+            raise ApiError(413, "UPLOAD_TOO_LARGE", book_import.BOOK_UPLOAD_LIMIT_MESSAGE)
         data.extend(piece)
     staged = book_import.stage_import(session, filename, bytes(data))
     return Preview(
@@ -150,28 +99,28 @@ def import_book(import_id: uuid.UUID, payload: ImportRequest, session: SessionDe
 
 @router.get("/projects/{project_id}/book-analysis", response_model=BookAnalysisOut)
 def get_book_analysis(project_id: uuid.UUID, session: SessionDep) -> BookAnalysisOut:
-    structure.get_project(session, project_id)
-    job = book_analysis.latest_job(session, project_id)
-    return BookAnalysisOut(
-        job=job_out(job) if job else None,
-        can_resume=bool(job and book_analysis.is_interrupted(job)),
-        items=[Finding.model_validate(row) for row in book_analysis.list_findings(session, project_id)],
-    )
+    return analysis_service_for(session).overview(project_id)
 
 
 @router.post("/projects/{project_id}/book-analysis", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
 def start_book_analysis(project_id: uuid.UUID, session: SessionDep, payload: AnalysisRequest | None = None) -> JobOut:
-    options = payload or AnalysisRequest(mode="detailed")
-    return job_out(
-        book_analysis.queue_analysis(
-            session,
-            project_id,
-            mode=options.mode,
-            start_chapter=options.start_chapter,
-            end_chapter=options.end_chapter,
-            angles=set(options.angles) if options.angles is not None else None,
-        )
-    )
+    return analysis_service_for(session).submit(project_id, payload or AnalysisRequest(mode="detailed"))
+
+
+@router.get("/projects/{project_id}/book-analysis/tasks/{job_id}", response_model=AnalysisTask)
+def book_analysis_status(project_id: uuid.UUID, job_id: uuid.UUID, session: SessionDep) -> AnalysisTask:
+    return analysis_service_for(session).status(project_id, job_id)
+
+
+@router.get("/projects/{project_id}/book-analysis/tasks/{job_id}/results", response_model=PublishedAnalysis)
+def book_analysis_results(
+    project_id: uuid.UUID,
+    job_id: uuid.UUID,
+    session: SessionDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=10)] = 5,
+) -> PublishedAnalysis:
+    return analysis_service_for(session).results(project_id, job_id, offset=offset, limit=limit)
 
 
 @router.post("/projects/{project_id}/book-findings/{finding_id}/reuse")
@@ -190,6 +139,23 @@ def correct_book_finding(
     return Finding.model_validate(
         book_analysis.correct_finding(session, project_id, finding_id, **payload.model_dump())
     )
+
+
+class FindingDeleteItem(BaseModel):
+    id: uuid.UUID
+    expected_version: int = Field(ge=1, strict=True)
+
+
+class FindingDeleteBatch(BaseModel):
+    items: list[FindingDeleteItem] = Field(min_length=1)
+
+
+@router.post("/projects/{project_id}/book-findings/batch-delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_book_findings(project_id: uuid.UUID, payload: FindingDeleteBatch, session: SessionDep) -> None:
+    versions = {item.id: item.expected_version for item in payload.items}
+    if len(versions) != len(payload.items):
+        raise ApiError(422, "INVALID_REQUEST", "批量删除中包含重复的分析条目")
+    book_analysis.delete_findings(session, project_id, versions)
 
 
 @router.delete("/projects/{project_id}/book-findings/{finding_id}", status_code=status.HTTP_204_NO_CONTENT)

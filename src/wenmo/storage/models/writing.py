@@ -152,4 +152,14 @@ class PlanningDocument(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
-__all__ = ["Chapter", "ChapterRevision", "PlanningDocument", "Project", "Volume"]
+class PlanningHistory(Base):
+    __tablename__ = "planning_history"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("planning_documents.id", ondelete="CASCADE"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    formats: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+
+
+__all__ = ["PlanningHistory", "Chapter", "ChapterRevision", "PlanningDocument", "Project", "Volume"]

@@ -226,7 +226,10 @@ def test_stream_replay_and_resume(
     created = start_run(client, session["id"], "随便聊聊")
     wait_terminal(client, created["run_id"])
 
-    # 断线之后按序号续读：只拿最后两条
+    # 运行状态与末条事件分两次提交，等事件写入完成再记录重放边界。
+    from wenmo.jobs import runner
+
+    assert runner.wait_for(uuid.UUID(created["run_id"]), timeout=10)
     total = run_events(client, created["run_id"])
     assert len(total) >= 3
     resumed = run_events(client, created["run_id"], after=total[-2]["seq"] - 1)
@@ -282,3 +285,57 @@ def test_apply_tool_needs_confirmation(
     run = wait_terminal(client, created["run_id"])
     assert run["status"] == "finished"
     assert client.get(f"/api/chapters/{chapter['id']}").json()["current_revision"] == 2
+
+
+def test_session_preferences_and_editor_snapshot(client, created_projects, configured_model, fake_model):
+    project = make_project(client, created_projects)
+    chapter = make_chapter(client, project["id"], content="已保存的章节")
+    session = client.post("/api/agent/sessions", json={"project_id": project["id"]}).json()
+    url = f"/api/agent/sessions/{session['id']}"
+    model = {"credential_id": configured_model["credential"]["id"], "model_name": configured_model["model"]}
+    assert client.patch(url, json={"model_override": model}).status_code == 200
+    assert client.get(url).json()["model_override"] == model
+    clip = {"reference_id": "ref1", "document_type": "chapter", "document_id": chapter["id"],
+            "revision": 1, "start": 0, "end": 4, "snapshot": "草稿片段", "label": "段落", "rewrite": True}
+    fake_model.push(
+        {"tool_calls": [{"name": "selection_read", "arguments": {"reference_id": "ref1"}}]},
+        {"tool_calls": [{"id": "propose", "name": "document_propose", "arguments": {"reference_id": "ref1", "replacement": "修改内容"}}]},
+        {"text": "请预览改稿"},
+    )
+    created = start_run(client, session["id"], "请帮我改写这段文字", selections=[clip])
+    run = wait_terminal(client, created["run_id"])
+    assert [item["status"] for item in run["tool_calls"]] == ["ok", "ok"], run
+    assert client.get(url).json()["title"] == "请帮我改写这段文…"
+    assert client.get(url).json()["write_target_chapter_id"] is None
+    messages = client.get(url + "/messages").json()
+    assert messages[0]["parts"][1]["snapshot"] == "草稿片段"
+    assert messages[-1]["parts"][-1]["replacement"] == "修改内容"
+    assert client.patch(url, json={"title": "自定义", "model_override": None}).json()["model_override"] is None
+    fake_model.push({"text": "好的"})
+    wait_terminal(client, start_run(client, session["id"], "继续")["run_id"])
+    assert client.get(url).json()["title"] == "自定义"
+
+
+def test_planning_revision_and_scoped_selection(client, created_projects, configured_model, fake_model):
+    project = make_project(client, created_projects)
+    other = make_project(client, created_projects)
+    root = f"/api/projects/{project['id']}/planning-documents"
+    doc = client.post(root, json={"kind": "design", "title": "人物卡"}).json()
+    url = f"{root}/{doc['id']}"
+    for version, text in enumerate(("原始设定", "修改设定")):
+        assert client.put(url, json={"title": "人物卡", "expected_version": version, "content": text}).is_success
+    assert client.get(url + "?version=1").json()["content"] == "原始设定"
+    assert client.get(url).json()["content"] == "修改设定"
+    clip = {"reference_id": "ref2", "document_type": "design", "document_id": doc["id"],
+            "revision": 2, "start": 0, "end": 4, "snapshot": "修改设定", "label": "人物卡"}
+    foreign = make_session(client, other["id"])
+    denied = client.post("/api/agent/runs", json={"session_id": foreign["id"], "message": "分析",
+                         "request_key": uuid.uuid4().hex, "selections": [clip]})
+    assert denied.status_code == 404
+    conversation = make_session(client, project["id"])
+    fake_model.push({"tool_calls": [{"name": "document_read", "arguments": {"document_id": doc["id"]}}]},
+                    {"text": "已阅读"})
+    run = start_run(client, conversation["id"], "分析人物卡", selections=[clip])
+    result = wait_terminal(client, run["run_id"])
+    assert result["tool_calls"][0]["status"] == "ok"
+    assert "document_propose" not in fake_model.tool_names_sent(0)
